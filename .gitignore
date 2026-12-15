@@ -39,6 +39,7 @@ data/ik_calib.jpg
 data/ik_homography.json
 data/dataset/
 data/dataset_yolo/
+data/files/
 
 # Downloaded / trained large runtime models (keep models/*.npz tracked)
 models/piper/
