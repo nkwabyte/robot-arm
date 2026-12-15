@@ -1,0 +1,21 @@
+# sudo cp scripts/fef4sd-robot.service /etc/systemd/system/ && sudo systemctl enable --now fef4sd-robot
+[Unit]
+Description=FEF-AI4SD bot (vision, mission, dashboard)
+After=network-online.target ollama.service
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/FEF4SD_Robot
+Environment=FEF4SD_TOKEN=change-me-please
+ExecStart=/home/pi/FEF4SD_Robot/.venv/bin/python run.py
+Restart=on-failure
+RestartSec=3
+# the motors are stopped by the Arduino watchdog within 3 s if this process dies
+Nice=-5
+SupplementaryGroups=dialout i2c gpio audio video
+
+[Install]
+WantedBy=multi-user.target

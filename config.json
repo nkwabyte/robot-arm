@@ -1,0 +1,274 @@
+{
+  "start_mode": "manual",
+  "simulate": false,
+  "camera": {
+    "source": 0,
+    "width": 640,
+    "height": 480,
+    "hfov_deg": 60.0
+  },
+  "serial": {
+    "port": "/dev/ttyACM0",
+    "baud": 115200,
+    "timeout_s": 0.3
+  },
+  "drive": {
+    "speed": 150,
+    "turn_speed": 140,
+    "max_speed": 200,
+    "pulse_ms": 250,
+    "max_pulse_ms": 1500,
+    "turn_deg_per_s": 85.0,
+    "forward_cm_per_s": 14.0
+  },
+  "motors": {
+    "map": [
+      "L-",
+      "L-",
+      "R-",
+      "R-"
+    ]
+  },
+  "safety": {
+    "obstacle_stop_cm": 10.0,
+    "approach_min_cm": 5.0,
+    "comms_watchdog_s": 2.0,
+    "min_battery_pct": 8.0
+  },
+  "pca9685": {
+    "i2c_bus": 1,
+    "address": 64,
+    "frequency_hz": 50,
+    "min_us": 500,
+    "max_us": 2500
+  },
+  "arm": {
+    "channels": {
+      "base": 0,
+      "shoulder": 1,
+      "elbow": 2,
+      "gripper": 3
+    },
+    "limits": {
+      "base": [
+        10,
+        170
+      ],
+      "shoulder": [
+        20,
+        175
+      ],
+      "elbow": [
+        20,
+        160
+      ],
+      "gripper": [
+        30,
+        120
+      ]
+    },
+    "poses": {
+      "home": [
+        90,
+        110,
+        150,
+        60
+      ],
+      "carry": [
+        90,
+        100,
+        120,
+        100
+      ],
+      "pick_ready": [
+        90,
+        80,
+        100,
+        35
+      ],
+      "pick_reach": [
+        90,
+        175,
+        70,
+        35
+      ],
+      "place_ready": [
+        90,
+        80,
+        100,
+        100
+      ],
+      "place_reach": [
+        90,
+        62,
+        72,
+        100
+      ]
+    },
+    "gripper_open": 35,
+    "gripper_closed": 100,
+    "step_deg": 2.0,
+    "step_delay_s": 0.015,
+    "ik": {
+      "base_height_cm": 12.0,
+      "shoulder_fwd_cm": 3.0,
+      "upper_arm_cm": 10.5,
+      "forearm_cm": 15.0,
+      "base": {
+        "offset": 90.0,
+        "sign": 1.0
+      },
+      "shoulder": {
+        "offset": 90.0,
+        "sign": -1.0
+      },
+      "elbow": {
+        "offset": 160.0,
+        "sign": -1.0
+      },
+      "elbow_up": true,
+      "grasp_z_cm": 3.0,
+      "approach_dz_cm": 6.0,
+      "camera_on_arm": false,
+      "look_pose": [
+        90,
+        100,
+        120,
+        35
+      ],
+      "drop_pose": "place_reach",
+      "calibration_file": "data/ik_homography.json"
+    }
+  },
+  "rgb": {
+    "backend": "gpio",
+    "pins": {
+      "red": 7,
+      "green": 8,
+      "blue": 25
+    },
+    "common_anode": false
+  },
+  "battery": {
+    "cells": 2,
+    "divider_ratio": 3.0,
+    "empty_v_per_cell": 3.3,
+    "full_v_per_cell": 4.15
+  },
+  "vision": {
+    "detector_model": "models/bottle_yolo.pt",
+    "digit_model": "models/digit_knn.npz",
+    "confidence_threshold": 0.45,
+    "label_min": 1,
+    "label_max": 7,
+    "bottle_height_cm": 6.0,
+    "marker_width_cm": 6.0,
+    "number_vote_window": 7,
+    "number_vote_min": 3,
+    "use_tesseract_fallback": true,
+    "stream_fps": 8,
+    "slot_card_hsv": null,
+    "detector": "handwritten",
+    "hand_model": "models/hand_digits.npz",
+    "valid_bottles": [
+      1,
+      2,
+      3
+    ],
+    "valid_slots": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "bottle_digit_cm": 0.9,
+    "slot_digit_cm": 4.0,
+    "min_digit_px": 12,
+    "hand_min_conf": 0.55,
+    "min_detect_px": 6,
+    "number_audit_every": 10,
+    "slot_audit_every": 2,
+    "yolo_model": "models/labels_yolo.pt"
+  },
+  "mission": {
+    "targets": "auto",
+    "center_tolerance_deg": 3.5,
+    "pick_distance_cm": 9.0,
+    "place_distance_cm": 11.0,
+    "max_search_turns": 6,
+    "explore_turn_deg": 120.0,
+    "explore_cm": 60.0,
+    "max_attempts_per_bottle": 3,
+    "state_timeout_s": 60.0,
+    "marker_order": "ascending_left_to_right",
+    "slot_pitch_cm": 10.0,
+    "platform_read_range_cm": 55.0,
+    "allow_unlabeled_approach": true,
+    "read_range_cm": 25.0,
+    "blind_range_cm": 28.0,
+    "verify_pick_by_vision": false,
+    "frame_max_age_s": 0.6,
+    "align_band_cm": 8.0,
+    "verify_frames": 6,
+    "lost_check": true,
+    "lost_min_range_cm": 25.0,
+    "nav_error_pulses": 4,
+    "return_home_at_end": false,
+    "home_tolerance_cm": 10.0,
+    "obstacle_scan_deg": 45
+  },
+  "web": {
+    "enabled": true,
+    "host": "0.0.0.0",
+    "port": 8080,
+    "token": "",
+    "manual_deadman_s": 0.6
+  },
+  "voice": {
+    "enabled": false,
+    "engine": "whisper",
+    "vosk_model_path": "models/vosk-model-small-en-us-0.15",
+    "sample_rate": 16000,
+    "device": null,
+    "whisper_model": "tiny.en",
+    "whisper_threads": 4,
+    "energy_gate": 0.015,
+    "max_utterance_s": 4.0,
+    "silence_tail_s": 0.6,
+    "tts_enabled": true,
+    "piper_bin": "piper",
+    "piper_model": "models/piper/en_US-lessac-medium.onnx"
+  },
+  "llm": {
+    "ollama_enabled": false,
+    "ollama_url": "http://127.0.0.1:11434/api/chat",
+    "ollama_model": "qwen2.5:1.5b",
+    "timeout_s": 20,
+    "min_gap_s": 2.0
+  },
+  "memory": {
+    "db_path": "data/robot.db"
+  },
+  "navigation": {
+    "cell_cm": 5.0,
+    "grid_cells": 120,
+    "inflate_cm": 18.0,
+    "max_sensor_cm": 150.0
+  },
+  "monitor": {
+    "enabled": true,
+    "stuck_check": true,
+    "min_image_change": 2.0,
+    "min_progress_cm": 1.0,
+    "stuck_strikes": 3,
+    "stuck_pause_after": 3,
+    "reacquire_tries": 2,
+    "conflict_check": true,
+    "conflict_deg": 6.0,
+    "min_vote_share": 0.6,
+    "conflict_retries": 2
+  }
+}

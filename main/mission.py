@@ -1,0 +1,1154 @@
+"""Autonomous mission: find numbered bottles, pick them one after another and place each on the platform slot
+with the same number, repeating until every bottle is arranged.
+
+State machine (FEF-AI4SD spec)
+  IDLE -> SEARCH -> DETECT -> TRACK -> APPROACH -> ALIGN -> PICK -> TRANSPORT -> DROP -> VERIFY -> SEARCH ...
+                                                                                          ... -> COMPLETE
+  SEARCH     360 deg sweeps for bottles; relocates toward open space when a sweep finds nothing
+  DETECT     a bottle candidate is visible but its number is not confirmed: move closer until it is read
+  TRACK      number confirmed: lock on to that track ID and turn to face it
+  APPROACH   drive toward it (re-aimed every pulse); A* detour when the ultrasonic finds an obstacle in the way
+  ALIGN      short pulses + tight centring at pick distance
+  PICK       arm sequence (validated); optional camera check that the bottle left the floor
+  TRANSPORT  carry it: find the slot with the same number, then drive to it (object-lost check while carrying)
+  DROP       place it
+  VERIFY     back off and confirm the bottle is on the slot (camera) -> registry status verified / delivered
+  RETURN_HOME  A* back to the start pose (operator command, or end of mission when mission.return_home_at_end)
+  PAUSED / FAILED
+
+The mission never talks to hardware: every movement is a request to the RobotController, which passes it
+through the safety validator.  It reads the same observation dict whether the source is the real camera or
+the simulator.
+"""
+import math
+import threading
+import time
+from collections import defaultdict
+
+from .monitor import FailureMonitor
+
+CLICK_STATES = ("TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP")
+STATES = ("IDLE", "SEARCH", "DETECT", "TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP", "VERIFY",
+          "COMPLETE", "RETURN_HOME", "PAUSED", "FAILED")
+
+
+class Mission:
+    def __init__(self, cfg, ctrl, feed, memory, registry=None, nav=None):
+        self.full_cfg = cfg
+        self.registry, self.nav = registry, nav
+        self.targeting = None                        # ClickTargeting (set by the app)
+        self.click_mode = False
+        self.cfg = cfg["mission"]
+        self.drive_cfg = cfg["drive"]
+        self.ctrl, self.feed, self.mem = ctrl, feed, memory
+        self.settle_s = float(self.cfg.get("settle_s", 0.35))
+        self.state, self.detail = "IDLE", "waiting for start"
+        self._resume_state = None
+        self._thread = None
+        self._quit = threading.Event()
+        self._paused = threading.Event()
+        self.monitor = FailureMonitor(cfg, memory, ctrl.say)    # execution monitor (see monitor.py)
+        self._reset_progress()
+
+    # ------------------------------------------------------------------ control API
+    def _reset_progress(self):
+        self.targets = None
+        self.done, self.failed, self.seen = set(), set(), set()
+        self.attempts = defaultdict(int)
+        self.target = None
+        self.swept = 0.0
+        self.sweeps = 0
+        self.lost = 0
+        self.dwell = 0
+        self.backoffs = 0
+        self.target_track = None
+        self.track_ref = None
+        self.ignored = set()
+        self.sweep_profile = []                      # (angle from sweep start, ultrasonic cm) for exploring
+        self.unl_tries = 0
+        self.last_range = None
+        self.state_since = time.time()
+        self.started_at = None
+        self.finished_reason = None
+        self.steps = 0
+        self.last_obs_ts = 0.0
+        self.phase = "find"                          # TRANSPORT sub-phase: find the slot / go to it
+        self.nav_fail = 0                            # consecutive failed drive pulses (navigation error check)
+        self.detour = []                             # A* waypoints being followed
+        self.verify_ref = None
+        if hasattr(self, "monitor"):
+            self.monitor.reset()
+
+    def start(self, targets=None):
+        if self._thread and self._thread.is_alive():
+            if self.state == "PAUSED":
+                return self.resume()
+            return {"ok": True, "reason": "mission already running"}
+        self._reset_progress()
+        self.click_mode = False
+        t = targets if targets is not None else self.cfg.get("targets", "auto")
+        self.targets = None if t == "auto" else sorted(int(x) for x in t)
+        self.mem.start_run("auto")
+        if self.registry is not None:
+            self.registry.reset(self.targets)
+        self._quit.clear()
+        self._paused.clear()
+        self.started_at = time.time()
+        self._set("SEARCH", "looking for bottles")
+        self.ctrl.arm.resume()
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="mission")
+        self._thread.start()
+        self.ctrl.say(f"Mission started (targets: {self.targets or 'any bottle found'})")
+        self.ctrl.emit("mission_started")
+        return {"ok": True, "reason": "mission started"}
+
+    def stop(self, why="operator"):
+        """Stop the mission completely (motors stopped, arm holds). A held bottle stays in the gripper."""
+        running = self._thread and self._thread.is_alive()
+        self._quit.set()
+        self._paused.clear()
+        self.click_mode = False
+        self.ctrl.stop()
+        if running and self.state not in ("COMPLETE", "FAILED", "IDLE"):
+            self.mem.end_run(f"stopped ({why})")
+        self._set("IDLE", f"stopped ({why})")
+        self.ctrl.emit("mission_stopped")
+        return {"ok": True, "reason": "mission stopped"}
+
+    def return_home(self):
+        """Drive back to the start pose with A* (runs in the mission thread, AUTO mode)."""
+        if self.nav is None:
+            return {"ok": False, "reason": "navigation not available"}
+        if self._thread and self._thread.is_alive():
+            self._quit.set()
+            self._thread.join(timeout=3)
+        self._quit.clear()
+        self._paused.clear()
+        self.detour = []
+        self.home_tries = 0
+        self._set("RETURN_HOME", "planning a path to the start position")
+        self.ctrl.emit("returning_home")
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="mission")
+        self._thread.start()
+        return {"ok": True, "reason": "returning home"}
+
+    def pause(self, why="operator"):
+        if self.state in ("IDLE", "COMPLETE", "FAILED", "PAUSED"):
+            return {"ok": True, "reason": f"mission {self.state.lower()}"}
+        self._resume_state = self.state
+        self._paused.set()
+        self._set("PAUSED", why)
+        self.ctrl.stop()
+        self.ctrl.say(f"Mission paused ({why})", "warn")
+        return {"ok": True, "reason": "paused"}
+
+    def resume(self):
+        if self.state != "PAUSED":
+            return {"ok": False, "reason": "mission is not paused"}
+        if self.ctrl.guard.estop:
+            return {"ok": False, "reason": "clear the emergency stop first"}
+        self.ctrl.arm.resume()
+        self._paused.clear()
+        self._set(self._resume_state or "SEARCH", "resumed")
+        self.ctrl.say("Mission resumed")
+        return {"ok": True, "reason": "resumed"}
+
+    def reset(self):
+        self._quit.set()
+        self._paused.clear()
+        self.ctrl.stop()
+        self._reset_progress()
+        self._set("IDLE", "reset")
+        return {"ok": True, "reason": "mission reset"}
+
+    def shutdown(self):
+        self._quit.set()
+
+    # ------------------------------------------------------------------ internals
+    def _set(self, state, detail=""):
+        self.state, self.detail, self.state_since = state, detail, time.time()
+
+    def _finish(self, reason, ok=True):
+        self.finished_reason = reason
+        self._set("COMPLETE" if ok else "FAILED", reason)
+        self.ctrl.stop()
+        self.ctrl.light.set("done" if ok else "stopped")
+        self.mem.end_run(reason)
+        self.ctrl.say(f"Mission {'complete' if ok else 'failed'}: {reason}", "info" if ok else "error")
+        self.ctrl.emit("mission_complete" if ok else "waiting")
+        if ok and self.cfg.get("return_home_at_end") and self.nav is not None:
+            self.detour, self.home_tries = [], 0
+            self._set("RETURN_HOME", "mission complete - returning to the start position")
+            self.ctrl.emit("returning_home")
+            return
+        self._quit.set()
+
+    def _loop(self):
+        while not self._quit.is_set():
+            if self._paused.is_set() or self.state == "PAUSED" or self.ctrl.guard.estop or self.ctrl.mode != "auto":
+                if self.ctrl.guard.estop and self.state not in ("PAUSED", "IDLE"):
+                    self.pause("emergency stop")
+                time.sleep(0.1)
+                continue
+            obs = self._fresh_obs()
+            if obs is None:
+                if time.time() - self.state_since > 15 and self.state != "PICK":
+                    self.ctrl.say("No fresh camera frames", "warn")
+                    self.state_since = time.time()
+                continue
+            if time.time() - self.state_since > float(self.cfg["state_timeout_s"]) and self.state in (
+                    "DETECT", "TRACK", "APPROACH", "ALIGN", "TRANSPORT"):
+                self._timeout()
+                continue
+            if self.registry is not None:
+                self._registry_status(obs)
+            v = self.monitor.after_move(getattr(self.feed, "frame", None), self.ctrl.sensors.get("dist_cm"), self.state)
+            if not v.ok:
+                self._handle_stuck(v)
+                continue
+            try:
+                self.steps += 1
+                prefix = "_c_" if self.click_mode and self.state in CLICK_STATES else "_s_"
+                getattr(self, prefix + self.state.lower())(obs)
+            except Exception as exc:                          # keep the robot safe on any bug
+                self.ctrl.say(f"Mission error in {self.state}: {exc!r}", "error")
+                self._finish(f"internal error in {self.state}: {exc}", ok=False)
+
+    def _fresh_obs(self):
+        need = max(self.ctrl.last_motion_end + self.settle_s, self.last_obs_ts)
+        obs = self.feed.wait_newer(need, timeout=1.0)
+        if obs is None:
+            return None
+        if time.time() - obs["timestamp"] > float(self.cfg["frame_max_age_s"]) + 2:
+            return None
+        self.last_obs_ts = obs["timestamp"]
+        return obs
+
+    def _timeout(self):
+        if self.click_mode:
+            return self._click_end(f"timed out in {self.state}", ok=False)
+        n = self.target
+        self.ctrl.say(f"Timed out in {self.state} (target {n})", "warn")
+        if self.state == "DETECT":
+            self.ignored.add(self.target_track)
+            self.target_track = None
+            self._set("SEARCH", "candidate timed out")
+        elif self.state != "TRANSPORT":
+            self._bottle_failed(n, "timeout while approaching")
+        else:
+            self._drop_failed("could not reach the platform slot")
+
+    # ---- helpers
+    def _pulse(self, direction, ms, approach=False):
+        self.monitor.begin_move(direction, ms, getattr(self.feed, "frame", None), self.ctrl.sensors.get("dist_cm"))
+        r = self.ctrl.request({"type": "drive", "direction": direction, "ms": int(ms), "approach": approach}, "auto")
+        self.monitor.end_move(r)
+        return self._track_nav(r)
+
+    def _track_nav(self, r):
+        """Navigation-error safety rule: several drive pulses in a row that fail for a reason other than an
+        obstacle (link timeout, refused, Arduino error) -> stop and pause instead of driving blind."""
+        if str(r.get("reason", "")).startswith("obstacle"):
+            r = dict(r, reason="obstacle")         # firmware stop or validator refusal: an obstacle, not a fault
+        if r.get("ok") or r.get("reason") == "obstacle":
+            self.nav_fail = 0
+        else:
+            self.nav_fail += 1
+            if self.nav_fail >= int(self.cfg.get("nav_error_pulses", 4)):
+                self.nav_fail = 0
+                self.ctrl.say(f"Navigation error: {r.get('reason')} on several drive pulses - stopping", "error")
+                self.ctrl.memory.event("safety", {"rule": "navigation_error", "reason": r.get("reason")}, "error")
+                self.pause("navigation error")
+        if r.get("reason") == "obstacle":
+            self.ctrl.emit("obstacle")
+        return r
+
+    def _drive_with_limit(self, direction, ms, limit):
+        """Forward pulse whose Arduino-side stop limit is `limit` cm (final approach)."""
+        v = self.ctrl.guard.validate({"type": "drive", "direction": direction, "ms": int(ms), "approach": True},
+                                     "auto", self.ctrl.ctx())
+        if not v.ok:
+            return self._track_nav({"ok": False, "reason": v.reason})
+        self.monitor.begin_move(direction, v.action["ms"], getattr(self.feed, "frame", None), self.ctrl.sensors.get("dist_cm"))
+        r = self.ctrl.drive(direction, v.action["ms"], v.action["speed"], approach=True, stop_limit_cm=limit)
+        self.monitor.end_move(r)
+        return self._track_nav(r)
+
+    # ---- execution monitor reactions (main/monitor.py)
+    def _handle_stuck(self, v):
+        """Wheels stuck or slipping: back off and turn a little; pause for the operator if it keeps happening."""
+        self.ctrl.say(f"Wheels stuck or slipping: {v.reason}", "warn")
+        self.ctrl.stop()
+        if v.action == "pause":
+            self.pause("wheels stuck - check the robot and the floor")
+            return
+        self.ctrl.request({"type": "drive", "direction": "back", "ms": 400}, "auto")
+        side = "left" if (self.monitor.counts["stuck"] % 2) else "right"
+        self.ctrl.request({"type": "drive", "direction": side, "angle_deg": 20}, "auto")
+        self.detour = []
+
+    def _target_lost(self, key, back_state="SEARCH", back_detail="target lost"):
+        """Turn back toward where the target was last seen before giving up on it. Returns True if a
+        re-acquire turn was made (the mission stays in its state)."""
+        v = self.monitor.lost_target(key, self.state)
+        self.lost = 0
+        if v.action == "reacquire":
+            t = v.data["turn_deg"]
+            self.ctrl.say(f"Lost sight of {key} - turning {t:+.0f} deg toward where it was last seen", "warn")
+            if abs(t) >= float(self.cfg["center_tolerance_deg"]):
+                self.ctrl.request({"type": "drive", "direction": "right" if t > 0 else "left", "angle_deg": abs(t)}, "auto")
+            else:
+                self._pulse("back", 400)                 # straight ahead but not visible: step back to see it
+            return True
+        self.ctrl.say(f"Lost sight of {key}", "warn")
+        return False
+
+    def _number_conflict(self, obs, kind):
+        """Wrong-number guard before PICK (kind 'bottle') and DROP (kind 'slot'). Returns True if handled."""
+        n = self.target
+        items, off = (obs["bottles"], "pick_offset_deg") if kind == "bottle" else (obs["markers"], "place_offset_deg")
+        v = self.monitor.number_conflict(items, n, float(self.cfg.get(off, 0.0)), self.state, kind)
+        if v.ok:
+            return False
+        self.ctrl.say(f"Number check failed: {v.reason}", "warn")
+        if v.action == "give_up":
+            if kind == "bottle":
+                self._bottle_failed(n, "number could not be confirmed at pick distance")
+            else:
+                self._drop_failed(f"slot {n} could not be confirmed")
+            return True
+        self._pulse("back", 600)                          # step back so the reader sees the labels again
+        if kind == "bottle":
+            self._set("TRACK", f"re-reading bottle {n} ({v.reason})")
+        else:
+            self.phase = "find"
+            self._set("TRANSPORT", f"re-reading slot {n} ({v.reason})")
+        return True
+
+    def _approach_ms(self, remaining_cm):
+        """Pulse length for the remaining distance: long when far, short near the target (re-aimed every pulse)."""
+        cap = 900.0 if remaining_cm > 30 else float(self.drive_cfg["pulse_ms"])
+        return max(120.0, min(cap, remaining_cm / self.drive_cfg["forward_cm_per_s"] * 1000.0 * 0.6))
+
+    def _turn_ms(self, bearing):
+        ms = abs(bearing) / self.drive_cfg["turn_deg_per_s"] * 1000.0 * 0.8
+        return max(80, min(600, ms))
+
+    def _turn_to(self, bearing):
+        """One corrective turn pulse if needed. Returns True when already centred."""
+        if abs(bearing) <= float(self.cfg["center_tolerance_deg"]):
+            return True
+        self._pulse("right" if bearing > 0 else "left", self._turn_ms(bearing))
+        return False
+
+    def _wanted(self, number):
+        return number not in self.done and number not in self.failed and (self.targets is None or number in self.targets)
+
+    def _find(self, obs, kind, number):
+        items = [d for d in obs[kind] if d.get("stable_number") == number]
+        return max(items, key=lambda d: d["box"][3] - d["box"][1]) if items else None
+
+    def _distance(self, det):
+        """Prefer the ultrasonic distance when it agrees with the camera estimate (it is looking at the target)."""
+        us = self.ctrl.sensors.get("dist_cm")
+        est = det.get("range_cm_est")
+        if us is not None and est is not None and abs(us - est) < max(15.0, 0.6 * est):
+            return us
+        return est if est is not None else us
+
+    def _explore(self):
+        """A full sweep found nothing: relocate toward the most open direction seen by the ultrasonic sensor."""
+        prof = self.sweep_profile
+        ang, free = 120.0, 90.0
+        if len(prof) >= 4:
+            ds = [d if d is not None else 250.0 for _, d in prof]
+            n = len(ds)
+            smooth = [(ds[i - 1] + ds[i] + ds[(i + 1) % n]) / 3.0 for i in range(n)]
+            k = max(range(n), key=lambda i: smooth[i])
+            ang, free = prof[k][0], smooth[k]
+        self.sweep_profile = []
+        turn = ang if ang <= 180 else ang - 360
+        self.ctrl.say(f"No bottle around here (full 360 deg scan) - relocating toward the most open direction ({turn:+.0f} deg, {free:.0f} cm free)")
+        if abs(turn) > 5:
+            self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+        dist = max(15.0, min(float(self.cfg.get("explore_cm", 45.0)) + 15.0, 0.5 * free - 5.0))
+        self.ctrl.request({"type": "drive", "direction": "forward", "distance_cm": dist}, "auto")
+
+    def _search_turn(self, step_deg=30, explore=False):
+        if explore:
+            time.sleep(0.05)
+            self.sweep_profile.append((self.swept, self.ctrl.link.status().get("dist_cm")))
+        self._pulse("right", step_deg / self.drive_cfg["turn_deg_per_s"] * 1000.0)
+        self.swept += step_deg
+        if self.swept >= 360:
+            self.swept = 0.0
+            self.sweeps += 1
+            if explore and self.sweeps < int(self.cfg["max_search_turns"]):
+                self._explore()
+        return self.sweeps >= int(self.cfg["max_search_turns"])
+
+    # ---- states
+    def _s_idle(self, obs):
+        time.sleep(0.1)
+
+    def _s_search(self, obs):
+        for b in obs["bottles"]:
+            if b.get("stable_number") is not None:
+                self.seen.add(b["stable_number"])
+        if self.targets is not None and all(n in self.done or n in self.failed for n in self.targets):
+            return self._finish(f"all {len(self.targets)} target bottles processed")
+        cands = [b for b in obs["bottles"] if b.get("stable_number") is not None and self._wanted(b["stable_number"])
+                 and b.get("range_cm_est", 999) > 0]
+        if self.targets is not None and not cands:
+            cands = []
+        if cands:
+            best = min(cands, key=lambda b: b["range_cm_est"])
+            self.target = best["stable_number"]
+            self.target_track = best.get("id")
+            self.monitor.new_target(f"bottle {self.target}")
+            self.swept, self.sweeps, self.lost, self.dwell = 0.0, 0, 0, 0
+            self._set("TRACK", f"locked on bottle {self.target} (track #{self.target_track})")
+            self.ctrl.say(f"Bottle found: bottle {self.target} (~{best['range_cm_est']:.0f} cm, bearing {best['bearing_deg']:+.0f} deg) - going to pick it")
+            self.ctrl.emit("object_found")
+            if self.registry is not None:
+                self.registry.set_status("bottle", self.target, "target")
+            return
+        if self.cfg.get("allow_unlabeled_approach", True) and self.unl_tries < 6:
+            unl = [b for b in obs["bottles"] if b.get("stable_number") is None and b.get("hits", 0) >= 3
+                   and b.get("id") not in self.ignored and b.get("range_cm_est", 999) < 130]
+            if unl:
+                best = min(unl, key=lambda b: b["range_cm_est"])
+                self.target, self.target_track = None, best["id"]
+                self.track_ref = (best["bearing_deg"], best["range_cm_est"])
+                self.unl_tries += 1
+                self.swept, self.sweeps, self.lost, self.dwell = 0.0, 0, 0, 0
+                self._set("DETECT", f"bottle candidate #{best['id']}: moving closer to read its number")
+                self.ctrl.say(f"Bottle found at ~{best['range_cm_est']:.0f} cm, bearing {best['bearing_deg']:+.0f} deg: moving closer to read its number")
+                return
+        pending = [b for b in obs["bottles"] if b.get("stable_number") is None and b.get("id") not in self.ignored
+                   and ((b.get("hits", 0) >= 2 and b.get("number") is not None)
+                        or (b.get("number") is None and b.get("hits", 0) < 3 and b.get("range_cm_est", 999) < 130
+                            and self.cfg.get("allow_unlabeled_approach", True) and self.unl_tries < 6))]
+        if pending and self.dwell < 8:
+            self.dwell += 1                       # let the number vote settle before turning away
+            return
+        self.dwell = 0
+        if self._search_turn(explore=True):
+            self._finish("no further bottles found" if self.done or self.failed else "no bottles found", ok=bool(self.done))
+        else:
+            self._set("SEARCH", f"sweep {self.sweeps + 1}/{self.cfg['max_search_turns']} ({self.swept:.0f} deg)")
+
+    def _blind_approach(self, pick_d, last):
+        """The bottle is too close for the camera (cap/label out of frame): finish with the ultrasonic only."""
+        us = self.ctrl.sensors.get("dist_cm")
+        if us is None or last is None or last > float(self.cfg.get("blind_range_cm", 28.0)) or us > last + 12:
+            return False
+        if us <= pick_d + 1.2:
+            self._set("PICK", f"picking bottle {self.target} (blind final approach)")
+            return True
+        self._set("ALIGN", f"bottle {self.target} below the camera view - ultrasonic final approach")
+        ms = max(120.0, min(self.drive_cfg["pulse_ms"], (us - pick_d) / self.drive_cfg["forward_cm_per_s"] * 1000.0 * 0.7))
+        r = self._drive_with_limit("forward", ms, max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, pick_d - 3.0))
+        if r.get("reason") == "obstacle" and (self.ctrl.sensors.get("dist_cm") or 99) <= pick_d + 2.5:
+            self._set("PICK", f"picking bottle {self.target} (blind final approach)")
+        return True
+
+    def _approach_unknown(self, obs):
+        """Move toward a bottle candidate until its label can be read."""
+        cand = [b for b in obs["bottles"] if b.get("id") == self.target_track]
+        if not cand and self.track_ref:                  # track id changed: fall back to the nearest bearing
+            cand = sorted((b for b in obs["bottles"] if abs(b["bearing_deg"] - self.track_ref[0]) < 8),
+                          key=lambda b: abs(b["bearing_deg"] - self.track_ref[0]))[:1]
+        if not cand:
+            self.lost += 1
+            if self.lost > 10:
+                self.ctrl.say("Lost the bottle candidate", "warn")
+                self.target_track, self.lost = None, 0
+                self._set("SEARCH", "candidate lost")
+            return
+        self.lost = 0
+        b = cand[0]
+        self.target_track = b["id"]
+        self.track_ref = (b["bearing_deg"], b["range_cm_est"])
+        if b.get("stable_number") is not None:
+            n = b["stable_number"]
+            if self._wanted(n):
+                self.target = n
+                self.ctrl.say(f"Read the number: bottle {n}")
+                self.ctrl.emit("object_found")
+                if self.registry is not None:
+                    self.registry.set_status("bottle", n, "target")
+                self._set("TRACK", f"locked on bottle {n} (track #{b['id']})")
+            else:
+                self.ignored.add(b["id"])
+                self.target_track = None
+                self._set("SEARCH", f"bottle {n} already handled")
+            return
+        if not self._turn_to(b["bearing_deg"]):
+            return
+        rng = self._distance(b)
+        read_d = float(self.cfg.get("read_range_cm", 25.0))
+        if rng <= read_d:
+            self.dwell += 1                                  # close enough: give the number vote time to settle
+            if self.dwell > 12:
+                self.ctrl.say("Could not read the number on this candidate - ignoring it", "warn")
+                self.ignored.add(b["id"])
+                self.target_track, self.dwell = None, 0
+                self._set("SEARCH", "unreadable candidate ignored")
+            return
+        ms = max(150.0, min(self.drive_cfg["pulse_ms"], (rng - read_d) / self.drive_cfg["forward_cm_per_s"] * 1000.0 * 0.7))
+        r = self._pulse("forward", ms)
+        if not r.get("ok") and "obstacle" in str(r.get("reason")):
+            self.ignored.add(b["id"])
+            self.target_track = None
+            self._set("SEARCH", "candidate blocked")
+
+    def _s_detect(self, obs):
+        return self._approach_unknown(obs)
+
+    def _s_track(self, obs):
+        """Lock on: keep the same track ID if possible and turn to face the target before driving."""
+        if self.target is None:
+            return self._set("SEARCH", "no target")
+        b = self._find(obs, "bottles", self.target)
+        if b is None:
+            self.lost += 1
+            if self.lost > 10 and not self._target_lost(f"bottle {self.target}"):
+                self.target, self.lost = None, 0
+                self._set("SEARCH", "target lost")
+            return
+        self.lost = 0
+        self.monitor.seen(f"bottle {self.target}", b)
+        if b.get("id") != self.target_track:
+            self.target_track = b.get("id")              # same number, new track (it left the view during a turn)
+        if self._turn_to(b["bearing_deg"] - float(self.cfg.get("pick_offset_deg", 0.0))):
+            self._set("APPROACH", f"driving to bottle {self.target} (~{self._distance(b):.0f} cm)")
+
+    def _s_align(self, obs):
+        return self._s_approach(obs, align=True)
+
+    def _s_approach(self, obs, align=False):
+        if self.detour:
+            return self._follow_detour()
+        b = self._find(obs, "bottles", self.target)
+        pick_d = float(self.cfg["pick_distance_cm"])
+        if b is None:
+            if self._blind_approach(pick_d, getattr(self, "last_range", None)):
+                return
+            self.lost += 1
+            if self.lost > 10 and not self._target_lost(f"bottle {self.target}"):
+                self.target, self.lost = None, 0
+                self._set("SEARCH", "target lost")
+            return
+        self.lost = 0
+        self.monitor.seen(f"bottle {self.target}", b)
+        self.last_range = self._distance(b)
+        self.pick_ref = (b["bearing_deg"], b["range_cm_est"])
+        tol = float(self.cfg["center_tolerance_deg"]) * (0.7 if align else 1.0)
+        err = b["bearing_deg"] - float(self.cfg.get("pick_offset_deg", 0.0))
+        if abs(err) > tol:
+            self._pulse("right" if err > 0 else "left", self._turn_ms(err))
+            return
+        d = self.last_range
+        if d <= pick_d + 1.2:
+            if self._number_conflict(obs, "bottle"):
+                return
+            self._set("PICK", f"picking bottle {self.target}")
+            return
+        if not align and d <= pick_d + float(self.cfg.get("align_band_cm", 8.0)):
+            self._set("ALIGN", f"aligning with bottle {self.target} ({d:.0f} cm)")
+            return
+        ms = self._approach_ms(d - pick_d)
+        if align:
+            ms = min(ms, 160.0)
+        limit = max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, pick_d - 3.0)
+        r = self._drive_with_limit("forward", ms, limit)
+        if r.get("reason") == "obstacle":
+            us = self.ctrl.sensors.get("dist_cm")
+            if us is not None and us <= pick_d + 2.5:
+                if not self._number_conflict(obs, "bottle"):
+                    self._set("PICK", f"picking bottle {self.target}")
+            else:
+                self.attempts[self.target] += 1
+                self.ctrl.say(f"Obstacle in the way to bottle {self.target} ({us} cm)", "warn")
+                self._pulse("back", 500)
+                if self.attempts[self.target] >= int(self.cfg["max_attempts_per_bottle"]):
+                    self._bottle_failed(self.target, "path blocked")
+                else:
+                    self._plan_detour(b, us)
+        elif not r.get("ok"):
+            self.ctrl.say(f"Drive refused: {r.get('reason')}", "warn")
+            time.sleep(0.2)
+
+    def _s_pick(self, obs):
+        n = self.target
+        res = self.ctrl.request({"type": "pick", "number": n}, "auto")
+        self.attempts[n] += 1
+        if res["ok"] and self.cfg.get("verify_pick_by_vision"):
+            res = self._verify_pick(n, res)
+        if res["ok"]:
+            self.mem.set_bottle(n, "carried", self.attempts[n])
+            if self.registry is not None:
+                self.registry.set_status("bottle", n, "picked")
+            self.swept, self.sweeps, self.dwell = 0.0, 0, 0
+            self.backoffs = 0
+            self.phase = "find"
+            self._set("TRANSPORT", f"carrying bottle {n}: looking for slot {n}")
+        else:
+            self.ctrl.arm.resume()
+            self.ctrl.request({"type": "arm_pose", "pose": "home"}, "auto")
+            if self.attempts[n] >= int(self.cfg["max_attempts_per_bottle"]):
+                self._bottle_failed(n, f"pick failed: {res['reason']}")
+            else:
+                self._set("TRACK", f"retrying bottle {n}")
+
+    def _verify_pick(self, n, res):
+        """After lifting, the bottle must no longer be standing where it was (needs a view of the old spot)."""
+        time.sleep(self.settle_s)
+        obs = self.feed.wait_newer(time.time(), timeout=2.0)
+        ref = getattr(self, "pick_ref", None)
+        if obs is not None and ref is not None:
+            same = [b for b in obs["bottles"] if b.get("stable_number") == n and abs(b["bearing_deg"] - ref[0]) < 6
+                    and b["range_cm_est"] > 0.7 * ref[1]]
+            if same:
+                self.ctrl.say(f"Bottle {n} is still on the table - the grasp missed", "warn")
+                self.monitor.missed_grasp(n, "bottle still standing at its spot after lifting")
+                self.ctrl.holding = None
+                self.ctrl.arm.open_gripper()
+                return {"ok": False, "reason": "bottle still on the table after lifting"}
+        return res
+
+    def _slot_bearing_estimate(self, obs, n):
+        """Bearing (deg) of slot `n` inferred from the slots that ARE visible and their spacing."""
+        vis = sorted((m for m in obs["markers"] if m.get("stable_number") is not None),
+                     key=lambda m: -(m["box"][2] - m["box"][0]))
+        if not vis:
+            return None
+        # reference = the visible slot numerically closest to the wanted one (nearest neighbours are the
+        # least affected by a misread digit and by the error in the per-slot angle)
+        vis.sort(key=lambda m: (abs(m["stable_number"] - n), -(m["box"][2] - m["box"][0])))
+        ref = vis[0]
+        width_px = ref["box"][2] - ref["box"][0]
+        pitch_px = width_px * float(self.cfg.get("slot_pitch_cm", 10.0)) / float(self.full_cfg["vision"]["marker_width_cm"])
+        f_px = (obs["frame_w"] / 2) / math.tan(math.radians(self.full_cfg["camera"]["hfov_deg"]) / 2)
+        expected = math.degrees(math.atan2(pitch_px, f_px))
+        if self.cfg.get("marker_order") != "ascending_left_to_right":
+            expected = -expected
+        per_slot = expected
+        others = [m for m in vis[1:] if m["stable_number"] != ref["stable_number"]]
+        if others:                                           # measured from two visible slots
+            o = others[0]
+            measured = (o["bearing_deg"] - ref["bearing_deg"]) / (o["stable_number"] - ref["stable_number"])
+            if 0.6 * abs(expected) <= abs(measured) <= 1.6 * abs(expected) and measured * expected > 0:
+                per_slot = measured                          # plausible; otherwise one of them was misread
+        return ref["bearing_deg"] + (n - ref["stable_number"]) * per_slot, ref
+
+    def _s_transport(self, obs):
+        if self._object_lost(obs):
+            return
+        if self.phase == "go":
+            return self._transport_go(obs)
+        return self._transport_find(obs)
+
+    def _object_lost(self, obs):
+        """Safety rule 'object lost in transport': the bottle we are carrying is seen standing on the floor."""
+        n = self.target
+        if not self.cfg.get("lost_check", True) or self.ctrl.holding != n:
+            return False
+        for b in obs["bottles"]:
+            if b.get("stable_number") == n and b.get("hits", 0) >= 5 and b.get("range_cm_est", 0) > float(
+                    self.cfg.get("lost_min_range_cm", 25.0)):
+                self.ctrl.stop()
+                self.ctrl.holding = None
+                self.ctrl.say(f"Object lost in transport: bottle {n} is on the floor - stopped, picking it again", "error")
+                self.ctrl.memory.event("safety", {"rule": "object_lost", "number": n}, "error")
+                if self.registry is not None:
+                    self.registry.set_status("bottle", n, "target")
+                self.ctrl.request({"type": "arm_pose", "pose": "home"}, "auto")
+                self.target_track = b.get("id")
+                self._set("TRACK", f"re-acquiring dropped bottle {n}")
+                return True
+        return False
+
+    def _transport_find(self, obs):
+        n = self.target
+        m = self._find(obs, "markers", n)
+        if m is not None:
+            self.swept, self.sweeps, self.lost, self.dwell = 0.0, 0, 0, 0
+            self.phase = "go"
+            self._set("TRANSPORT", f"carrying bottle {n}: driving to slot {n}")
+            self.ctrl.say(f"Found platform slot {n} (~{m['range_cm_est']:.0f} cm)")
+            return
+        est = self._slot_bearing_estimate(obs, n) if self.cfg.get("marker_order") else None
+        if est is not None:
+            bearing, ref = est
+            visible = sorted({d["stable_number"] for d in obs["markers"] if d.get("stable_number") is not None})
+            if ref["range_cm_est"] > float(self.cfg.get("platform_read_range_cm", 55.0)) and abs(bearing) < 50:
+                # still far: head for the platform so that the slot numbers become readable
+                if abs(ref["bearing_deg"]) > 12:
+                    self._pulse("right" if ref["bearing_deg"] > 0 else "left", self._turn_ms(ref["bearing_deg"]))
+                else:
+                    ms = max(150.0, min(900.0, (ref["range_cm_est"] - 45.0) / self.drive_cfg["forward_cm_per_s"] * 1000.0 * 0.6))
+                    self._drive_with_limit("forward", ms, self.full_cfg["safety"]["obstacle_stop_cm"])
+                self._set("TRANSPORT", f"approaching the platform (slots {visible} visible)")
+                return
+            if ref["range_cm_est"] < 32.0 and abs(bearing) > 18 and self.backoffs < 4:
+                # too close to the board: the wanted slot is outside the camera's view, so back off first
+                self.backoffs += 1
+                self._pulse("back", 700)
+                self._set("TRANSPORT", f"backing off to see more slots (slot {n} is ~{bearing:+.0f} deg away)")
+                return
+            if abs(bearing) > float(self.cfg["center_tolerance_deg"]):
+                step = max(-18.0, min(18.0, bearing))      # small steps: keep some slot cards in view while turning
+                self._pulse("right" if step > 0 else "left", self._turn_ms(step))
+                self._set("TRANSPORT", f"slot {n} is ~{bearing:+.0f} deg from here (slots {visible} visible)")
+                return
+            if self.dwell < 6:                       # aimed at it but not readable yet: wait for the vote
+                self.dwell += 1
+                return
+        if self.dwell < 4 and obs["markers"]:
+            self.dwell += 1
+            return
+        self.dwell = 0
+        if self._search_turn():
+            self._drop_failed(f"platform slot {n} not found")
+        else:
+            self._set("TRANSPORT", f"sweep {self.sweeps + 1}/{self.cfg['max_search_turns']} for slot {n}")
+
+    def _transport_go(self, obs):
+        n = self.target
+        m = self._find(obs, "markers", n)
+        if m is None:
+            self.lost += 1
+            if self.lost > 10 and not self._target_lost(f"slot {n}"):
+                self.lost = 0
+                self.phase = "find"
+                self._set("TRANSPORT", f"lost slot {n} - searching again")
+            return
+        self.lost = 0
+        self.monitor.seen(f"slot {n}", m)
+        if not self._turn_to(m["bearing_deg"] - float(self.cfg.get("place_offset_deg", 0.0))):
+            return
+        d = self._distance(m)
+        place_d = float(self.cfg["place_distance_cm"])
+        if d <= place_d + 1.2:
+            if not self._number_conflict(obs, "slot"):
+                self._set("DROP", f"placing bottle {n} on slot {n}")
+            return
+        ms = self._approach_ms(d - place_d)
+        limit = max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, place_d - 3.0)
+        r = self._drive_with_limit("forward", ms, limit)
+        us = self.ctrl.sensors.get("dist_cm")
+        if not self.monitor.platform_check(us, self.state).ok:
+            self.ctrl.say(f"Too close to the platform ({us} cm) - backing off", "warn")
+            self._pulse("back", 300)
+            return
+        if r.get("reason") == "obstacle":
+            if us is not None and us <= place_d + 2.5 and not self._number_conflict(obs, "slot"):
+                self._set("DROP", f"placing bottle {n} on slot {n}")
+
+    def _s_drop(self, obs):
+        n = self.target
+        us = self.ctrl.sensors.get("dist_cm")
+        if not self.monitor.platform_check(us, self.state).ok:
+            self.ctrl.say(f"Too close to the platform to place ({us} cm) - backing off first", "warn")
+            self._pulse("back", 300)
+        m = self._find(obs, "markers", n)
+        self.verify_ref = (m["bearing_deg"], m["range_cm_est"]) if m else None
+        res = self.ctrl.request({"type": "drop", "platform": n}, "auto")
+        if not res["ok"]:
+            self.ctrl.arm.resume()
+            self._drop_failed(f"place failed: {res['reason']}")
+            return
+        self.done.add(n)
+        self.mem.set_bottle(n, "placed", self.attempts[n])
+        if self.registry is not None:
+            x, y, h = self.nav.pose() if self.nav else (0, 0, 0)
+            ahead = float(self.cfg["place_distance_cm"]) + 6.0
+            import math as _m
+            self.registry.set_status("bottle", n, "delivered",
+                                     (x + ahead * _m.sin(_m.radians(h)), y + ahead * _m.cos(_m.radians(h))))
+        self.ctrl.say(f"Bottle {n} placed on slot {n} ({len(self.done)} done)")
+        self.ctrl.emit("object_delivered")
+        self._pulse("back", 1000)                  # clear the platform, then look at it
+        self.dwell = 0
+        self._set("VERIFY", f"checking that bottle {n} is on slot {n}")
+
+    def _s_verify(self, obs):
+        """The gripper is empty (controller) and, when the camera can see it, bottle n stands at slot n."""
+        n = self.target
+        seen = [b for b in obs["bottles"] if b.get("stable_number") == n]
+        slot = self._find(obs, "markers", n)
+        ok_cam = bool(seen) and (slot is None or abs(seen[0]["bearing_deg"] - slot["bearing_deg"]) < 15)
+        if not ok_cam and self.dwell < int(self.cfg.get("verify_frames", 6)):
+            self.dwell += 1
+            return
+        if self.ctrl.holding is not None:
+            self.ctrl.say(f"Verify failed: the gripper still reports bottle {self.ctrl.holding}", "error")
+            return self._drop_failed("bottle still in the gripper after placing")
+        status = "verified" if ok_cam else "delivered"
+        if self.registry is not None:
+            self.registry.set_status("bottle", n, status)
+        self.ctrl.say(f"Bottle {n} {'verified on' if ok_cam else 'released at'} slot {n}"
+                      + ("" if ok_cam else " (not visible from here - gripper released)"))
+        self.target = None
+        self.swept, self.sweeps, self.dwell = 0.0, 0, 0
+        self._set("SEARCH", "looking for the next bottle")
+
+    # ---- A* navigation
+    def _map_obstacle(self):
+        """The ultrasonic only sees straight ahead: sweep +-45 deg so the obstacle's WIDTH is in the grid before
+        A* plans around it (each sample is added to the occupancy grid by the controller)."""
+        self.ctrl.scan(span_deg=int(self.cfg.get("obstacle_scan_deg", 45)), step_deg=15)
+
+    def _plan_detour(self, b, us):
+        """Mark the obstacle in the occupancy grid and plan around it to the bottle's floor position."""
+        if self.nav is None:
+            return
+        import math as _m
+        x, y, h = self.nav.pose()
+        if us is not None:
+            self.nav.add_range(us)
+        self._map_obstacle()
+        rng = b.get("range_cm_est") or 50.0
+        a = _m.radians(h + b["bearing_deg"])
+        gx, gy = x + rng * _m.sin(a), y + rng * _m.cos(a)
+        path = self.nav.plan(gx, gy, clear_goal_cm=12.0)
+        if path and len(path) > 1:
+            self.detour = path[:-1]                       # last leg is done by the vision approach
+            self.ctrl.say(f"A* detour around the obstacle: {len(self.detour)} waypoint(s)")
+        else:
+            self.ctrl.say("No free path found around the obstacle - retrying the direct approach", "warn")
+
+    def _follow_detour(self):
+        wx, wy = self.detour[0]
+        turn, dist = self.nav.steer(self.nav.pose(), wx, wy)
+        if abs(turn) > 6:
+            self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+            return
+        if dist < 6:
+            self.detour.pop(0)
+            if not self.detour:
+                self._set("TRACK", f"detour done - re-acquiring bottle {self.target}")
+            return
+        r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward", "distance_cm": min(dist, 30.0)}, "auto"))
+        if r.get("reason") == "obstacle":
+            self.nav.add_range(self.ctrl.sensors.get("dist_cm"))
+            self._map_obstacle()
+            self.detour = []
+            self._set("TRACK", "detour blocked - re-planning")
+
+    def _s_return_home(self, obs):
+        if self.ctrl.mode != "auto":
+            return
+        x, y, h = self.nav.pose()
+        if math.hypot(x, y) < float(self.cfg.get("home_tolerance_cm", 10.0)):
+            if abs(((h + 180) % 360) - 180) > 10:
+                self.ctrl.request({"type": "drive", "direction": "left" if ((h + 180) % 360) - 180 > 0 else "right",
+                                   "angle_deg": abs(((h + 180) % 360) - 180)}, "auto")
+            self.ctrl.say("Home position reached")
+            self.ctrl.emit("home")
+            self._set("IDLE", "at home")
+            self._quit.set()
+            return
+        if not self.detour:
+            self.home_tries = getattr(self, "home_tries", 0) + 1
+            path = self.nav.plan(0.0, 0.0, clear_goal_cm=15.0)
+            if not path or self.home_tries > 8:
+                self.ctrl.say("No path home found", "error")
+                self._set("FAILED", "no path home")
+                self._quit.set()
+                return
+            self.detour = path
+        wx, wy = self.detour[0]
+        turn, dist = self.nav.steer((x, y, h), wx, wy)
+        if abs(turn) > 6:
+            self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+            return
+        if dist < 6:
+            self.detour.pop(0)
+            return
+        r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward", "distance_cm": min(dist, 40.0)}, "auto"))
+        if r.get("reason") == "obstacle":
+            self.ctrl.say(f"Obstacle on the way home ({self.ctrl.sensors.get('dist_cm')} cm) - mapping it, re-planning with A*", "warn")
+            self.nav.add_range(self.ctrl.sensors.get("dist_cm"))
+            self._map_obstacle()
+            self.detour = []                                   # re-plan with the new obstacle
+
+    def _s_paused(self, obs):
+        time.sleep(0.1)
+
+    def _s_complete(self, obs):
+        time.sleep(0.2)
+
+    def _s_failed(self, obs):
+        time.sleep(0.2)
+
+    # ---- failure handling
+    def _bottle_failed(self, n, why):
+        self.ctrl.say(f"Giving up on bottle {n}: {why}", "warn")
+        if self.attempts[n] >= int(self.cfg["max_attempts_per_bottle"]) or why.startswith("timeout"):
+            self.failed.add(n)
+            self.mem.set_bottle(n, "failed", self.attempts[n])
+        if self.registry is not None and n is not None and n in self.failed:
+            self.registry.set_status("bottle", n, "failed")
+        self.target = None
+        self.target_track = None
+        self.detour = []
+        self.swept, self.sweeps = 0.0, 0
+        self._set("SEARCH", f"skipped bottle {n}")
+
+    def _drop_failed(self, why):
+        n = self.target
+        self.ctrl.say(f"Cannot place bottle {n}: {why}. Setting it down.", "warn")
+        self.ctrl.request({"type": "drop", "platform": None}, "auto")
+        self.failed.add(n)
+        self.mem.set_bottle(n, "failed", self.attempts[n])
+        if self.registry is not None:
+            self.registry.set_status("bottle", n, "failed")
+        self.target = None
+        self.phase = "find"
+        self.swept, self.sweeps = 0.0, 0
+        self._set("SEARCH", f"bottle {n} set down; continuing")
+
+    def _registry_status(self, obs):
+        pass                                                    # registry is fed by the app's vision hook
+
+    # ------------------------------------------------------------------ status for UI
+    def snapshot(self):
+        total = len(self.targets) if self.targets else None
+        return {
+            "state": self.state, "detail": self.detail, "target": self.target,
+            "done": sorted(self.done), "failed": sorted(self.failed), "seen": sorted(self.seen),
+            "targets": self.targets, "total": total, "steps": self.steps,
+            "progress_pct": round(100.0 * (len(self.done) + len(self.failed)) / total, 0) if total else None,
+            "elapsed_s": round(time.time() - self.started_at, 0) if self.started_at else 0,
+            "finished_reason": self.finished_reason, "phase": self.phase if self.state == "TRANSPORT" else None,
+            "target_track": self.target_track, "detour": len(self.detour), "states": STATES,
+            "anomalies": self.monitor.stats(),
+            "running": bool(self._thread and self._thread.is_alive() and not self._quit.is_set()),
+        }
+
+
+    # ================================================================== click-to-target task
+    # The operator chose an object (and optionally a destination) by clicking the camera view; see targeting.py.
+    def start_click(self):
+        t = self.targeting
+        if t is None or t.pick is None:
+            return {"ok": False, "reason": "click an object in the camera view first (SELECT OBJECT)"}
+        if self._thread and self._thread.is_alive():
+            self._quit.set()
+            self._thread.join(timeout=3)
+        self._quit.clear()
+        self._paused.clear()
+        self._reset_progress()
+        self.click_mode = True
+        self.click_tries, self.detour, self.blind = 0, [], 0
+        self.mem.start_run("click")
+        p = t.pick
+        self.target = p.get("number")
+        self.target_track = p.get("track_id")
+        dest = t.place
+        dtxt = ("put it down here" if dest is None else f"slot {dest.get('number') or '?'}" if dest["kind"] == "slot"
+                else f"floor point {dest['world']}")
+        self._set("TRACK", f"click target: {p['kind']} {p.get('number') or ''} -> {dtxt}")
+        self.ctrl.arm.resume()
+        self.ctrl.say(f"Click task started: pick the selected {p['kind']}, then {dtxt}")
+        self.ctrl.emit("mission_started")
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="mission")
+        self._thread.start()
+        return {"ok": True, "reason": "click task started"}
+
+    def _click_end(self, why, ok=True):
+        self.click_mode = False
+        self.mem.end_run(why)
+        self.ctrl.say(f"Click task {'complete' if ok else 'failed'}: {why}", "info" if ok else "error")
+        self.ctrl.emit("mission_complete" if ok else "waiting")
+        self._set("COMPLETE" if ok else "FAILED", why)
+        if ok and self.targeting is not None:
+            self.targeting.clear()
+        self._quit.set()
+
+    def _click_target(self, obs):
+        c = obs.get("click") or {}
+        p = c.get("pick")
+        if p is None:
+            return None, "the target was cleared"
+        if p.get("lost", 0) > 0 or "bearing" not in p:
+            return None, "lost sight of the target"         # never steer on an old bearing: hold and look
+        return p, ""
+
+    def _click_distance(self, p):
+        us = self.ctrl.sensors.get("dist_cm")
+        est = p.get("range")
+        centred = abs(p.get("bearing", 99)) <= float(self.cfg["center_tolerance_deg"]) + 2
+        if est is None:                                   # generic object without floor calibration: ultrasonic
+            return us if centred else None
+        if us is not None and centred and abs(us - est) < max(15.0, 0.6 * est):
+            return us
+        return est
+
+    def _blind_step(self, obs):
+        """Target not seen in this frame (far away, flickering, or blurred after a turn): after a few frames, move
+        toward where it was last seen - its remembered world bearing - so it grows and is detected again."""
+        if self.lost < 3 or self.targeting is None:
+            return False
+        p = (obs.get("click") or {}).get("pick") or {}
+        pred = self.targeting._predicted(p) if p else None
+        if pred is None or self.blind > int(self.cfg.get("click_blind_steps", 8)):
+            return False
+        self.blind += 1
+        if abs(pred) > float(self.cfg["center_tolerance_deg"]):
+            self._pulse("right" if pred > 0 else "left", self._turn_ms(pred))
+        else:
+            self._drive_with_limit("forward", 350, self.full_cfg["safety"]["obstacle_stop_cm"])
+        self.lost = 0
+        return True
+
+    def _c_track(self, obs):
+        p, why = self._click_target(obs)
+        if p is None:
+            self.lost += 1
+            if self._blind_step(obs):
+                return
+            if self.lost > 25:
+                self._click_end(why, ok=False)
+            return
+        self.blind = 0
+        self.lost = 0
+        if self._turn_to(p["bearing"] - float(self.cfg.get("pick_offset_deg", 0.0))):
+            self._set("APPROACH", f"driving to the selected {p['kind']}")
+
+    def _c_align(self, obs):
+        return self._c_approach(obs, align=True)
+
+    def _c_approach(self, obs, align=False):
+        p, why = self._click_target(obs)
+        if p is None:
+            self.lost += 1
+            if self.lost > 25:
+                us = self.ctrl.sensors.get("dist_cm")
+                pick_d = float(self.cfg["pick_distance_cm"])
+                if self.state == "ALIGN" and us is not None and us <= pick_d + 4:
+                    return self._set("PICK", "target below the camera view - picking by ultrasonic")
+                self._click_end(why, ok=False)
+            return
+        self.lost = 0
+        pick_d = float(self.cfg["pick_distance_cm"])
+        tol = float(self.cfg["center_tolerance_deg"]) * (0.7 if align else 1.0)
+        err = p["bearing"] - float(self.cfg.get("pick_offset_deg", 0.0))
+        if abs(err) > tol:
+            self._pulse("right" if err > 0 else "left", self._turn_ms(err))
+            return
+        d = self._click_distance(p)
+        if d is None:                                     # no range yet: creep forward carefully
+            self._drive_with_limit("forward", 150, self.full_cfg["safety"]["obstacle_stop_cm"])
+            return
+        if d <= pick_d + 1.2:
+            return self._set("PICK", "picking the selected object")
+        if not align and d <= pick_d + float(self.cfg.get("align_band_cm", 8.0)):
+            return self._set("ALIGN", f"aligning ({d:.0f} cm)")
+        ms = self._approach_ms(d - pick_d)
+        if align:
+            ms = min(ms, 160.0)
+        r = self._drive_with_limit("forward", ms, max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, pick_d - 3.0))
+        if r.get("reason") == "obstacle":
+            us = self.ctrl.sensors.get("dist_cm")
+            if us is not None and us <= pick_d + 2.5:
+                self._set("PICK", "picking the selected object")
+            else:
+                self.click_tries += 1
+                self._pulse("back", 500)
+                if self.click_tries >= int(self.cfg["max_attempts_per_bottle"]):
+                    self._click_end("path to the target is blocked", ok=False)
+
+    def _c_pick(self, obs):
+        res = self.ctrl.request({"type": "pick", "number": self.target}, "auto")
+        if res["ok"]:
+            if self.ctrl.holding is None:
+                self.ctrl.holding = self.target if self.target is not None else -1
+            if self.registry is not None and self.target is not None:
+                self.registry.set_status("bottle", self.target, "picked")
+            self.phase, self.sweeps, self.swept, self.detour = "find", 0, 0.0, []
+            return self._set("TRANSPORT", "carrying the object to the selected place")
+        self.ctrl.arm.resume()
+        self.ctrl.request({"type": "arm_pose", "pose": "home"}, "auto")
+        self.click_tries += 1
+        if self.click_tries >= int(self.cfg["max_attempts_per_bottle"]):
+            return self._click_end(f"pick failed: {res['reason']}", ok=False)
+        self._set("TRACK", "retrying the pick")
+
+    def _c_transport(self, obs):
+        t = self.targeting
+        dest = t.place if t is not None else None
+        place_d = float(self.cfg["place_distance_cm"])
+        if dest is None:
+            return self._set("DROP", "putting the object down here")
+        if dest["kind"] == "floor":
+            if self.detour:
+                wx, wy = self.detour[0]
+                turn, dist = self.nav.steer(self.nav.pose(), wx, wy)
+                if dist < 6:
+                    self.detour.pop(0)
+                    return
+            else:
+                turn, dist = t.floor_target()
+                dist -= place_d                               # stop so the gripper reaches the point
+            if abs(turn) > 5:
+                self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+                return
+            if not self.detour and dist <= 1.5:
+                return self._set("DROP", "at the selected floor point")
+            r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward",
+                                                   "distance_cm": max(1.0, min(dist, 30.0))}, "auto"))
+            if r.get("reason") == "obstacle":
+                self.nav.add_range(self.ctrl.sensors.get("dist_cm"))
+                self._map_obstacle()
+                wx, wy = dest["world"]
+                path = self.nav.plan(wx, wy, clear_goal_cm=place_d + 6)
+                self.click_tries += 1
+                if not path or self.click_tries > 8:
+                    return self._click_end("no free path to the selected place", ok=False)
+                self.detour = path[:-1]
+                self.ctrl.say(f"Obstacle on the way - A* detour with {len(self.detour)} waypoint(s)", "warn")
+            return
+        # a slot card
+        c = (obs.get("click") or {}).get("place") or {}
+        if c.get("lost", 99) > 0 or c.get("bearing") is None:
+            self.lost += 1
+            if self.lost % 4 == 0:
+                pred = t._predicted(t.place) if t is not None and t.place else None
+                if pred is not None and abs(pred) > float(self.cfg["center_tolerance_deg"]) * 2 and self.sweeps < 4:
+                    self.sweeps += 1                          # first turn back toward where the slot was clicked
+                    self.ctrl.request({"type": "drive", "direction": "right" if pred > 0 else "left",
+                                       "angle_deg": min(abs(pred), 90)}, "auto")
+                    return
+                self.sweeps += 1                              # then sweep slowly until it is back in view
+                if self.sweeps > 16:
+                    return self._click_end("cannot find the selected slot", ok=False)
+                self._pulse("right" if (pred or 0) >= 0 else "left", self._turn_ms(25))
+            return
+        self.lost = 0
+        if not self._turn_to(c["bearing"] - float(self.cfg.get("place_offset_deg", 0.0))):
+            return
+        d = self._distance({"range_cm_est": c.get("range")})
+        if d is None or d <= place_d + 1.2:
+            return self._set("DROP", f"placing on slot {c.get('number') or '?'}")
+        r = self._drive_with_limit("forward", self._approach_ms(d - place_d),
+                                   max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, place_d - 3.0))
+        if r.get("reason") == "obstacle":
+            us = self.ctrl.sensors.get("dist_cm")
+            if us is not None and us <= place_d + 2.5:
+                self._set("DROP", f"placing on slot {c.get('number') or '?'}")
+
+    def _c_drop(self, obs):
+        dest = self.targeting.place if self.targeting is not None else None
+        res = self.ctrl.request({"type": "drop", "platform": dest.get("number") if dest else None}, "auto")
+        if not res["ok"]:
+            self.ctrl.arm.resume()
+            return self._click_end(f"place failed: {res['reason']}", ok=False)
+        if self.registry is not None and self.target is not None:
+            self.registry.set_status("bottle", self.target, "delivered")
+        self.ctrl.emit("object_delivered")
+        self._pulse("back", 800)
+        self._click_end("object placed")

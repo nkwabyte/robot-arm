@@ -1,0 +1,221 @@
+"""Assembles the whole robot (real hardware or simulation) and routes text/voice commands."""
+import copy
+import math
+import time
+
+from .arm import ArmController
+from .commands import parse_command
+from .controller import RobotController
+from .local_llm import LocalReasoner
+from .memory import Memory
+from .mission import Mission
+from .navigation import Navigator
+from .planner import AIPlanner, to_controller_action
+from .registry import ObjectRegistry
+from .speech import Speaker, SpeechListener
+from .targeting import ClickTargeting
+from .pca9685 import NullPCA9685, PCA9685
+from .rgb_light import StatusLight
+from .safety import SafetyGuard
+from .serial_link import ArduinoLink, LinkError
+from .settings import resolve
+from .vision import CameraSource, VisionSystem, VisionWorker
+
+
+class Robot:
+    def __init__(self, cfg, simulate=False, sim_bottles=5, sim_seed=1, sim_speed=30.0, sim_numbers=None):
+        self.cfg = cfg = copy.deepcopy(cfg)
+        cfg["simulate"] = simulate or cfg.get("simulate", False)
+        self.simulated = cfg["simulate"]
+        self.world = None
+        self.memory = Memory(":memory:" if self.simulated else resolve(cfg, cfg["memory"]["db_path"]))
+        self.guard = SafetyGuard(cfg, simulated=self.simulated)
+        self.light = StatusLight(cfg)
+        self.arm_ok = True
+
+        if self.simulated:
+            from .sim import SimCamera, SimLink, SimPCA, SimWorld
+            cfg["mission"]["settle_s"] = 0.12
+            cfg["mission"]["verify_pick_by_vision"] = True
+            cfg["vision"]["valid_bottles"] = cfg["vision"]["valid_slots"] = None   # simulator uses any number
+            self.world = SimWorld(cfg, n_bottles=sim_bottles, seed=sim_seed, numbers=sim_numbers, time_scale=sim_speed)
+            link, pca, camera = SimLink(self.world, cfg), SimPCA(self.world, cfg), SimCamera(self.world)
+        else:
+            s = cfg["serial"]
+            link = ArduinoLink(s["port"], s["baud"], s["timeout_s"])
+            try:
+                link.set_motor_map(cfg["motors"]["map"])
+                print(f"[drive] motor wiring map sent: {' '.join(cfg['motors']['map'])}")
+            except LinkError as exc:
+                print(f"[drive] WARNING: could not send the motor wiring map ({exc}). Upload the new "
+                      "arduino/fef4sd_robot firmware (1.1) or the drive directions may be wrong.")
+            try:
+                p = cfg["pca9685"]
+                pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])
+            except Exception as exc:
+                print(f"[arm] PCA9685 not available ({exc}). Arm actions are DISABLED.")
+                pca, self.arm_ok = NullPCA9685(), False
+            camera = CameraSource(cfg)
+
+        self.arm = ArmController(cfg, pca)
+        self.ctrl = RobotController(cfg, link, self.arm, self.light, self.guard, self.memory)
+        self.ctrl.arm_ok = self.arm_ok
+        if self.simulated:
+            self.arm.time_scale = self.ctrl.time_scale = self.world.time_scale
+        self.vision = VisionSystem(cfg)
+        # a label whose cap is out of view is ambiguous: while carrying a bottle the robot is looking for
+        # slots, otherwise it is looking for bottles
+        self.vision.expect_fn = self._vision_expectation
+        if self.simulated:
+            self.vision.slot_memory_s /= self.world.time_scale     # simulated time runs faster
+        self.feed = VisionWorker(cfg, camera, self.vision)
+        self.nav = Navigator(cfg)
+        self.ctrl.nav = self.nav
+        self.registry = ObjectRegistry(self.memory)
+        self.feed.on_obs.append(lambda obs: self.registry.observe(obs, self.nav.pose()))
+        hfov = math.radians(cfg["camera"]["hfov_deg"])
+        self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))
+        if self.world is not None and self.targeting.p2w is None:
+            self._sim_floor_calibration()
+        self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
+        self.mission = Mission(cfg, self.ctrl, self.feed, self.memory, self.registry, self.nav)
+        self.mission.targeting = self.targeting
+        self.ctrl.mission = self.mission
+        self.llm = LocalReasoner(cfg)
+        self.planner = AIPlanner(cfg)
+        self.speaker = Speaker(cfg)
+        self.ctrl.events.append(self.speaker.event)
+        self.voice = SpeechListener(cfg, lambda text: self.handle_text(text, "voice"), self.speaker)
+        self.feed.overlay = lambda: f"{self.ctrl.mode.upper()} | {self.mission.state} {self.mission.detail}"[:90]
+        self.last_command = None
+        if self.arm_ok:
+            self._arm_start()
+        self.speaker.event("waiting")
+
+    def _vision_expectation(self):
+        """What a label with its cap out of view should be taken for (see ClassicalDetector.detect)."""
+        if self.ctrl.holding is not None:
+            return "slot"                                    # carrying a bottle: looking for its slot
+        if self.ctrl.mode == "manual":
+            return "bottle"                                  # operator drives up to bottles
+        m = self.mission
+        if m.state in ("TRACK", "APPROACH", "ALIGN", "PICK") and m.target is not None:
+            return ("bottle", m.target)                      # only the bottle already being approached
+        return "slot"
+
+    def _arm_start(self):
+        self.ctrl.say("Moving the arm to its home pose")
+        self.arm.start()
+
+    # ------------------------------------------------------------------ commands
+    def handle_text(self, text, source="voice"):
+        """Voice / typed command -> parsed -> validated -> executed."""
+        action = parse_command(text)
+        if action is None:
+            phrase = self.llm.interpret(text)
+            action = parse_command(phrase) if phrase else None
+        self.last_command = {"text": text, "source": source, "t": time.time(),
+                             "understood": action["type"] if action else None}
+        if action is None:
+            self.ctrl.say(f'Did not understand: "{text}"', "warn")
+            return {"ok": False, "reason": "command not understood"}
+        if action["type"] == "pick" and self.ctrl.mode == "auto":
+            # "pick object 3" in AUTO mode = a mission that sorts only that bottle
+            action = {"type": "mission", "op": "start", **({"targets": [action["number"]]} if action.get("number") else {})}
+        self.ctrl.say(f'Command ({source}): "{text}" -> {action["type"]}')
+        if source == "voice":
+            self.speaker.history.append({"t": time.time(), "dir": "cmd", "text": action["type"]})
+        res = self.ctrl.request(action, source)
+        if action["type"] == "status" and res.get("ok"):
+            sentence = self.status_sentence()
+            self.speaker.say(sentence)
+            res = {"ok": True, "reason": sentence}
+        return res
+
+    def _sim_floor_calibration(self):
+        """Simulator only: the floor homography from the simulated camera's own projection (as calibrate_ik.py
+        would measure it on the real robot with a fixed camera)."""
+        from .ik import PixelToWorld
+        world = [[-15, 15], [15, 15], [20, 60], [-20, 60], [0, 30]]
+        pixels = [list(self.world._project(y, x, 0.0)) for x, y in world]
+        self.targeting.p2w = PixelToWorld.fit(pixels, world)
+        self.targeting.calibration = "simulated camera"
+
+    def plan(self, text):
+        """AI planner console: goal text -> validated high-level steps -> executed through the SafetyGuard."""
+        v = self.cfg["vision"]
+        res = self.planner.plan(text, {"mode": self.ctrl.mode, "mission": self.mission.snapshot(),
+                                       "holding": self.ctrl.holding, "battery_pct": self.ctrl.sensors["batt_pct"],
+                                       "objects": self.registry.table()[:12]}, v.get("valid_bottles"))
+        results = []
+        for step in res.get("plan", []):
+            a = to_controller_action(step)
+            if a is None:                                     # 'wait'
+                time.sleep(min(step["args"].get("seconds", 0), 5))
+                results.append({"step": step, "ok": True, "reason": "waited"})
+                continue
+            r = self.ctrl.request(a, "ai")
+            if a["type"] == "status":
+                self.speaker.say(self.status_sentence())
+                r = {"ok": True, "reason": "status reported"}
+            results.append({"step": step, "ok": r.get("ok"), "reason": r.get("reason")})
+            if not r.get("ok"):
+                break
+        res["results"] = results
+        self.ctrl.say(f"AI planner ({res.get('source')}): {res.get('say')} -> "
+                      + (", ".join(f"{x['step']['action']}:{'ok' if x['ok'] else x['reason']}" for x in results) or "no action"))
+        if res.get("plan"):
+            self.planner.log[-1]["results"] = results
+        return res
+
+    def status_sentence(self):
+        m = self.mission.snapshot()
+        b = self.ctrl.sensors.get("batt_pct")
+        return (f"Mode {self.ctrl.mode}. Mission {m['state'].lower().replace('_', ' ')}. "
+                f"{len(m['done'])} delivered, {len(m['failed'])} failed. "
+                + (f"Battery {b:.0f} percent." if b is not None else ""))
+
+    def _detector_name(self):
+        h = self.vision.hand
+        if h is not None:
+            return ("YOLOv8n" if h.yolo is not None else "ink") + " + ByteTrack"
+        return "yolo+classical" if self.vision.yolo else "classical"
+
+    def state(self):
+        snap = self.ctrl.snapshot()
+        snap["mission"] = self.mission.snapshot()
+        snap["vision"] = {"fps": round(self.feed.fps, 1), "detector": self._detector_name(),
+            "bottles": [{"id": b.get("id"), "number": b.get("stable_number") or b.get("number"),
+                         "range_cm": b.get("range_cm_est"), "bearing": b.get("bearing_deg")}
+                        for b in (self.feed.latest() or {}).get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],
+            "markers": [{"number": m.get("stable_number") or m.get("number"), "range_cm": m.get("range_cm_est")}
+                        for m in (self.feed.latest() or {}).get("markers", [])]}
+        snap["voice"] = {"status": self.voice.status, "stt": self.voice.engine, "tts": self.speaker.engine,
+                         "history": list(self.speaker.history)[-20:]}
+        snap["registry"] = self.registry.table()
+        snap["click"] = self.targeting.snapshot()
+        snap["map"] = self.nav.snapshot()
+        snap["planner"] = {"backend": self.planner.backend, "log": list(self.planner.log)[-8:]}
+        snap["config"] = {"arm_limits": self.cfg["arm"]["limits"], "valid_bottles": self.cfg["vision"].get("valid_bottles"),
+                          "valid_slots": self.cfg["vision"].get("valid_slots")}
+        if self.world is not None:
+            with self.world.lock:
+                snap["sim_truth"] = {"robot": [round(self.world.x, 1), round(self.world.y, 1), round(self.world.psi, 1)]}
+        snap["last_command"] = self.last_command
+        snap["arm_ok"] = self.arm_ok
+        snap["history"] = self.memory.history(5)
+        return snap
+
+    def shutdown(self):
+        self.mission.shutdown()
+        self.ctrl.stop()
+        self.feed.stop()
+        self.voice.stop()
+        self.ctrl.close()
+        try:
+            self.ctrl.link.close()
+        except Exception:
+            pass
+        self.light.set("off")
+        self.light.close()
+

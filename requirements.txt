@@ -1,0 +1,20 @@
+# Raspberry Pi 5 (Raspberry Pi OS Bookworm 64-bit, Python 3.11)
+#   sudo apt install python3-opencv python3-numpy python3-venv espeak-ng libportaudio2 i2c-tools
+#   python3 -m venv --system-site-packages .venv && . .venv/bin/activate && pip install -r requirements.txt
+flask
+pyserial        # USB link to the Arduino UNO (115200 baud)
+smbus2          # I2C driver for the PCA9685 servo board
+gpiozero        # RGB status light (Pi 5 uses the lgpio backend)
+lgpio
+requests        # AI planner -> Ollama HTTP API
+
+# Voice (optional, see README section 9)
+sounddevice     # microphone capture
+faster-whisper  # Whisper speech-to-text (tiny.en / base.en, int8 on the CPU)
+# piper TTS: download the piper binary + a voice (.onnx/.json) into models/piper/ (README); espeak-ng is the fallback
+# vosk          # lighter offline STT fallback
+
+# Optional
+# ultralytics   # YOLOv8n plug-in (vision.detector = "yolo"), trained with tools/make_yolo_dataset.py + tools/train_yolo.py
+# pytesseract   # only for the classic printed-label detector
+# pillow scipy  # dataset generator / simulator

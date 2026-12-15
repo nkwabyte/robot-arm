@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FEF-AI 4SD Robot Control</title>
+<style>
+:root{--bg:#0e1514;--card:#16201f;--line:#26403c;--text:#e6f1ee;--mute:#8fa9a3;--accent:#2fd0a0;--warn:#f2b84b;--bad:#ff4d4d;--ok:#2fd0a0;--r:14px}
+@media (prefers-color-scheme: light){:root{--bg:#eef4f2;--card:#fff;--line:#cddcd7;--text:#13201d;--mute:#53706a;--accent:#0b8f6a;--warn:#b7791f;--bad:#d62828;--ok:#0b8f6a}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;flex:1;white-space:nowrap}
+.pill{padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--mute);white-space:nowrap}
+.pill.on{color:var(--bg);background:var(--accent);border-color:var(--accent);font-weight:600}
+.pill.bad{color:#fff;background:var(--bad);border-color:var(--bad);font-weight:700}
+main{display:grid;gap:12px;padding:12px 14px 96px;max-width:1100px;margin:auto;grid-template-columns:repeat(auto-fit,minmax(310px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.card h2{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:600}
+#cam{width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;display:block;object-fit:contain}
+button{font:inherit;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;touch-action:manipulation;user-select:none}
+button:hover{border-color:var(--accent)}button:active{background:var(--line)}
+button.primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0;flex:1;font-weight:600}.seg button.act{background:var(--accent);color:var(--bg)}
+#estop{position:fixed;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));z-index:9;background:var(--bad);border:3px solid #fff;color:#fff;font-size:20px;font-weight:800;letter-spacing:.06em;padding:16px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#estop.latched{background:#7a0e0e;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.6}}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chip{padding:2px 9px;border-radius:8px;font-size:13px;background:var(--line)}
+.chip.ok{background:var(--ok);color:var(--bg);font-weight:700}.chip.bad{background:var(--bad);color:#fff}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:270px;margin:0 auto}
+.pad button{padding:16px 0;font-size:20px}.pad .stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;font-size:14px}
+#log{max-height:210px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0;padding:0;list-style:none}
+#log li.warn{color:var(--warn)}#log li.error{color:var(--bad)}
+canvas{width:100%;height:auto;display:block}
+input[type=text]{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+#gate{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;align-items:center;justify-content:center;padding:20px}
+#gate div{max-width:340px;width:100%}
+.muted{color:var(--mute);font-size:13px}.hint{font-size:12px;color:var(--mute);margin-top:6px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;background:#000d;color:#fff;padding:8px 14px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .3s;z-index:12;pointer-events:none;max-width:90%}
+</style>
+</head>
+<body>
+<div id="gate"><div>
+  <h2>Access code</h2>
+  <p class="muted">Enter the code printed in the robot's terminal (or use the full link with <code>?t=CODE</code>).</p>
+  <input id="gateCode" type="text" autocomplete="off" autocapitalize="off" placeholder="access code">
+  <p><button class="primary" id="gateBtn" style="width:100%">Connect</button></p>
+</div></div>
+
+<header>
+  <h1>FEF-AI 4SD</h1>
+  <span class="pill" id="pLink">link</span>
+  <span class="pill" id="pMode">MANUAL</span>
+  <span class="pill" id="pState">IDLE</span>
+</header>
+
+<main>
+  <section class="card" style="grid-column:1/-1;max-width:640px;justify-self:center;width:100%">
+    <h2>Camera</h2>
+    <img id="cam" alt="camera">
+    <div class="muted" id="visInfo" style="margin-top:6px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Mode</h2>
+    <div class="seg" id="modeSeg"><button data-m="auto">AUTO</button><button data-m="manual">MANUAL</button></div>
+    <div class="hint">AUTO: the robot finds, picks and sorts the bottles itself. MANUAL: you drive it.</div>
+  </section>
+
+  <section class="card">
+    <h2>Task</h2>
+    <dl class="kv">
+      <dt>State</dt><dd id="mState">-</dd>
+      <dt>Detail</dt><dd id="mDetail">-</dd>
+      <dt>Working on</dt><dd id="mTarget">-</dd>
+      <dt>Carrying</dt><dd id="mHold">-</dd>
+      <dt>Elapsed</dt><dd id="mTime">-</dd>
+    </dl>
+    <div class="bar" style="margin:10px 0 2px"><i id="mBar" style="width:0%"></i></div>
+    <div class="muted" id="mProg">0 placed</div>
+    <div class="chips" id="mDone"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="bStart">Start</button>
+      <button id="bPause">Pause</button>
+      <button id="bResume">Resume</button>
+      <button id="bReset">Reset</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Battery &amp; sensors</h2>
+    <div style="display:flex;align-items:center;gap:12px">
+      <div style="flex:1"><div class="bar" style="height:18px"><i id="batBar" style="width:0%"></i></div></div>
+      <b id="batTxt">--%</b>
+    </div>
+    <dl class="kv" style="margin-top:8px">
+      <dt>Voltage</dt><dd id="batV">--</dd>
+      <dt>Distance ahead</dt><dd id="dist">--</dd>
+      <dt>Arduino link</dt><dd id="comms">--</dd>
+      <dt>Status light</dt><dd id="light">--</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2>Radar (ultrasonic)</h2>
+    <canvas id="radar" width="360" height="215"></canvas>
+    <div class="hint">Forward beam + recent samples relative to the robot's heading. "Scan" pivots the robot to sweep it.</div>
+  </section>
+
+  <section class="card">
+    <h2>Manual control <span class="muted">(hold to move)</span></h2>
+    <div class="pad">
+      <span></span><button data-d="forward">&#9650;</button><span></span>
+      <button data-d="left">&#9664;</button><button class="stop" data-d="stop">STOP</button><button data-d="right">&#9654;</button>
+      <span></span><button data-d="back">&#9660;</button><span></span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button data-m2="pick">Pick</button><button data-m2="drop">Drop</button><button data-m2="home">Arm home</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button data-m2="open">Open gripper</button><button data-m2="close">Close gripper</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button data-m2="arm_up">Arm up</button><button data-m2="arm_down">Arm down</button><button data-m2="scan">Scan</button>
+    </div>
+    <div class="row" style="margin-top:8px;align-items:center">
+      <span class="muted" style="flex:0 0 70px">Base</span><button data-j="base" data-dl="-5">&minus;</button><button data-j="base" data-dl="5">+</button>
+      <span class="muted" style="flex:0 0 70px">Shoulder</span><button data-j="shoulder" data-dl="-5">&minus;</button><button data-j="shoulder" data-dl="5">+</button>
+    </div>
+    <div class="row" style="margin-top:8px;align-items:center">
+      <span class="muted" style="flex:0 0 70px">Elbow</span><button data-j="elbow" data-dl="-5">&minus;</button><button data-j="elbow" data-dl="5">+</button>
+      <span class="muted" style="flex:0 0 70px">Gripper</span><button data-j="gripper" data-dl="-5">&minus;</button><button data-j="gripper" data-dl="5">+</button>
+    </div>
+    <div class="hint" id="armInfo"></div>
+  </section>
+
+  <section class="card">
+    <h2>Commands</h2>
+    <form id="cmdForm" class="row"><input id="cmdText" type="text" placeholder="e.g. turn left, go forward 30 cm, pick bottle 5" autocomplete="off"><button class="primary" style="flex:0 0 auto">Send</button></form>
+    <div class="hint" id="lastCmd">Same commands as the microphone. Voice: <span id="voiceSt">-</span></div>
+  </section>
+
+  <section class="card" style="grid-column:1/-1">
+    <h2>Log</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<button id="estop">EMERGENCY STOP</button>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const qs = new URLSearchParams(location.search);
+let TOKEN = qs.get('t') || sessionStorage.getItem('fef4sd_tok') || '';
+if (qs.get('t')) { sessionStorage.setItem('fef4sd_tok', TOKEN); history.replaceState(null, '', location.pathname); }
+let S = null, failures = 0;
+
+function toast(msg){const t=$('#toast');t.textContent=msg;t.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.opacity=0,2600)}
+function gate(show){$('#gate').style.display=show?'flex':'none'}
+$('#gateBtn').onclick=()=>{TOKEN=$('#gateCode').value.trim();sessionStorage.setItem('fef4sd_tok',TOKEN);gate(false);startCam();poll()};
+
+async function api(path, body){
+  const r = await fetch(path,{method:body===undefined?'GET':'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(r.status===401){gate(true);throw new Error('auth')}
+  return r.json();
+}
+async function act(path, body, quiet){
+  try{const res=await api(path,body); if(!quiet && res && res.ok===false) toast(res.reason||'refused'); return res}
+  catch(e){if(!quiet)toast('No connection');return {ok:false}}
+}
+
+// ---- E-stop (clears with a second, confirmed press)
+$('#estop').onclick=async()=>{
+  if(S && S.estop){ if(confirm('Clear the emergency stop? Make sure the robot and arm are safe.')) toast((await act('/api/estop/clear',{})).reason||''); }
+  else { await act('/api/estop',{}); }
+};
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') act('/api/manual',{cmd:'stop'}); });
+
+// ---- mode / mission
+document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>act('/api/mode',{mode:b.dataset.m}));
+$('#bStart').onclick=()=>act('/api/mission',{op:'start'});
+$('#bPause').onclick=()=>act('/api/mission',{op:'pause'});
+$('#bResume').onclick=()=>act('/api/mission',{op:'resume'});
+$('#bReset').onclick=()=>{ if(confirm('Reset the mission and its progress?')) act('/api/mission',{op:'reset'}) };
+
+// ---- hold-to-drive
+let holdTimer=null, holding=null;
+function startHold(d){
+  if(d==='stop'){act('/api/manual',{cmd:'stop'});return}
+  stopHold(false); holding=d;
+  const tick=()=>act('/api/manual',{cmd:d},true);
+  tick(); holdTimer=setInterval(tick,230);
+}
+function stopHold(send=true){ if(holdTimer){clearInterval(holdTimer);holdTimer=null} if(holding&&send) act('/api/manual',{cmd:'stop'},true); holding=null }
+document.querySelectorAll('[data-d]').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture(e.pointerId);startHold(b.dataset.d)});
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>{if(b.dataset.d!=='stop')stopHold()}));
+});
+const KEYS={ArrowUp:'forward',w:'forward',ArrowDown:'back',s:'back',ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right'};
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return; const d=KEYS[e.key]; if(d&&!e.repeat){e.preventDefault();startHold(d)} });
+document.addEventListener('keyup',e=>{ if(KEYS[e.key]) stopHold() });
+window.addEventListener('blur',()=>stopHold());
+
+document.querySelectorAll('[data-m2]').forEach(b=>b.onclick=()=>act('/api/manual',{cmd:b.dataset.m2}));
+document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>act('/api/manual',{cmd:'joint',joint:b.dataset.j,delta:+b.dataset.dl}));
+$('#cmdForm').onsubmit=async e=>{e.preventDefault();const t=$('#cmdText').value.trim();if(!t)return;const r=await act('/api/command',{text:t});$('#cmdText').value='';if(r&&r.ok)toast('OK: '+(r.reason||'done'))};
+
+// ---- camera
+function startCam(){ $('#cam').src='/video.mjpg?t='+encodeURIComponent(TOKEN)+'&r='+Date.now(); }
+$('#cam').onerror=()=>setTimeout(startCam,2000);
+
+// ---- radar
+function drawRadar(dist, pts){
+  const c=$('#radar'),g=c.getContext('2d'),W=c.width,H=c.height,cx=W/2,cy=H-8,R=H-22,MAX=200;
+  const css=getComputedStyle(document.documentElement);
+  const line=css.getPropertyValue('--line').trim(),acc=css.getPropertyValue('--accent').trim(),mute=css.getPropertyValue('--mute').trim(),bad=css.getPropertyValue('--bad').trim();
+  g.clearRect(0,0,W,H); g.lineWidth=1; g.strokeStyle=line; g.fillStyle=mute; g.font='11px system-ui';
+  for(const r of [50,100,150,200]){g.beginPath();g.arc(cx,cy,R*r/MAX,Math.PI,2*Math.PI);g.stroke();g.fillText(r+' cm',cx+R*r/MAX-34,cy-3)}
+  for(const a of [-60,-30,0,30,60]){const t=a*Math.PI/180;g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+R*Math.sin(t),cy-R*Math.cos(t));g.stroke()}
+  (pts||[]).forEach(([rel,d],i,arr)=>{ if(d==null)return; const t=rel*Math.PI/180,r=Math.min(d,MAX)/MAX*R;
+    g.globalAlpha=0.15+0.7*(i+1)/arr.length; g.fillStyle=acc; g.beginPath(); g.arc(cx+r*Math.sin(t),cy-r*Math.cos(t),3.2,0,7); g.fill(); });
+  g.globalAlpha=1;
+  const t=0; g.strokeStyle=(dist!=null&&dist<12)?bad:acc; g.lineWidth=3; g.beginPath(); g.moveTo(cx,cy);
+  const r=(dist==null?MAX:Math.min(dist,MAX))/MAX*R; g.lineTo(cx,cy-r); g.stroke();
+  if(dist!=null){g.fillStyle=g.strokeStyle;g.beginPath();g.arc(cx,cy-r,5,0,7);g.fill()}
+}
+
+// ---- state polling
+const fmtT=s=>{s=Math.round(s||0);return Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s'};
+async function poll(){
+  try{
+    S = await api('/api/state'); failures=0; render(S);
+  }catch(e){ failures++; if(failures>2){$('#pLink').textContent='offline';$('#pLink').className='pill bad'} }
+  setTimeout(poll, 600);
+}
+function render(s){
+  const m=s.mission||{};
+  $('#pLink').textContent=s.simulated?'SIMULATION':(s.comms_ok?'link ok':'NO ARDUINO');$('#pLink').className='pill'+(s.simulated||s.comms_ok?' on':' bad');
+  $('#pMode').textContent=s.mode.toUpperCase();$('#pMode').className='pill on';
+  $('#pState').textContent=s.estop?'E-STOP':m.state;$('#pState').className='pill'+(s.estop?' bad':'');
+  document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('act',b.dataset.m===s.mode));
+  const es=$('#estop');es.classList.toggle('latched',!!s.estop);es.textContent=s.estop?'E-STOP ACTIVE - tap to clear':'EMERGENCY STOP';
+  $('#mState').textContent=m.state;$('#mDetail').textContent=m.detail||'-';
+  $('#mTarget').textContent=m.target!=null?('bottle '+m.target):'-';
+  $('#mHold').textContent=s.holding!=null?(s.holding>0?('bottle '+s.holding):'a bottle'):'nothing';
+  $('#mTime').textContent=m.elapsed_s?fmtT(m.elapsed_s):'-';
+  const tot=m.total, done=(m.done||[]).length, fail=(m.failed||[]).length;
+  $('#mBar').style.width=(tot?Math.min(100,100*(done+fail)/tot):(done?100:0))+'%';
+  $('#mProg').textContent=done+' placed'+(tot?(' of '+tot):'')+(fail?(', '+fail+' skipped'):'')+(m.finished_reason?(' - '+m.finished_reason):'');
+  $('#mDone').innerHTML=(m.done||[]).map(n=>'<span class="chip ok">'+n+'</span>').join('')+(m.failed||[]).map(n=>'<span class="chip bad">'+n+'</span>').join('');
+  $('#bStart').disabled=!!s.estop||m.running&&m.state!=='COMPLETE'&&m.state!=='FAILED';
+  $('#bPause').disabled=!(m.running&&m.state!=='PAUSED');$('#bResume').disabled=m.state!=='PAUSED';
+  const p=s.battery_pct;$('#batTxt').textContent=p==null?'--%':Math.round(p)+'%';
+  $('#batBar').style.width=(p==null?0:p)+'%';$('#batBar').style.background=p!=null&&p<20?'var(--bad)':p!=null&&p<40?'var(--warn)':'var(--accent)';
+  $('#batV').textContent=s.battery_v==null?'--':s.battery_v.toFixed(2)+' V';
+  $('#dist').textContent=s.dist_cm==null?'clear / no echo':s.dist_cm.toFixed(1)+' cm';
+  $('#comms').textContent=s.comms_ok?'connected':'no reply';
+  $('#light').textContent=s.light;
+  drawRadar(s.dist_cm,s.radar);
+  const v=s.vision||{};
+  $('#visInfo').textContent=v.fps+' fps - bottles: '+((v.bottles||[]).map(b=>(b.number||'?')+(b.range_cm?(' @'+Math.round(b.range_cm)+'cm'):'')).join(', ')||'none')+' - slots: '+((v.markers||[]).map(x=>x.number).filter(Boolean).sort((a,b)=>a-b).join(',')||'none');
+  const a=s.arm||{};$('#armInfo').textContent='Arm: base '+a.base+'° shoulder '+a.shoulder+'° elbow '+a.elbow+'° gripper '+a.gripper+'°'+(s.arm_ok===false?'  (PCA9685 not found - arm disabled)':'');
+  $('#voiceSt').textContent=s.voice||'-';
+  $('#log').innerHTML=(s.log||[]).slice().reverse().map(e=>'<li class="'+e.level+'">'+new Date(e.t*1000).toLocaleTimeString()+'  '+e.msg.replace(/</g,'&lt;')+'</li>').join('');
+}
+if(!TOKEN) gate(true); else {startCam();poll()}
+</script>
+</body>
+</html>

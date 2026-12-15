@@ -1,0 +1,43 @@
+[project]
+name = "fef4sd-robot"
+version = "0.1.0"
+description = "FEF-AI 4SD numbered-bottle sorting robot"
+readme = "README.md"
+authors = [
+    { name = "NkwaByte", email = "nkwabyte@gmail.com" },
+]
+requires-python = ">=3.11"
+dependencies = [
+    "flask",
+    "numpy",
+    "opencv-contrib-python",
+    "pillow",
+    "requests",
+]
+
+[project.optional-dependencies]
+pi = [
+    "pyserial",
+    "smbus2",
+    "gpiozero",
+    "lgpio",
+]
+voice = [
+    "sounddevice",
+    "faster-whisper",
+]
+yolo = [
+    "ultralytics",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,217 @@
+"""Configuration loading: config.json is merged over DEFAULTS so it may be partial."""
+import copy
+import json
+import os
+import secrets
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+CONFIG_PATH = ROOT / "config.json"
+
+DEFAULTS = {
+    "start_mode": "manual",           # "auto" | "manual"; manual is the safe power-on state
+    "simulate": False,                # True = no hardware: simulated robot world + camera
+    "camera": {
+        "source": 0,                  # index, video path, or "images:<folder>" for testing
+        "width": 640, "height": 480,
+        "hfov_deg": 60.0,             # horizontal field of view of the webcam
+    },
+    "serial": {"port": "/dev/ttyACM0", "baud": 115200, "timeout_s": 0.3},
+    "drive": {
+        "speed": 150,                 # 0..255 PWM for forward/back
+        "turn_speed": 140,
+        "max_speed": 200,             # hard cap enforced by the safety validator
+        "pulse_ms": 250,              # duration of one manual/auto movement pulse
+        "max_pulse_ms": 1500,
+        "turn_deg_per_s": 85.0,       # measured pivot rate at turn_speed (calibrate!)
+        "forward_cm_per_s": 14.0,     # measured speed at `speed` (calibrate!)
+    },
+    "safety": {
+        "obstacle_stop_cm": 10.0,     # no forward motion closer than this (except final approach)
+        "approach_min_cm": 5.0,       # absolute minimum, enforced in Arduino firmware as well
+        "comms_watchdog_s": 2.0,      # no Arduino reply for this long => stop + red light
+        "min_battery_pct": 8.0,       # below this the mission pauses and motors are refused
+    },
+    "motors": {
+        # How M1..M4 on the L293D shield are really wired: side (L/R) and polarity ("-" = runs backwards).
+        # Sent to the Arduino at start-up (MAP command). Find yours with: python tools/wiring_test.py
+        "map": ["L", "L", "R", "R"],
+    },
+    "pca9685": {"i2c_bus": 1, "address": 64, "frequency_hz": 50, "min_us": 500, "max_us": 2500},
+    "arm": {
+        # PCA9685 channels from the robot document
+        "channels": {"base": 0, "shoulder": 1, "elbow": 2, "gripper": 3},
+        # hard limits in degrees (the validator clamps every request to these)
+        "limits": {"base": [10, 170], "shoulder": [20, 175], "elbow": [20, 160], "gripper": [30, 120]},
+        # named poses [base, shoulder, elbow, gripper]  -- CALIBRATE with tools/calibrate_arm.py
+        "poses": {
+            "home":       [90, 110, 150, 60],
+            "carry":      [90, 100, 120, 100],
+            "pick_ready": [90, 80, 100, 35],
+            "pick_reach": [90, 175, 70, 35],      # shoulder 175 = lowest reach, for small bottles
+            "place_ready": [90, 80, 100, 100],
+            "place_reach": [90, 62, 72, 100],
+        },
+        "gripper_open": 35, "gripper_closed": 100,     # this robot's gripper closes at the HIGHER angle
+        "step_deg": 2.0, "step_delay_s": 0.015,   # slow, smooth motion
+    },
+    "rgb": {
+        "backend": "gpio",            # "gpio" | "none"
+        # the document lists GPIO7 for the RGB light; green/blue pins are assumptions
+        "pins": {"red": 7, "green": 8, "blue": 25},
+        "common_anode": False,
+    },
+    "battery": {
+        "cells": 2,                   # 2S Li-ion pack
+        "divider_ratio": 3.0,         # (R1+R2)/R2 of the divider on Arduino A2
+        "empty_v_per_cell": 3.3, "full_v_per_cell": 4.15,
+    },
+    "vision": {
+        "detector_model": "models/bottle_yolo.pt",   # optional (ultralytics); classical is the fallback
+        "digit_model": "models/digit_knn.npz",
+        "confidence_threshold": 0.45,
+        "label_min": 1, "label_max": 20,
+        "bottle_height_cm": 8.0,      # measure your bottle (cap top to base)
+        "marker_width_cm": 6.0,       # width of the numbered card on the platform
+        "number_vote_window": 7, "number_vote_min": 3,
+        "use_tesseract_fallback": True,
+        "stream_fps": 8,
+        # Optional, most reliable way to tell slot cards from bottle labels: print the slot cards on
+        # coloured paper and give its HSV range here, e.g. yellow: {"lower": [18, 80, 120], "upper": [38, 255, 255]}.
+        # null = decide by the bottle cap (labels with no cap in view are judged by what the robot is doing).
+        "slot_card_hsv": None,
+        # Real set-up: handwritten numbers. Bottles = black pen on a white label, slots = red marker on the platform.
+        "detector": "handwritten",     # "handwritten" (default) or "classical" (printed labels + black cap)
+        "hand_model": "models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
+        "valid_bottles": None,         # e.g. [1, 2, 3]; None = label_min..label_max
+        "valid_slots": None,           # e.g. [1, 2, 3, 4, 5, 6, 7]
+        "bottle_digit_cm": 0.9,        # height of the written number on a bottle label (measure yours)
+        "slot_digit_cm": 4.0,          # height of the red number on the platform (measure yours)
+        "min_digit_px": 12,            # smaller numbers are not read (too few pixels)...
+        "min_detect_px": 6,            # ...but a pen mark on a white label this size still counts as "bottle seen"
+        "hand_min_conf": 0.55,
+        # ByteTrack + read-once: a number is read only for tracks whose number is not confirmed yet
+        "number_audit_every": 10,      # re-check a confirmed bottle number every N frames of that track
+        "slot_audit_every": 2,         # slot cards sit side by side: re-check more often
+        "yolo_model": "models/labels_yolo.pt",   # used when detector == "yolo" (tools/train_yolo.py)
+    },
+    "mission": {
+        "targets": "auto",            # "auto" or a list like [1,2,3,4,5]
+        "center_tolerance_deg": 3.5,
+        "pick_distance_cm": 9.0,      # ultrasonic distance at which the arm picks
+        "place_distance_cm": 11.0,
+        "max_search_turns": 6,        # full 360 deg sweeps (with a relocation between them) before giving up
+        "explore_turn_deg": 120.0, "explore_cm": 60.0,
+        "max_attempts_per_bottle": 3,
+        "state_timeout_s": 60.0,
+        "marker_order": "ascending_left_to_right",   # slot numbers grow to the right (or None to disable inference)
+        "slot_pitch_cm": 10.0,           # centre-to-centre spacing of the platform slots (measure yours)
+        "platform_read_range_cm": 55.0,  # approach the platform to this range before choosing a slot
+        "allow_unlabeled_approach": True,    # drive toward a visible cap to read its number
+        "read_range_cm": 25.0,           # distance at which the label is read
+        "blind_range_cm": 28.0,          # below this the bottle may be out of frame: finish with ultrasonic
+        "verify_pick_by_vision": False,  # after lifting, check the bottle left its spot (needs calibration)
+        "frame_max_age_s": 0.6,
+        "align_band_cm": 8.0,            # ALIGN state (short pulses, tighter centring) within this of pick distance
+        "verify_frames": 6,              # frames the VERIFY state looks for the placed bottle
+        "lost_check": True,              # stop if the carried bottle is seen standing on the floor
+        "lost_min_range_cm": 25.0,
+        "nav_error_pulses": 4,           # this many failed drive pulses in a row = navigation error -> pause
+        "return_home_at_end": False,     # drive back to the start pose after COMPLETE
+        "home_tolerance_cm": 10.0,
+        "obstacle_scan_deg": 45,         # sweep +-this after an obstacle stop to map its width for A*
+    },
+    "monitor": {                      # execution monitor (main/monitor.py): stuck, lost, wrong number, collision
+        "enabled": True,
+        "stuck_check": True,
+        "min_image_change": 2.0,      # mean grey change (0-255) expected after a drive pulse
+        "min_texture": 0.015,         # edge share needed before the image counts as a motion clue
+        "min_progress_cm": 1.0,       # forward pulse with an echo < 120 cm must close at least this much
+        "min_pulse_ms": 200,
+        "stuck_strikes": 3,           # no-progress pulses in a row -> back off + turn
+        "stuck_pause_after": 3,       # stuck episodes in one state -> pause for the operator
+        "reacquire_tries": 2,         # turns toward the last bearing before a lost target is given up
+        "reacquire_max_deg": 45.0,
+        "conflict_check": True,       # another confirmed number nearer the aim point -> do not pick / place
+        "conflict_deg": 6.0,
+        "min_vote_share": 0.6,
+        "conflict_retries": 2,
+        "platform_min_cm": None,      # None = safety.approach_min_cm + 1.5
+    },
+    "navigation": {
+        "cell_cm": 5.0, "grid_cells": 120,   # 6 m x 6 m occupancy grid around the start pose
+        "inflate_cm": 18.0,                  # obstacles are grown by the robot half-width (~10) + margin for A*
+        "max_sensor_cm": 150.0,
+    },
+    "web": {
+        "enabled": True, "host": "0.0.0.0", "port": 8080,
+        "token": "",                  # empty => a random token is generated at every start
+        "manual_deadman_s": 0.6,
+    },
+    "voice": {
+        "enabled": False,
+        "engine": "whisper",          # "whisper" (faster-whisper / openai-whisper) with Vosk as fallback, or "vosk"
+        "whisper_model": "tiny.en", "whisper_threads": 4,
+        "vosk_model_path": "models/vosk-model-small-en-us-0.15",
+        "sample_rate": 16000, "device": None,
+        "energy_gate": 0.015, "max_utterance_s": 4.0, "silence_tail_s": 0.6,
+        "tts_enabled": True,          # Piper -> espeak-ng -> text only
+        "piper_bin": "piper", "piper_model": "models/piper/en_US-lessac-medium.onnx",
+    },
+    "llm": {"ollama_enabled": False, "ollama_url": "http://127.0.0.1:11434/api/chat", "ollama_model": "qwen2.5:1.5b"},
+    "memory": {"db_path": "data/robot.db"},
+}
+
+
+def _merge(base, override):
+    out = copy.deepcopy(base)
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(path=None, overrides=None):
+    path = Path(path) if path else CONFIG_PATH
+    user = {}
+    if path.exists():
+        with path.open("r", encoding="utf-8") as f:
+            user = json.load(f)
+    cfg = _merge(DEFAULTS, user)
+    cfg = _merge(cfg, overrides or {})
+    validate(cfg)
+    if not cfg["web"].get("token"):
+        cfg["web"]["token"] = os.environ.get("FEF4SD_TOKEN") or secrets.token_urlsafe(9)
+    cfg["_root"] = str(ROOT)
+    return cfg
+
+
+def validate(cfg):
+    if cfg["start_mode"] not in ("auto", "manual"):
+        raise ValueError("start_mode must be 'auto' or 'manual'")
+    d = cfg["drive"]
+    if not (0 < d["speed"] <= d["max_speed"] <= 255 and 0 < d["turn_speed"] <= d["max_speed"]):
+        raise ValueError("drive speeds must satisfy 0 < speed <= max_speed <= 255")
+    for name, (lo, hi) in cfg["arm"]["limits"].items():
+        if not (0 <= lo < hi <= 180):
+            raise ValueError(f"arm limit for {name} must be within 0..180")
+    for pname, pose in cfg["arm"]["poses"].items():
+        for (jname, (lo, hi)), angle in zip(cfg["arm"]["limits"].items(), pose):
+            if not lo <= angle <= hi:
+                raise ValueError(f"pose '{pname}' {jname}={angle} is outside its limits {lo}..{hi}")
+    m = cfg["motors"]["map"]
+    if not (isinstance(m, list) and len(m) == 4 and all(t in ("L", "L-", "R", "R-") for t in m)):
+        raise ValueError('motors.map must list 4 entries, each "L", "L-", "R" or "R-" (motor M1..M4)')
+    v = cfg["vision"]
+    hsv = v.get("slot_card_hsv")
+    if hsv is not None and not (isinstance(hsv, dict) and len(hsv.get("lower", [])) == 3 and len(hsv.get("upper", [])) == 3):
+        raise ValueError('vision.slot_card_hsv must be null or {"lower": [h, s, v], "upper": [h, s, v]}')
+    if not 1 <= v["label_min"] <= v["label_max"] <= 99:
+        raise ValueError("label_min/label_max must be within 1..99")
+
+
+def resolve(cfg, rel):
+    p = Path(rel)
+    return p if p.is_absolute() else Path(cfg["_root"]) / p

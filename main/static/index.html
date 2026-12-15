@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>FEF-AI4SD BOT CONTROL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%23f2a516%27/%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#0b0e13;--panel:#12161d;--panel2:#171c25;--line:#232a36;--line2:#2e3746;
+  --tx:#d7dde6;--mut:#7d8796;--dim:#566070;
+  --amber:#f2a516;--amber2:#ffbf47;--green:#2fc76b;--red:#ef4444;--blue:#3b9cf5;--cyan:#22c3c9;--violet:#a27cf6;
+  --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:13px/1.4 var(--sans)}
+button,input,select{font:inherit;color:inherit}
+.hdr{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:14px;padding:10px 16px;
+  background:linear-gradient(#10141b,#0d1117);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:30px;height:30px;border:2px solid var(--amber);display:grid;place-items:center;font:700 11px var(--mono);color:var(--amber);
+  clip-path:polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%)}
+.brand h1{margin:0;font:700 15px var(--mono);letter-spacing:.14em;white-space:nowrap}
+.brand small{display:block;color:var(--mut);font:11px var(--mono);letter-spacing:.06em}
+.hdr .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid var(--line2);border-radius:3px;
+  font:600 11px var(--mono);letter-spacing:.06em;color:var(--mut);background:var(--panel);white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.ok .dot{background:var(--green);box-shadow:0 0 8px var(--green)} .bad .dot{background:var(--red);box-shadow:0 0 8px var(--red)}
+.warn .dot{background:var(--amber)}
+.estop{border:0;cursor:pointer;padding:10px 18px;border-radius:4px;font:800 13px var(--mono);letter-spacing:.12em;color:#fff;
+  background:repeating-linear-gradient(-45deg,#c81e1e 0 10px,#b31717 10px 20px);box-shadow:0 0 0 2px #0b0e13,0 0 0 3px var(--red)}
+.estop:active{transform:translateY(1px)} .estop.latched{animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 2px #0b0e13,0 0 0 3px var(--red),0 0 22px 4px rgba(239,68,68,.6)}}
+.banner{display:none;padding:8px 16px;background:#3a1010;border-bottom:1px solid #6b1d1d;color:#ffd5d5;font:600 12px var(--mono)}
+.banner button{margin-left:12px}
+main{display:grid;gap:12px;padding:12px;grid-template-columns:repeat(12,minmax(0,1fr))}
+.p{background:var(--panel);border:1px solid var(--line);border-radius:4px;min-width:0;display:flex;flex-direction:column}
+.p>header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);
+  font:700 11px var(--mono);letter-spacing:.12em;color:var(--mut);text-transform:uppercase}
+.p>header::before{content:"";width:3px;height:12px;background:var(--amber)}
+.p>header .r{margin-left:auto;font-weight:500;letter-spacing:.04em;text-transform:none}
+.p .b{padding:12px;flex:1;min-height:0}
+.c-cam{grid-column:span 5}.c-map{grid-column:span 4}.c-mis{grid-column:span 3}
+.c-st{grid-column:span 3}.c-joy{grid-column:span 3}.c-arm{grid-column:span 3}.c-ai{grid-column:span 3}
+.c-obj{grid-column:span 7}.c-voice{grid-column:span 5}.c-log{grid-column:span 12}
+@media(max-width:1280px){.c-cam{grid-column:span 7}.c-map{grid-column:span 5}.c-mis,.c-st,.c-joy,.c-arm{grid-column:span 6}
+  .c-ai,.c-voice{grid-column:span 6}.c-obj{grid-column:span 12}}
+@media(max-width:760px){main{grid-template-columns:1fr;padding:8px;gap:8px}main>.p{grid-column:1/-1!important}
+  .hdr{flex-wrap:wrap;gap:8px}.brand small{display:none}.hide-sm{display:none}}
+.cam{position:relative;background:#000;aspect-ratio:4/3;border-radius:2px;overflow:hidden}
+.cam img{width:100%;height:100%;object-fit:contain;display:block}
+.cam .ov{position:absolute;left:8px;bottom:8px;font:11px var(--mono);color:#cfd6df;background:rgba(0,0,0,.55);padding:3px 6px}
+.cam .nf{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font:12px var(--mono)}
+.cam canvas.ov2{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cam.selecting{cursor:crosshair;outline:2px solid var(--amber);outline-offset:-2px}
+.cam.selecting.place{outline-color:var(--cyan)}
+.clickbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.clickbar .msg{font:11px var(--mono);color:var(--mut);flex:1 1 220px;min-width:0}
+canvas{display:block;width:100%;touch-action:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12px}
+.kv dt{color:var(--mut)} .kv dd{margin:0;font-family:var(--mono);text-align:right}
+.meter{height:6px;background:#0a0d12;border:1px solid var(--line);border-radius:2px;overflow:hidden;margin-top:3px}
+.meter i{display:block;height:100%;background:var(--green)}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btn{cursor:pointer;border:1px solid var(--line2);background:var(--panel2);padding:7px 11px;border-radius:3px;font:600 12px var(--mono);
+  letter-spacing:.04em;transition:border-color .12s,background .12s}
+.btn:hover{border-color:var(--amber)} .btn:disabled{opacity:.4;cursor:default}
+.btn.pri{background:var(--amber);border-color:var(--amber);color:#14100a} .btn.pri:hover{background:var(--amber2)}
+.btn.dng{border-color:#6b2020;color:#ff9c9c} .btn.on{border-color:var(--amber);color:var(--amber);background:#221a08}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.seg button{border:0;background:var(--panel2);padding:7px 14px;cursor:pointer;font:700 12px var(--mono);letter-spacing:.08em;color:var(--mut)}
+.seg button.on{background:var(--amber);color:#14100a}
+.pipe{display:flex;flex-wrap:wrap;gap:3px;margin:2px 0 10px}
+.pipe span{font:600 9.5px var(--mono);letter-spacing:.04em;padding:3px 5px;border:1px solid var(--line);color:var(--dim);border-radius:2px}
+.pipe span.done{color:var(--mut);border-color:var(--line2)}
+.pipe span.cur{color:#14100a;background:var(--amber);border-color:var(--amber)}
+.state{font:700 20px var(--mono);letter-spacing:.06em;color:var(--amber)}
+.detail{color:var(--mut);font-size:12px;min-height:34px;margin:2px 0 8px}
+input.t{width:100%;background:#0a0d12;border:1px solid var(--line2);border-radius:3px;padding:7px 9px;font-family:var(--mono);font-size:12px}
+input.t:focus{outline:none;border-color:var(--amber)}
+.row{display:flex;gap:6px;align-items:center}
+.sl{display:grid;grid-template-columns:72px 1fr 46px;gap:8px;align-items:center;margin:6px 0;font:12px var(--mono)}
+.sl label{color:var(--mut)} .sl output{text-align:right}
+input[type=range]{width:100%;accent-color:var(--amber)}
+table{width:100%;border-collapse:collapse;font:12px var(--mono)}
+th{position:sticky;top:0;background:var(--panel);text-align:left;color:var(--mut);font-weight:600;font-size:10.5px;letter-spacing:.08em;
+  text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--line2)}
+td{padding:5px 8px;border-bottom:1px solid #1b212b;white-space:nowrap}
+.scroll{overflow:auto;max-height:290px}
+.tag{display:inline-block;padding:1px 6px;border-radius:2px;font-size:10.5px;font-weight:700;letter-spacing:.04em;border:1px solid}
+.s-seen{color:var(--mut);border-color:var(--line2)} .s-target{color:var(--amber);border-color:#6a4d10}
+.s-picked{color:var(--blue);border-color:#1d4570} .s-delivered{color:var(--cyan);border-color:#155a5d}
+.s-verified{color:var(--green);border-color:#1a5c35} .s-failed{color:var(--red);border-color:#6b2020}
+.console{background:#0a0d12;border:1px solid var(--line);border-radius:3px;height:190px;overflow:auto;padding:6px 8px;font:11.5px/1.5 var(--mono)}
+.console .l{display:flex;gap:8px} .console .tm{color:var(--dim);flex:none}
+.lv-warn{color:var(--amber)} .lv-error{color:var(--red)} .in{color:var(--cyan)} .out{color:var(--green)} .cmd{color:var(--violet)}
+.joy{max-width:240px;margin:0 auto}
+.small{font-size:11px;color:var(--mut)}
+.prog{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mut);margin-top:6px}
+.gate{position:fixed;inset:0;z-index:50;background:rgba(5,7,10,.92);display:none;place-items:center}
+.gate .box{background:var(--panel);border:1px solid var(--line2);padding:22px;width:min(360px,90vw);border-radius:4px}
+.gate h2{margin:0 0 10px;font:700 14px var(--mono);letter-spacing:.12em}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font:10.5px var(--mono);color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:9px;height:9px;margin-right:4px;vertical-align:-1px;border-radius:2px}
+.plan{border-left:2px solid var(--line2);padding:4px 8px;margin:6px 0}
+.plan .a{color:var(--amber)} .plan .x{color:var(--red)} .plan .k{color:var(--green)}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <div class="brand"><div class="logo">4SD</div><div><h1>FEF-AI4SD BOT CONTROL</h1><small id="sub">autonomous bottle sorter</small></div></div>
+  <div class="sp"></div>
+  <span class="chip" id="cLink"><span class="dot"></span>LINK</span>
+  <span class="chip hide-sm" id="cArd"><span class="dot"></span>ARDUINO</span>
+  <span class="chip hide-sm" id="cBat"><span class="dot"></span>BAT —</span>
+  <span class="chip" id="cMode">—</span>
+  <button class="estop" id="estop" title="Emergency stop (Space)">E-STOP</button>
+</div>
+<div class="banner" id="banner">EMERGENCY STOP ACTIVE — <span id="banWhy"></span><button class="btn" id="clr">CLEAR E-STOP</button></div>
+
+<main>
+  <section class="p c-cam"><header>Live camera<span class="r" id="fps"></span></header>
+    <div class="b"><div class="cam" id="camBox"><img id="cam" alt="live camera"><canvas class="ov2" id="camOv"></canvas><div class="nf" id="nf">connecting…</div><div class="ov" id="camov"></div></div>
+      <div class="clickbar">
+        <button class="btn" id="selPick" title="then click the object in the picture">SELECT OBJECT</button>
+        <button class="btn" id="selPlace" title="then click a slot or a spot on the floor">SELECT PLACE</button>
+        <button class="btn pri" id="clickGo">GO</button>
+        <button class="btn" id="clickClear">CLEAR</button>
+        <span class="msg" id="clickMsg">Click-to-target: select the object, then where it goes, then GO.</span>
+      </div></div></section>
+
+  <section class="p c-map"><header>Floor map<span class="r" id="poseTxt"></span></header>
+    <div class="b"><canvas id="map" height="330"></canvas>
+      <div class="legend"><span><i style="background:var(--amber)"></i>robot</span><span><i style="background:#c0392b"></i>obstacle</span>
+        <span><i style="background:var(--cyan)"></i>A* path</span><span><i style="background:var(--green)"></i>bottle</span><span><i style="background:var(--violet)"></i>slot</span>
+        <button class="btn" id="setHome" style="margin-left:auto;padding:3px 8px">SET HOME</button></div></div></section>
+
+  <section class="p c-mis"><header>Mission<span class="r" id="elapsed"></span></header>
+    <div class="b">
+      <div class="state" id="mState">IDLE</div>
+      <div class="detail" id="mDetail">—</div>
+      <div class="pipe" id="pipe"></div>
+      <div class="btns" style="margin-bottom:8px">
+        <button class="btn pri" data-op="start">START</button><button class="btn" data-op="pause">PAUSE</button>
+        <button class="btn" data-op="resume">RESUME</button><button class="btn dng" data-op="stop">STOP</button>
+        <button class="btn" data-op="return_home">RETURN HOME</button>
+      </div>
+      <input class="t" id="targets" placeholder="targets, e.g. 1 2 3 (empty = all)">
+      <div class="meter" style="margin-top:10px"><i id="mProg" style="width:0"></i></div>
+      <div class="prog"><span id="mDone">delivered —</span><span id="mFail">failed —</span><span id="mTgt">target —</span></div>
+    </div></section>
+
+  <section class="p c-st"><header>Robot status<span class="r" id="simTag"></span></header>
+    <div class="b">
+      <div class="row" style="margin-bottom:10px"><div class="seg" id="modeSeg"><button data-m="manual">MANUAL</button><button data-m="auto">AUTO</button></div>
+        <span class="chip" id="cLight" style="margin-left:auto"><span class="dot" id="lightDot"></span>LIGHT</span></div>
+      <dl class="kv">
+        <dt>Ultrasonic</dt><dd id="sDist">—</dd>
+        <dt>Battery</dt><dd id="sBat">—</dd>
+        <dt>Heading</dt><dd id="sHead">—</dd>
+        <dt>Holding</dt><dd id="sHold">—</dd>
+        <dt>Motion</dt><dd id="sMove">—</dd>
+        <dt>Vision</dt><dd id="sVis">—</dd>
+        <dt>Arm</dt><dd id="sArm">—</dd>
+      </dl>
+      <div class="meter"><i id="batBar" style="width:0"></i></div>
+      <canvas id="radar" height="110" style="margin-top:10px"></canvas>
+    </div></section>
+
+  <section class="p c-joy"><header>Drive (manual)<span class="r small">hold to move</span></header>
+    <div class="b"><div class="joy"><canvas id="joy" height="240"></canvas></div>
+      <div class="btns" style="justify-content:center;margin-top:8px"><button class="btn" id="scan">SCAN</button><button class="btn dng" id="stopBtn">STOP</button></div></div></section>
+
+  <section class="p c-arm"><header>Arm servos (PCA9685)<span class="r small">ch 0–3</span></header>
+    <div class="b">
+      <div id="sliders"></div>
+      <div class="btns" style="margin-top:8px">
+        <button class="btn" data-pose="home">HOME</button><button class="btn" data-pose="carry">CARRY</button>
+        <button class="btn" data-pose="pick_ready">READY</button><button class="btn" data-pose="pick_reach">REACH</button>
+      </div>
+      <div class="btns" style="margin-top:6px">
+        <button class="btn" data-arm="open">OPEN</button><button class="btn" data-arm="close">CLOSE</button>
+        <button class="btn pri" data-arm="pick">PICK</button><button class="btn" data-arm="drop">DROP</button>
+      </div></div></section>
+
+  <section class="p c-ai"><header>AI planner<span class="r" id="aiBackend"></span></header>
+    <div class="b">
+      <div class="row"><input class="t" id="aiIn" placeholder="e.g. sort bottles 1 and 3, then go home"><button class="btn pri" id="aiGo">PLAN</button></div>
+      <div class="small" style="margin:6px 0">High-level actions only · every step passes the safety validator</div>
+      <div class="console" id="aiLog" style="height:180px"></div></div></section>
+
+  <section class="p c-obj"><header>Object registry<span class="r" id="objCount"></span></header>
+    <div class="b scroll" style="padding:0"><table><thead><tr><th>Track</th><th>Kind</th><th>No.</th><th>World X</th><th>World Y</th>
+      <th>Target</th><th>Conf</th><th>Last seen</th><th>Status</th></tr></thead><tbody id="objs"></tbody></table></div></section>
+
+  <section class="p c-voice"><header>Voice console<span class="r" id="vEng"></span></header>
+    <div class="b"><div class="console" id="vLog" style="height:150px"></div>
+      <div class="row" style="margin-top:8px"><input class="t" id="cmdIn" placeholder="type a command: start mission, status report, return home…"><button class="btn pri" id="cmdGo">SEND</button></div>
+      <div class="btns" style="margin-top:8px" id="quick"></div></div></section>
+
+  <section class="p c-log"><header>Activity log<span class="r"><select id="lvl" class="btn" style="padding:2px 6px"><option value="">all</option><option value="warn">warn+</option><option value="error">error</option></select></span></header>
+    <div class="b"><div class="console" id="log" style="height:200px"></div></div></section>
+</main>
+
+<div class="gate" id="gate"><div class="box"><h2>ACCESS CODE</h2><p class="small">Printed in the robot's terminal at start-up.</p>
+  <div class="row"><input class="t" id="gateCode" autocomplete="off"><button class="btn pri" id="gateBtn">OPEN</button></div></div></div>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const qs=new URLSearchParams(location.search);
+let TOKEN=qs.get('t')||sessionStorage.getItem('fef4sd_tok')||'';
+if(qs.get('t')){sessionStorage.setItem('fef4sd_tok',TOKEN);history.replaceState(null,'',location.pathname)}
+let S=null, lastOk=0, camOn=false;
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tm=t=>new Date(t*1000).toLocaleTimeString([], {hour12:false});
+const fx=(v,d=0,u='')=>v==null?'—':(+v).toFixed(d)+u;
+
+async function api(path,body){
+  try{
+    const r=await fetch(path,{method:body===undefined?'GET':'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},
+      body:body===undefined?undefined:JSON.stringify(body)});
+    if(r.status===401){gate(true);return {ok:false,reason:'access code'}}
+    return await r.json();
+  }catch(e){return {ok:false,reason:'network'}}
+}
+function gate(on){$('#gate').style.display=on?'grid':'none'; if(on) $('#gateCode').focus()}
+$('#gateBtn').onclick=()=>{TOKEN=$('#gateCode').value.trim();sessionStorage.setItem('fef4sd_tok',TOKEN);gate(false);startCam()};
+$('#gateCode').onkeydown=e=>{if(e.key==='Enter')$('#gateBtn').click()};
+
+function startCam(){const i=$('#cam');i.onload=()=>{$('#nf').style.display='none'};i.onerror=()=>{$('#nf').style.display='grid';$('#nf').textContent='no video';setTimeout(startCam,3000)};
+  i.src='/video.mjpg?t='+encodeURIComponent(TOKEN)+'&_='+Date.now()}
+
+/* ---------------- controls */
+const act=(p,b)=>api(p,b).then(r=>{if(r&&r.ok===false&&r.reason)flash(r.reason)});
+function flash(msg){const d=$('#mDetail');d.textContent='⚠ '+msg;d.style.color='var(--amber)';setTimeout(()=>d.style.color='',2500)}
+$('#estop').onclick=()=>api('/api/estop',{});
+$('#clr').onclick=()=>act('/api/estop/clear',{});
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();api('/api/estop',{})}});
+$$('#modeSeg button').forEach(b=>b.onclick=()=>act('/api/mode',{mode:b.dataset.m}));
+$$('[data-op]').forEach(b=>b.onclick=()=>{const body={op:b.dataset.op};
+  const t=$('#targets').value.match(/\d+/g); if(b.dataset.op==='start'&&t) body.targets=t.map(Number); act('/api/mission',body)});
+$$('[data-pose]').forEach(b=>b.onclick=()=>act('/api/pose',{pose:b.dataset.pose}));
+$$('[data-arm]').forEach(b=>b.onclick=()=>act('/api/manual',{cmd:b.dataset.arm}));
+$('#scan').onclick=()=>act('/api/manual',{cmd:'scan'});
+$('#stopBtn').onclick=()=>api('/api/manual',{cmd:'stop'});
+$('#setHome').onclick=()=>act('/api/home/set',{});
+const sendCmd=()=>{const v=$('#cmdIn').value.trim(); if(!v)return; $('#cmdIn').value=''; api('/api/command',{text:v}).then(r=>{if(r.reason)flash(r.reason)})};
+$('#cmdGo').onclick=sendCmd; $('#cmdIn').onkeydown=e=>{if(e.key==='Enter')sendCmd()};
+['start mission','stop mission','auto mode','manual mode','pick object','status report','return home','emergency stop'].forEach(t=>{
+  const b=document.createElement('button');b.className='btn';b.style.padding='4px 8px';b.style.fontSize='11px';b.textContent=t;
+  b.onclick=()=>api('/api/command',{text:t}).then(r=>{if(r.reason)flash(r.reason)});$('#quick').appendChild(b)});
+const plan=()=>{const v=$('#aiIn').value.trim(); if(!v)return; $('#aiGo').disabled=true;
+  api('/api/planner',{text:v}).then(r=>{$('#aiGo').disabled=false; if(r.ok===false)flash(r.reason); else $('#aiIn').value=''})};
+$('#aiGo').onclick=plan; $('#aiIn').onkeydown=e=>{if(e.key==='Enter')plan()};
+
+/* ---------------- click-to-target */
+let selStage=null;
+function camRect(){ // displayed image area inside the box (object-fit: contain)
+  const box=$('#camBox').getBoundingClientRect(),[fw,fh]=(S&&S.click&&S.click.frame&&S.click.frame[0])?S.click.frame:[640,480];
+  const s=Math.min(box.width/fw,box.height/fh),w=fw*s,h=fh*s;return {x:box.left+(box.width-w)/2,y:box.top+(box.height-h)/2,s,fw,fh}}
+function setSel(stage){selStage=stage;const c=$('#camBox');c.classList.toggle('selecting',!!stage);c.classList.toggle('place',stage==='place');
+  $('#selPick').classList.toggle('on',stage==='pick');$('#selPlace').classList.toggle('on',stage==='place');
+  if(stage)$('#clickMsg').textContent=stage==='pick'?'Click the object to pick up…':'Click a slot card or a spot on the floor…'}
+$('#selPick').onclick=()=>setSel(selStage==='pick'?null:'pick');
+$('#selPlace').onclick=()=>setSel(selStage==='place'?null:'place');
+$('#camBox').addEventListener('click',e=>{if(!selStage)return;const r=camRect();
+  const x=(e.clientX-r.x)/r.s,y=(e.clientY-r.y)/r.s;if(x<0||y<0||x>r.fw||y>r.fh)return;
+  const stage=selStage;setSel(null);api('/api/click',{stage,x,y}).then(res=>{$('#clickMsg').textContent=(res.ok?'✓ ':'⚠ ')+(res.reason||'')})});
+$('#clickGo').onclick=()=>api('/api/mission',{op:'click'}).then(r=>{$('#clickMsg').textContent=(r.ok?'✓ ':'⚠ ')+r.reason});
+$('#clickClear').onclick=()=>{setSel(null);api('/api/click',{clear:'all'}).then(r=>{$('#clickMsg').textContent=r.reason})};
+function drawClick(){const c=$('#camOv'),g=c.getContext('2d'),k=devicePixelRatio,box=$('#camBox');
+  c.width=box.clientWidth*k;c.height=box.clientHeight*k;g.clearRect(0,0,c.width,c.height);
+  const ck=S&&S.click;if(!ck)return;const r=camRect(),br=box.getBoundingClientRect(),ox=(r.x-br.left)*k,oy=(r.y-br.top)*k,s=r.s*k;
+  const drawBox=(b,col,label,dash)=>{if(!b)return;g.strokeStyle=col;g.lineWidth=2*k;g.setLineDash(dash?[6*k,4*k]:[]);
+    g.strokeRect(ox+b[0]*s,oy+b[1]*s,(b[2]-b[0])*s,(b[3]-b[1])*s);g.setLineDash([]);
+    const cx=ox+(b[0]+b[2])/2*s,cy=oy+(b[1]+b[3])/2*s;g.beginPath();g.moveTo(cx-8*k,cy);g.lineTo(cx+8*k,cy);g.moveTo(cx,cy-8*k);g.lineTo(cx,cy+8*k);g.stroke();
+    g.font=`bold ${11*k}px ui-monospace,monospace`;g.fillStyle=col;g.fillText(label,ox+b[0]*s,oy+b[3]*s+14*k)};  // under the box
+  const p=ck.pick,q=ck.place;
+  if(p)drawBox(p.box,'#f2a516',`TARGET ${p.kind==='bottle'?'bottle '+(p.number??'?'):'object'}${p.lost?' (searching)':''}`,!!p.lost);
+  if(q&&q.kind==='slot')drawBox(q.box,'#22c3c9',`PLACE slot ${q.number??'?'}`,!!q.lost);
+  if(q&&q.kind==='floor'&&q.pixel&&!(S.mission.running)){const x=ox+q.pixel[0]*s,y=oy+q.pixel[1]*s;g.strokeStyle='#22c3c9';g.lineWidth=2*k;
+    g.beginPath();g.arc(x,y,10*k,0,7);g.moveTo(x-16*k,y);g.lineTo(x+16*k,y);g.moveTo(x,y-16*k);g.lineTo(x,y+16*k);g.stroke();
+    g.fillStyle='#22c3c9';g.font=`bold ${11*k}px ui-monospace,monospace`;g.fillText('PLACE',x+12*k,y-12*k)}
+}
+
+/* ---------------- servo sliders */
+const JOINTS=['base','shoulder','elbow','gripper']; let dragging=null, slTimer=null;
+function buildSliders(lim){
+  $('#sliders').innerHTML=JOINTS.map((j,i)=>`<div class="sl"><label>${i} ${j}</label>
+    <input type="range" id="sl_${j}" min="${lim[j][0]}" max="${lim[j][1]}" step="1"><output id="so_${j}">—</output></div>`).join('');
+  JOINTS.forEach(j=>{const el=$('#sl_'+j);
+    el.oninput=()=>{dragging=j;$('#so_'+j).textContent=el.value+'°';clearTimeout(slTimer);slTimer=setTimeout(()=>act('/api/servo',{joint:j,angle:+el.value}),120)};
+    el.onchange=()=>{setTimeout(()=>dragging=null,800)}});
+}
+
+/* ---------------- joystick */
+const J={x:0,y:0,on:false,timer:null};
+(function(){const c=$('#joy'),g=c.getContext('2d');
+  function size(){c.width=c.clientWidth*devicePixelRatio;c.height=c.clientWidth*devicePixelRatio;c.style.height=c.clientWidth+'px';draw()}
+  function draw(){const w=c.width,r=w/2,k=devicePixelRatio;g.clearRect(0,0,w,w);
+    g.strokeStyle='#2e3746';g.lineWidth=2*k;g.beginPath();g.arc(r,r,r-6*k,0,7);g.stroke();
+    g.setLineDash([4*k,6*k]);g.beginPath();g.arc(r,r,(r-6*k)*.2,0,7);g.stroke();g.setLineDash([]);
+    g.strokeStyle='#1d2430';g.beginPath();g.moveTo(r,10*k);g.lineTo(r,w-10*k);g.moveTo(10*k,r);g.lineTo(w-10*k,r);g.stroke();
+    g.fillStyle='#566070';g.font=`${11*k}px ui-monospace,monospace`;g.textAlign='center';
+    g.fillText('FWD',r,24*k);g.fillText('BACK',r,w-14*k);g.fillText('L',18*k,r+4*k);g.fillText('R',w-18*k,r+4*k);
+    const px=r+J.x*(r-34*k),py=r-J.y*(r-34*k);
+    g.fillStyle=J.on?'#f2a516':'#2a323f';g.beginPath();g.arc(px,py,26*k,0,7);g.fill();
+    g.strokeStyle=J.on?'#ffbf47':'#3a4454';g.lineWidth=2*k;g.stroke()}
+  function pos(e){const b=c.getBoundingClientRect(),p=e.touches?e.touches[0]:e,r=b.width/2;
+    let x=(p.clientX-b.left-r)/(r-34),y=-(p.clientY-b.top-r)/(r-34);const m=Math.hypot(x,y);if(m>1){x/=m;y/=m}J.x=x;J.y=y;draw()}
+  function send(){if(J.on)api('/api/joystick',{x:J.x,y:J.y})}
+  const down=e=>{e.preventDefault();J.on=true;pos(e);send();clearInterval(J.timer);J.timer=setInterval(send,230)};
+  const move=e=>{if(J.on){e.preventDefault();pos(e)}};
+  const up=()=>{if(!J.on)return;J.on=false;J.x=J.y=0;clearInterval(J.timer);api('/api/joystick',{x:0,y:0});draw()};
+  c.addEventListener('pointerdown',e=>{c.setPointerCapture(e.pointerId);down(e)});c.addEventListener('pointermove',move);
+  c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);window.addEventListener('blur',up);
+  new ResizeObserver(size).observe(c);
+})();
+
+/* ---------------- map */
+function drawMap(){const c=$('#map'),g=c.getContext('2d'),k=devicePixelRatio;
+  if(c.width!==c.clientWidth*k){c.width=c.clientWidth*k;c.height=330*k;c.style.height='330px'}
+  const W=c.width,H=c.height;g.fillStyle='#0a0d12';g.fillRect(0,0,W,H);if(!S)return;
+  const M=S.map,P=M.pose,reg=S.registry||[];
+  // fit: robot, home, objects within view
+  let pts=[[P.x,P.y],[0,0]];reg.forEach(o=>{if(o.world_x!=null)pts.push([o.world_x,o.world_y])});
+  let span=120;pts.forEach(p=>{span=Math.max(span,Math.abs(p[0]-P.x)*2.3,Math.abs(p[1]-P.y)*2.3)});span=Math.min(span,600);
+  const sc=Math.min(W,H)/span,cx=W/2,cy=H/2,X=x=>cx+(x-P.x)*sc,Y=y=>cy-(y-P.y)*sc;
+  // grid lines every 20 cm
+  g.strokeStyle='#151a22';g.lineWidth=1;const step=span>300?50:20;
+  for(let gx=Math.floor((P.x-span)/step)*step;gx<P.x+span;gx+=step){g.beginPath();g.moveTo(X(gx),0);g.lineTo(X(gx),H);g.stroke()}
+  for(let gy=Math.floor((P.y-span)/step)*step;gy<P.y+span;gy+=step){g.beginPath();g.moveTo(0,Y(gy));g.lineTo(W,Y(gy));g.stroke()}
+  const cs=Math.max(2,M.cell_cm*sc);g.fillStyle='rgba(192,57,43,.85)';M.obstacles.forEach(o=>g.fillRect(X(o[0])-cs/2,Y(o[1])-cs/2,cs,cs));
+  if(M.trail.length>1){g.strokeStyle='rgba(242,165,22,.35)';g.lineWidth=1.5*k;g.beginPath();M.trail.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke()}
+  if(M.path.length>1){g.strokeStyle='#22c3c9';g.lineWidth=2*k;g.setLineDash([6*k,4*k]);g.beginPath();M.path.forEach((p,i)=>i?g.lineTo(X(p[0]),Y(p[1])):g.moveTo(X(p[0]),Y(p[1])));g.stroke();g.setLineDash([])}
+  // home
+  g.strokeStyle='#566070';g.lineWidth=1.5*k;g.strokeRect(X(0)-6*k,Y(0)-6*k,12*k,12*k);g.fillStyle='#566070';g.font=`${10*k}px ui-monospace,monospace`;g.fillText('HOME',X(0)+9*k,Y(0)+4*k);
+  // objects
+  reg.forEach(o=>{if(o.world_x==null)return;const x=X(o.world_x),y=Y(o.world_y);
+    if(o.number==null){g.fillStyle='rgba(125,135,150,.5)';g.beginPath();g.arc(x,y,3*k,0,7);g.fill();return}  // unread candidate
+    const col=o.kind==='slot'?'#a27cf6':({verified:'#2fc76b',delivered:'#22c3c9',failed:'#ef4444',picked:'#3b9cf5',target:'#f2a516'}[o.status]||'#2fc76b');
+    g.fillStyle=col;if(o.kind==='slot'){g.fillRect(x-5*k,y-5*k,10*k,10*k)}else{g.beginPath();g.arc(x,y,5.5*k,0,7);g.fill()}
+    g.fillStyle='#d7dde6';g.font=`bold ${10.5*k}px ui-monospace,monospace`;g.fillText((o.kind==='slot'?'S':'B')+(o.number??'?'),x+7*k,y-6*k)});
+  // click-to-target floor destination
+  const cq=S.click&&S.click.place;if(cq&&cq.kind==='floor'){const x=X(cq.world[0]),y=Y(cq.world[1]);g.strokeStyle='#22c3c9';g.lineWidth=2*k;
+    g.beginPath();g.arc(x,y,7*k,0,7);g.moveTo(x-11*k,y);g.lineTo(x+11*k,y);g.moveTo(x,y-11*k);g.lineTo(x,y+11*k);g.stroke();
+    g.fillStyle='#22c3c9';g.font=`bold ${10*k}px ui-monospace,monospace`;g.fillText('PLACE',x+9*k,y-8*k)}
+  // robot
+  const a=P.heading*Math.PI/180,rx=X(P.x),ry=Y(P.y),L=13*k;
+  g.save();g.translate(rx,ry);g.rotate(a);g.fillStyle='#f2a516';g.beginPath();g.moveTo(0,-L);g.lineTo(L*.7,L*.8);g.lineTo(0,L*.4);g.lineTo(-L*.7,L*.8);g.closePath();g.fill();g.restore();
+  // ultrasonic ray
+  if(S.dist_cm!=null){g.strokeStyle='rgba(242,165,22,.5)';g.lineWidth=1*k;g.beginPath();g.moveTo(rx,ry);
+    const d=Math.min(S.dist_cm,150);g.lineTo(rx+Math.sin(a)*d*sc,ry-Math.cos(a)*d*sc);g.stroke()}
+  g.fillStyle='#566070';g.font=`${10*k}px ui-monospace,monospace`;g.fillText(step+' cm grid',8*k,H-8*k);
+  $('#poseTxt').textContent=`x ${P.x.toFixed(0)}  y ${P.y.toFixed(0)}  θ ${P.heading.toFixed(0)}°`;
+}
+function drawRadar(){const c=$('#radar'),g=c.getContext('2d'),k=devicePixelRatio;
+  if(c.width!==c.clientWidth*k){c.width=c.clientWidth*k;c.height=110*k;c.style.height='110px'}
+  const W=c.width,H=c.height,cx=W/2,cy=H-6*k,R=H-14*k;g.clearRect(0,0,W,H);
+  g.strokeStyle='#1d2430';g.lineWidth=1;[.33,.66,1].forEach(f=>{g.beginPath();g.arc(cx,cy,R*f,Math.PI,2*Math.PI);g.stroke()});
+  if(!S)return;(S.radar||[]).forEach(([ang,d],i,arr)=>{if(d==null||Math.abs(ang)>90)return;const r=Math.min(d,150)/150*R,t=(ang-90)*Math.PI/180;
+    g.fillStyle=`rgba(242,165,22,${.25+.75*i/arr.length})`;g.beginPath();g.arc(cx+Math.cos(t)*r,cy+Math.sin(t)*r,2.5*k,0,7);g.fill()});
+  g.fillStyle='#566070';g.font=`${9*k}px ui-monospace,monospace`;g.fillText('150 cm',cx+R-34*k,cy-2*k)}
+
+/* ---------------- render */
+let lastLogT=0, lvl='';
+$('#lvl').onchange=e=>{lvl=e.target.value;lastLogT=0;$('#log').innerHTML=''};
+function setChip(el,cls,txt){el.className='chip '+cls;el.lastChild.textContent=txt}
+function render(){
+  const s=S,m=s.mission;
+  setChip($('#cLink'),Date.now()-lastOk<2500?'ok':'bad','LINK');
+  setChip($('#cArd'),s.comms_ok?'ok':'bad',s.simulated?'SIM':'ARDUINO');
+  const b=s.battery_pct;setChip($('#cBat'),b==null?'':b<15?'bad':b<35?'warn':'ok','BAT '+fx(b,0,'%'));
+  $('#cMode').textContent=s.mode.toUpperCase();$('#cMode').style.color=s.mode==='auto'?'var(--amber)':'var(--blue)';
+  $('#estop').classList.toggle('latched',s.estop);$('#banner').style.display=s.estop?'block':'none';$('#banWhy').textContent=s.estop_reason||'';
+  $$('#modeSeg button').forEach(x=>x.classList.toggle('on',x.dataset.m===s.mode));
+  // mission
+  $('#mState').textContent=m.state.replace('_',' ');$('#mState').style.color=m.state==='FAILED'?'var(--red)':m.state==='COMPLETE'?'var(--green)':'var(--amber)';
+  if(!$('#mDetail').style.color)$('#mDetail').textContent=(m.phase?`[${m.phase}] `:'')+(m.detail||'—');
+  const order=['IDLE','SEARCH','DETECT','TRACK','APPROACH','ALIGN','PICK','TRANSPORT','DROP','VERIFY','COMPLETE'];
+  const ci=order.indexOf(m.state);
+  $('#pipe').innerHTML=order.map((x,i)=>`<span class="${i===ci?'cur':(ci>0&&i<ci?'done':'')}">${x}</span>`).join('')+
+    (['PAUSED','FAILED','RETURN_HOME'].includes(m.state)?`<span class="cur">${m.state.replace('_',' ')}</span>`:'');
+  const tot=m.total||Math.max(m.done.length+m.failed.length,1);
+  $('#mProg').style.width=(m.progress_pct!=null?m.progress_pct:(m.done.length+m.failed.length)/tot*100)+'%';
+  $('#mDone').textContent='delivered '+(m.done.join(', ')||'—');$('#mFail').textContent='failed '+(m.failed.join(', ')||'—');
+  $('#mTgt').textContent='target '+(m.target??'—')+(m.target!=null&&m.target_track?` #${m.target_track}`:'');
+  $('#elapsed').textContent=m.running?`${m.elapsed_s|0}s · ${m.steps} steps`:'';
+  // status
+  $('#sDist').textContent=fx(s.dist_cm,0,' cm');$('#sDist').style.color=s.dist_cm!=null&&s.dist_cm<12?'var(--red)':'';
+  $('#sBat').textContent=b==null?'—':`${b.toFixed(0)}% · ${fx(s.battery_v,2,' V')}`;
+  $('#batBar').style.width=(b||0)+'%';$('#batBar').style.background=b<15?'var(--red)':b<35?'var(--amber)':'var(--green)';
+  $('#sHead').textContent=fx(s.map.pose.heading,0,'°');$('#sHold').textContent=s.holding==null?'empty':('bottle '+(s.holding<0?'?':s.holding));
+  $('#sMove').textContent=s.moving?'moving':'stopped';$('#sVis').textContent=`${s.vision.detector} · ${fx(s.vision.fps,1)} fps`;
+  $('#sArm').textContent=s.arm_ok?Object.values(s.arm).map(a=>a.toFixed(0)).join(' / '):'DISABLED';
+  const [r,g2,bb]=s.light_rgb||[0,0,0];$('#lightDot').style.background=`rgb(${r*255},${g2*255},${bb*255})`;$('#cLight').lastChild.textContent=(s.light||'').toUpperCase();
+  $('#simTag').textContent=s.simulated?'SIMULATION':'';$('#fps').textContent=`${fx(s.vision.fps,1)} fps · ${s.vision.detector}`;
+  $('#camov').textContent=`${s.mode.toUpperCase()} · ${m.state}`+(s.dist_cm!=null?` · US ${s.dist_cm.toFixed(0)} cm`:'');
+  // sliders
+  if(!$('#sl_base')&&s.config)buildSliders(s.config.arm_limits);
+  JOINTS.forEach(j=>{const el=$('#sl_'+j);if(el&&dragging!==j&&s.arm[j]!=null){el.value=s.arm[j];$('#so_'+j).textContent=s.arm[j].toFixed(0)+'°'}});
+  const manual=s.mode==='manual'&&!s.estop;$$('[data-pose],[data-arm],#scan').forEach(x=>x.disabled=!manual);$$('.sl input').forEach(x=>x.disabled=!manual);
+  // registry
+  const reg=s.registry||[];$('#objCount').textContent=`${reg.length} objects`;
+  $('#objs').innerHTML=reg.map(o=>`<tr><td>${o.track_id!=null?'#'+o.track_id:'—'}</td><td>${o.kind}</td><td style="color:var(--tx);font-weight:700">${o.number??'?'}</td>
+    <td>${fx(o.world_x,0)}</td><td>${fx(o.world_y,0)}</td><td>${o.target?'●':''}</td><td>${fx(o.confidence,2)}</td><td>${fx(o.age_s,1,' s')}</td>
+    <td><span class="tag s-${o.status}">${(o.status||'').toUpperCase()}</span></td></tr>`).join('')||'<tr><td colspan="9" class="small">nothing seen yet</td></tr>';
+  // voice
+  $('#vEng').textContent=`STT ${s.voice.stt||'—'} · TTS ${s.voice.tts}`;
+  const vl=$('#vLog'),atB=vl.scrollTop+vl.clientHeight>=vl.scrollHeight-4;
+  vl.innerHTML=`<div class="l small">${esc(s.voice.status)}</div>`+(s.voice.history||[]).map(h=>`<div class="l"><span class="tm">${tm(h.t)}</span><span class="${h.dir}">${h.dir==='in'?'🎙':h.dir==='out'?'🔊':'→'} ${esc(h.text)}</span></div>`).join('');
+  if(atB)vl.scrollTop=vl.scrollHeight;
+  // planner
+  $('#aiBackend').textContent=s.planner.backend;
+  $('#aiLog').innerHTML=(s.planner.log||[]).slice().reverse().map(e=>`<div class="plan"><div><span class="tm small">${tm(e.t)}</span> <b>${esc(e.input)}</b></div>
+    <div class="small">${esc(e.say)}</div>${(e.plan||[]).map((p,i)=>{const res=(e.results||[])[i];return `<div><span class="a">▸ ${esc(p.action)}</span> ${esc(JSON.stringify(p.args))} ${res?`<span class="${res.ok?'k':'x'}">${res.ok?'✓':'✗ '+esc(res.reason)}</span>`:''}</div>`}).join('')}
+    ${(e.rejected||[]).map(r=>`<div class="x">✗ rejected: ${esc(r.reason)}</div>`).join('')}<div class="small">${esc(e.source)}</div></div>`).join('')||'<div class="small">No plans yet.</div>';
+  drawMap();drawRadar();drawClick();
+  if(!selStage&&s.click){const p=s.click.pick,q=s.click.place;const parts=[];
+    if(p)parts.push('target: '+(p.kind==='bottle'?'bottle '+(p.number??'?'):'object')+(p.lost?' (searching)':''));
+    if(q)parts.push('place: '+(q.kind==='slot'?'slot '+(q.number??'?'):'floor '+q.world.join(', ')));
+    if(parts.length&&!$('#clickMsg').textContent.startsWith('⚠'))$('#clickMsg').textContent=parts.join(' · ')+(s.mission.running?'':'  → GO');}
+}
+async function pollLogs(){const ev=await api('/api/logs?n=200');if(!Array.isArray(ev))return;const box=$('#log');const atB=box.scrollTop+box.clientHeight>=box.scrollHeight-4;
+  const rows=ev.reverse().filter(e=>e.ts>lastLogT&&(lvl===''||(lvl==='warn'?e.level!=='info':e.level==='error')));
+  rows.forEach(e=>{const d=document.createElement('div');d.className='l';
+    const msg=typeof e.data==='string'?e.data:(e.kind+' '+JSON.stringify(e.data));
+    d.innerHTML=`<span class="tm">${tm(e.ts)}</span><span class="lv-${e.level}">${e.level==='info'?'':'['+e.level.toUpperCase()+'] '}${esc(msg)}</span>`;box.appendChild(d)});
+  if(rows.length)lastLogT=rows[rows.length-1].ts;while(box.childNodes.length>400)box.removeChild(box.firstChild);if(atB)box.scrollTop=box.scrollHeight}
+async function poll(){const s=await api('/api/state');if(s&&s.mode){S=s;lastOk=Date.now();render()}else if(S){setChip($('#cLink'),'bad','LINK')}
+  setTimeout(poll,S&&S.mission.running?350:600)}
+setInterval(pollLogs,1200);
+if(!TOKEN)gate(true);
+startCam();poll();pollLogs();
+</script>
+</body>
+</html>

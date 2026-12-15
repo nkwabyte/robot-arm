@@ -1,0 +1,237 @@
+"""Web control app ("FEF-AI4SD BOT CONTROL"): open the link from a phone or PC to monitor and drive the robot.
+
+  /            dark industrial dashboard (static/index.html); /classic = the previous simple page
+
+  - switch AUTO <-> MANUAL, start / pause / resume / reset the sorting mission
+  - live annotated camera view, mission progress, battery %, ultrasonic distance and radar
+  - EMERGENCY STOP (always available) and press-and-hold manual controls (robot stops when you let go)
+  - type or tap commands ("turn left", "pick bottle 5") - same parser as the voice commands
+
+Security: every API call and the video stream need the access code (a random token printed at start-up, or
+set `web.token` / FEF4SD_TOKEN).  Commands still pass through the safety validator, so a stolen link cannot
+bypass limits, but treat the token like a password and use HTTPS (a tunnel such as Cloudflare does this).
+"""
+import hmac
+import threading
+import time
+from pathlib import Path
+
+from flask import Flask, Response, jsonify, request
+
+STATIC = Path(__file__).resolve().parent / "static"
+DRIVE_DIRS = {"forward": "forward", "back": "back", "left": "left", "right": "right"}
+ARM_BUTTONS = {
+    "pick": {"type": "pick"}, "drop": {"type": "drop"},
+    "open": {"type": "gripper", "state": "open"}, "close": {"type": "gripper", "state": "close"},
+    "arm_up": {"type": "arm_pose", "pose": "carry"}, "arm_down": {"type": "arm_pose", "pose": "pick_ready"},
+    "home": {"type": "arm_pose", "pose": "home"}, "scan": {"type": "scan"},
+}
+
+
+def create_app(robot):
+    app = Flask(__name__, static_folder=None)
+    token = robot.cfg["web"]["token"]
+    fails = {}
+    drive_lock = threading.Lock()
+
+    @app.before_request
+    def authenticate():
+        if request.path in ("/", "/classic", "/healthz", "/favicon.ico"):
+            return None
+        ip = request.remote_addr or "?"
+        c, t0 = fails.get(ip, (0, time.time()))
+        if c >= 10 and time.time() - t0 < 60:
+            return jsonify(ok=False, reason="too many wrong access codes, wait a minute"), 429
+        given = request.headers.get("X-Token") or request.args.get("t") or ""
+        if not hmac.compare_digest(given.encode(), token.encode()):
+            if time.time() - t0 > 60:
+                c, t0 = 0, time.time()
+            fails[ip] = (c + 1, t0)
+            return jsonify(ok=False, reason="invalid access code"), 401
+        fails.pop(ip, None)
+        return None
+
+    @app.after_request
+    def headers(resp):
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; "
+                                                   "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+        return resp
+
+    @app.get("/")
+    def index():
+        return Response((STATIC / "index.html").read_text(encoding="utf-8"), mimetype="text/html")
+
+    @app.get("/healthz")
+    def healthz():
+        return jsonify(ok=True)
+
+    @app.get("/api/state")
+    def state():
+        return jsonify(robot.state())
+
+    @app.post("/api/mode")
+    def mode():
+        m = (request.get_json(silent=True) or {}).get("mode")
+        if m not in ("auto", "manual"):
+            return jsonify(ok=False, reason="mode must be auto or manual"), 400
+        return jsonify(robot.ctrl.request({"type": "mode", "mode": m}, "web"))
+
+    @app.post("/api/mission")
+    def mission():
+        body = request.get_json(silent=True) or {}
+        if body.get("op") not in ("start", "pause", "resume", "reset", "stop", "return_home", "click"):
+            return jsonify(ok=False, reason="unknown mission operation"), 400
+        a = {"type": "mission", "op": body["op"]}
+        if body.get("targets"):
+            try:
+                a["targets"] = sorted({int(x) for x in body["targets"]})
+            except (TypeError, ValueError):
+                return jsonify(ok=False, reason="targets must be a list of numbers"), 400
+        return jsonify(robot.ctrl.request(a, "web"))
+
+    @app.post("/api/estop")
+    def estop():
+        return jsonify(robot.ctrl.request({"type": "estop"}, "web"))
+
+    @app.post("/api/estop/clear")
+    def estop_clear():
+        return jsonify(robot.ctrl.request({"type": "clear_estop"}, "web"))
+
+    @app.post("/api/manual")
+    def manual():
+        body = request.get_json(silent=True) or {}
+        cmd = body.get("cmd")
+        if cmd == "stop":
+            return jsonify(robot.ctrl.request({"type": "stop"}, "web"))
+        if cmd in DRIVE_DIRS:
+            if not drive_lock.acquire(blocking=False):      # one pulse at a time: holding a button never queues up
+                return jsonify(ok=True, reason="busy")
+            try:
+                return jsonify(robot.ctrl.request({"type": "drive", "direction": DRIVE_DIRS[cmd]}, "web"))
+            finally:
+                drive_lock.release()
+        if cmd == "joint":
+            return jsonify(robot.ctrl.request({"type": "arm_joint", "joint": str(body.get("joint")),
+                                               "delta": float(body.get("delta", 0))}, "web"))
+        if cmd in ARM_BUTTONS:
+            a = dict(ARM_BUTTONS[cmd])
+            if cmd == "drop" and body.get("platform"):
+                a["platform"] = int(body["platform"])
+            return jsonify(robot.ctrl.request(a, "web"))
+        return jsonify(ok=False, reason="unknown manual command"), 400
+
+    @app.post("/api/joystick")
+    def joystick():
+        """x, y in [-1, 1] from the on-screen joystick. One short validated pulse per call; the page repeats the call
+        while the stick is held, so letting go (or losing the connection) stops the robot within one pulse."""
+        body = request.get_json(silent=True) or {}
+        try:
+            x, y = max(-1.0, min(1.0, float(body.get("x", 0)))), max(-1.0, min(1.0, float(body.get("y", 0))))
+        except (TypeError, ValueError):
+            return jsonify(ok=False, reason="x and y must be numbers"), 400
+        mag = max(abs(x), abs(y))
+        if mag < 0.2:
+            return jsonify(robot.ctrl.request({"type": "stop"}, "web"))
+        d = robot.cfg["drive"]
+        if abs(y) >= abs(x):
+            direction, base = ("forward" if y > 0 else "back"), d["speed"]
+        else:
+            direction, base = ("right" if x > 0 else "left"), d["turn_speed"]
+        if not drive_lock.acquire(blocking=False):
+            return jsonify(ok=True, reason="busy")
+        try:
+            return jsonify(robot.ctrl.request({"type": "drive", "direction": direction, "ms": int(d["pulse_ms"]),
+                                               "speed": int(60 + (base - 60) * mag)}, "web"))
+        finally:
+            drive_lock.release()
+
+    @app.post("/api/servo")
+    def servo():
+        body = request.get_json(silent=True) or {}
+        try:
+            angle = float(body.get("angle"))
+        except (TypeError, ValueError):
+            return jsonify(ok=False, reason="angle must be a number"), 400
+        return jsonify(robot.ctrl.request({"type": "arm_joint", "joint": str(body.get("joint")), "angle": angle}, "web"))
+
+    @app.post("/api/pose")
+    def pose():
+        p = (request.get_json(silent=True) or {}).get("pose")
+        if p not in robot.cfg["arm"]["poses"]:
+            return jsonify(ok=False, reason="unknown pose"), 400
+        return jsonify(robot.ctrl.request({"type": "arm_pose", "pose": p}, "web"))
+
+    @app.post("/api/click")
+    def click():
+        """Click-to-target: {"stage": "pick"|"place", "x": px, "y": px} in camera-frame pixels, or {"clear": "all"}."""
+        body = request.get_json(silent=True) or {}
+        if body.get("clear"):
+            return jsonify(robot.targeting.clear(str(body["clear"])))
+        try:
+            x, y = float(body.get("x")), float(body.get("y"))
+        except (TypeError, ValueError):
+            return jsonify(ok=False, reason="x and y must be numbers"), 400
+        r = robot.targeting.select(str(body.get("stage")), x, y, robot.feed.obs, robot.feed.frame)
+        robot.ctrl.say(r["reason"], "info" if r["ok"] else "warn")
+        return jsonify(r)
+
+    @app.post("/api/planner")
+    def planner():
+        text = str((request.get_json(silent=True) or {}).get("text", ""))[:300]
+        if not text.strip():
+            return jsonify(ok=False, reason="empty request"), 400
+        return jsonify(robot.plan(text))
+
+    @app.post("/api/home/set")
+    def set_home():
+        if robot.ctrl.mode != "manual":
+            return jsonify(ok=False, reason="switch to manual to set the home position")
+        robot.nav.set_home()
+        robot.ctrl.say("Home position set here (map cleared)")
+        return jsonify(ok=True, reason="home set")
+
+    @app.get("/api/logs")
+    def logs():
+        n = max(1, min(500, int(request.args.get("n", 150))))
+        return jsonify(robot.memory.recent_events(n))
+
+    @app.get("/classic")
+    def classic():
+        return Response((STATIC / "classic.html").read_text(encoding="utf-8"), mimetype="text/html")
+
+    @app.post("/api/command")
+    def command():
+        text = str((request.get_json(silent=True) or {}).get("text", ""))[:200]
+        return jsonify(robot.handle_text(text, "web"))
+
+    @app.get("/video.mjpg")
+    def video():
+        def gen():
+            last = None
+            while True:
+                jpg = robot.feed.jpeg()
+                if jpg is not None and jpg is not last:
+                    last = jpg
+                    yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
+                time.sleep(0.05)
+        return Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+    return app
+
+
+class WebServer:
+    def __init__(self, robot):
+        from werkzeug.serving import make_server
+        w = robot.cfg["web"]
+        self.app = create_app(robot)
+        self.server = make_server(w["host"], int(w["port"]), self.app, threaded=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True, name="web")
+
+    def start(self):
+        self.thread.start()
+
+    def stop(self):
+        self.server.shutdown()

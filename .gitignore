@@ -1,0 +1,47 @@
+# Python & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+wheels/
+*.egg-info/
+.eggs/
+
+# Virtual environments & uv local state (keep uv.lock tracked)
+.venv/
+venv/
+.uv-cache/
+
+# Testing, linting & coverage
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editor metadata
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Runtime & generated data (keep data/assets/ and data/dataset_real/ tracked)
+data/logs/
+data/robot.db
+data/robot.db-*
+data/ik_calib.jpg
+data/ik_homography.json
+data/dataset/
+data/dataset_yolo/
+
+# Downloaded / trained large runtime models (keep models/*.npz tracked)
+models/piper/
+models/vosk-model*/
+models/*.pt
+runs/
