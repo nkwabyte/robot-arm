@@ -1,6 +1,6 @@
 # Model Training & Evaluation Archive (`output/results/`)
 
-Versioned experiment archive for the camera-frame **Stage 1 (`vial` vs `ood`)** detector. Every training run is archived into its own immutable `v<N>_<model>_<imgsz>_<variant>/` directory alongside [`versions.json`](versions.json) so improvements across datasets, hyperparameters, and architectures can be compared directly.
+Versioned experiment archive for the camera-frame **Stage 1 (`vial` vs `ood`)** detector. Every training run is archived into its own `v<N>_<model>_<imgsz>_<variant>/` directory alongside [`versions.json`](versions.json) so improvements across datasets, hyperparameters, and architectures can be compared directly.
 
 > **Git tracking policy:** `output/results/**` (charts, evaluation samples, metrics JSON/CSV, and reports) is **tracked in Git**. `output/models/` and `output/weigths/` directories stay tracked via `.gitkeep` / `info.md` placeholders while their binary weights (`.pt`, `.onnx`, NCNN models, Roboflow archives) remain gitignored.
 
@@ -8,29 +8,16 @@ Versioned experiment archive for the camera-frame **Stage 1 (`vial` vs `ood`)** 
 
 ## Experiment Comparison
 
-| Version | Date | Model | ImgSz | Epochs | Best mAP@0.5 / 50:95 | Real Val (Vial / OOD / FP) | Real Test (Vial / OOD / FP) | Hard-OOD n=40 (Vial / OOD / FP) | ONNX / NCNN | Notes |
+| Version | Date | Model | ImgSz | Epochs | Best mAP@0.5 / 50:95 | Real Val (Vial / OOD / FP) | Real Test (Vial / OOD / FP) | Hard-OOD (Vial / OOD / FP) | ONNX / NCNN | Notes |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| [`v1_yolo26n_416_ood52`](v1_yolo26n_416_ood52/README.md) | 2026-12-16 | `yolo26n.pt` | 416 | 60 | `0.995` / `0.964` | `100%` / `100%` / **0** | `100%` / `100%` / **0** | `100%` / `98.8%` / **0** | `9.26 MB` / `4.69 MB` | Baseline camera-frame Stage 1 vial vs OOD detector with zero workbench synthesis. |
+| [`v1_yolo26n_416_ood52`](v1_yolo26n_416_ood52/README.md) | 2026-12-16 | `yolo26n.pt` | 416 | 60 | `0.995` / `0.964` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | `100.0%` / `98.8%` / **0** (n=40) | `9.26 MB` / `4.69 MB` | Baseline camera-frame Stage 1 vial vs OOD detector with zero workbench synthesis. |
+| [`v2_yolo26n_416_refined`](v2_yolo26n_416_refined/README.md) | 2026-12-16 | `yolo26n.pt` | 416 | 80 | `0.982` / `0.916` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | `100.0%` / `98.8%` / **0** (n=40) | `9.26 MB` / `4.69 MB` | Refined v2: 120-img val split, 8x real oversampling, AdamW+cos_lr, batch=32, mosaic=0.65, close_mosaic=20, erasing=0.15, ONNX NMS dedup. |
 
 ---
 
-## Latest Run Summary (`v1_yolo26n_416_ood52`)
+## Latest Run Summary (`v2_yolo26n_416_refined`)
 
-![v1_yolo26n_416_ood52 Summary](v1_yolo26n_416_ood52/charts/eval_summary_chart.png)
+![v2_yolo26n_416_refined Summary](v2_yolo26n_416_refined/charts/eval_summary_chart.png)
 
-- Full report: [`v1_yolo26n_416_ood52/README.md`](v1_yolo26n_416_ood52/README.md)
+- Full report: [`v2_yolo26n_416_refined/README.md`](v2_yolo26n_416_refined/README.md)
 - Machine-readable registry: [`versions.json`](versions.json)
-
----
-
-## Archiving New Training Variants
-
-Use `tools/archive_results.py` after any training + export run to archive all charts, evaluation montages, metrics JSON, and update this table automatically:
-
-```bash
-uv run --no-sync python tools/archive_results.py \
-  --version v2_yolo26n_512_oversample \
-  --run-dir runs/vial_ood_yolo26n_v2 \
-  --data-dir data/dataset_vial_ood_yolo \
-  --notes "Real train oversampling x6, close_mosaic=15, cos_lr=True, harder glass OODs"
-```
