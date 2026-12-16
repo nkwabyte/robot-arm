@@ -7,9 +7,9 @@ the ink detector, so a YOLOv8n model can later replace the ink detector (vision.
   # 2) auto-label every image (open data/dataset_yolo/preview/ and delete images whose boxes are wrong!)
   python tools/make_yolo_dataset.py --label
   # 3) train on a PC with a GPU (pip install ultralytics), then copy the result to the robot
-  python tools/train_yolo.py --data data/dataset_yolo/data.yaml --out models/labels_yolo.pt --epochs 80
-  # 4) on the Pi 5: config.json -> "vision": {"detector": "yolo", "yolo_model": "models/labels_yolo.pt"}
-  #    tip: export to NCNN for ~2-3x faster CPU inference: yolo export model=models/labels_yolo.pt format=ncnn
+  python tools/train_yolo.py --data data/dataset_yolo/data.yaml --out output/models/labels_yolo.pt --epochs 80
+  # 4) on the Pi 5: config.json -> "vision": {"detector": "yolo", "yolo_model": "output/models/labels_yolo.pt"}
+  #    tip: export to NCNN for ~2-3x faster CPU inference: yolo export model=output/models/labels_yolo.pt format=ncnn
 
 The handwritten number reader and ByteTrack stay the same: YOLO only proposes the boxes. Check the previews -
 an automatic label is only as good as the ink detector, so a quick manual review is what makes the model better

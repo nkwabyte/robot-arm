@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train the handwritten-number reader from YOUR photos.
 
-    python tools/train_handwritten.py                      # train -> models/hand_digits.npz
+    python tools/train_handwritten.py                      # train -> output/models/hand_digits.npz
     python tools/train_handwritten.py --evaluate           # also: leave-one-photo-out accuracy
 
 Photos go in data/dataset_real/bottles/ and data/dataset_real/slots/. The number is in the file name:
@@ -122,7 +122,7 @@ def build(items, rng, exclude=None, with_synth=True):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", default=str(ROOT / "data" / "dataset_real"))
-    ap.add_argument("--out", default=str(ROOT / "models" / "hand_digits.npz"))
+    ap.add_argument("--out", default=str(ROOT / "output" / "models" / "hand_digits.npz"))
     ap.add_argument("--evaluate", action="store_true")
     a = ap.parse_args()
     rng = np.random.default_rng(0)

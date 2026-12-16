@@ -10,7 +10,7 @@ Detector options
                          in a row of labels or its number was just seen as a slot; otherwise it is a
                          bottle only if it carries the number of the bottle being approached (AUTO) or
                          the operator is driving (MANUAL, nothing carried); else a slot.
-  * YOLO (optional)    - if `ultralytics` and models/bottle_yolo.pt exist (trained with
+  * YOLO (optional)    - if `ultralytics` and output/models/bottle_yolo.pt exist (trained with
                          tools/train_yolo.py on the generated dataset), boxes + numbers come from it
                          and the classical reader cross-checks the label.
 
@@ -25,12 +25,14 @@ from pathlib import Path
 
 import cv2
 
-cv2.setNumThreads(4)        # Raspberry Pi 5: 4 Cortex-A76 cores; avoid oversubscription with the other threads
+cv2.setNumThreads(3)        # Raspberry Pi 4/5: leave 1 core free for Flask, serial polling & mission loop
 import numpy as np
 
 from .digits import DigitReader
 from .handwritten import HandDigitReader, TrackedHandwrittenDetector, YoloCandidates
+from .printed_digits import PrintedDigitReader
 from .settings import resolve
+from .vial_detector import TrackedVialDetector, load_box_backend
 
 try:
     from ultralytics import YOLO
@@ -393,26 +395,35 @@ class VisionSystem:
     def __init__(self, cfg):
         self.cfg = cfg
         v = cfg["vision"]
-        self.reader = DigitReader(resolve(cfg, v["digit_model"]), v["label_min"], v["label_max"],
-                                  v.get("use_tesseract_fallback", True))
-        self.classical = ClassicalDetector(self.reader, v["label_min"], v["label_max"], v.get("slot_card_hsv"))
+        if v.get("threads"):
+            cv2.setNumThreads(int(v["threads"]))
+        self._reader = None
+        self._classical = None
         self.expect_fn = lambda: None          # set by the app: "bottle" or "slot" (what the robot looks for)
         self.slot_seen = {}                    # slot number -> time it was last seen as a card
         self.slot_memory_s = 4.0
-        self.yolo = None
-        mp = resolve(cfg, v["detector_model"])
-        if YOLO is not None and mp.exists():
-            try:
-                self.yolo = YoloDetector(mp, float(v["confidence_threshold"]), self.reader)
-            except Exception as exc:                 # pragma: no cover
-                print(f"[vision] YOLO model failed to load ({exc}); using classical detector.")
         self.f_px = (cfg["camera"]["width"] / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
+        self.vial = None
+        if v.get("detector") == "vial":
+            vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector_ncnn_model"))
+            pm = resolve(cfg, v.get("printed_digit_model", "output/models/printed_digits.npz"))
+            if vm.exists():
+                try:
+                    import json as _json
+                    wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
+                    vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
+                    backend = load_box_backend(vm, int(v.get("yolo_imgsz", 416)), float(v.get("confidence_threshold", 0.35)))
+                    preader = PrintedDigitReader(pm if pm.exists() else None, valid_ids=vids,
+                                                 min_conf=float(v.get("hand_min_conf", 0.55)))
+                    self.vial = TrackedVialDetector(backend, preader, v, self.f_px)
+                except Exception as exc:
+                    print(f"[vision] vial detector unavailable ({exc}); falling back to handwritten detector")
         self.hand = None
-        if v.get("detector", "handwritten") in ("handwritten", "yolo"):
-            mp = resolve(cfg, v.get("hand_model", "models/hand_digits.npz"))
+        if self.vial is None and v.get("detector", "handwritten") in ("handwritten", "yolo", "vial"):
+            mp = resolve(cfg, v.get("hand_model", "output/models/hand_digits.npz"))
             yolo = None
             if v.get("detector") == "yolo":
-                yp = resolve(cfg, v.get("yolo_model", "models/labels_yolo.pt"))
+                yp = resolve(cfg, v.get("yolo_model", "output/models/labels_yolo.pt"))
                 try:
                     yolo = YoloCandidates(yp, float(v.get("confidence_threshold", 0.35)))
                 except Exception as exc:
@@ -421,11 +432,32 @@ class VisionSystem:
                 self.hand = TrackedHandwrittenDetector(HandDigitReader(mp), v, self.f_px, yolo)
             else:
                 print(f"[vision] {mp} not found - run tools/train_handwritten.py; using the classical detector")
+        self.yolo = None
+        if self.vial is None and self.hand is None:
+            mp = resolve(cfg, v["detector_model"])
+            if YOLO is not None and mp.exists():
+                try:
+                    self.yolo = YoloDetector(mp, float(v["confidence_threshold"]), self.reader)
+                except Exception as exc:                 # pragma: no cover
+                    print(f"[vision] YOLO model failed to load ({exc}); using classical detector.")
         self.bottle_tracker = Tracker(v["number_vote_window"], v["number_vote_min"])
         self.marker_tracker = Tracker(v["number_vote_window"], v["number_vote_min"])
-        W = cfg["camera"]["width"]
-        self.f_px = (W / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
         self.frame_counter = 0
+
+    @property
+    def reader(self):
+        if self._reader is None:
+            v = self.cfg["vision"]
+            self._reader = DigitReader(resolve(self.cfg, v["digit_model"]), v["label_min"], v["label_max"],
+                                       v.get("use_tesseract_fallback", True))
+        return self._reader
+
+    @property
+    def classical(self):
+        if self._classical is None:
+            v = self.cfg["vision"]
+            self._classical = ClassicalDetector(self.reader, v["label_min"], v["label_max"], v.get("slot_card_hsv"))
+        return self._classical
 
     def reset_tracking(self):
         """Forget all tracks (use between unrelated images)."""
@@ -434,6 +466,8 @@ class VisionSystem:
         self.slot_seen.clear()
         if self.hand is not None:
             self.hand.reset()
+        if self.vial is not None:
+            self.vial.reset()
 
     def inspect(self, frame):
         H, W = frame.shape[:2]
@@ -444,14 +478,17 @@ class VisionSystem:
         except Exception:
             expect = None
         recent = {n for n, t in self.slot_seen.items() if now - t <= self.slot_memory_s}
-        if self.hand is not None:
+        oods = []
+        if self.vial is not None:
+            bottles, markers, oods = self.vial.observe(frame)
+        elif self.hand is not None:
             bottles, markers = self.hand.observe(frame)        # ByteTrack IDs + numbers read once per track
         else:
             bottles, markers = self.classical.detect(frame, expect, recent)
         for m in markers:
             if m.get("number") is not None:
                 self.slot_seen[m["number"]] = now
-        if self.yolo is not None and self.hand is None:
+        if self.yolo is not None and self.hand is None and self.vial is None:
             yb, _ = self.yolo.detect(frame)
             # YOLO boxes take priority; keep classical ones that YOLO missed
             merged = list(yb)
@@ -459,7 +496,7 @@ class VisionSystem:
                 if all(iou(b["box"], y["box"]) < 0.3 for y in yb):
                     merged.append(b)
             bottles = merged
-        if self.hand is None:
+        if self.hand is None and self.vial is None:
             self.bottle_tracker.update(bottles, "bottle", now)
             self.marker_tracker.update(markers, "marker", now)
         v = self.cfg["vision"]
@@ -468,9 +505,9 @@ class VisionSystem:
         for m in markers:
             self._geometry(m, W, H, f_px, v["marker_width_cm"], m["box"][2] - m["box"][0])
         self.frame_counter += 1
+        det_name = "vial" if self.vial else ("handwritten" if self.hand else ("yolo+classical" if self.yolo else "classical"))
         return {"timestamp": now, "frame_w": W, "frame_h": H, "frame_id": self.frame_counter,
-                "bottles": bottles, "markers": markers,
-                "detector": "handwritten" if self.hand else ("yolo+classical" if self.yolo else "classical")}
+                "bottles": bottles, "markers": markers, "ood": oods, "detector": det_name}
 
     @staticmethod
     def _geometry(d, W, H, f_px, real_cm, size_px):
@@ -499,6 +536,11 @@ def annotate(frame, obs, extra_text=None):
         tid = f"#{m['id']} " if m.get("id") is not None else ""
         cv2.putText(img, f"{tid}slot {m.get('stable_number') or m.get('number') or '?'}", (x1, max(14, y1 - 6)),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 120, 0), 1, cv2.LINE_AA)
+    for o in obs.get("ood", []):
+        x1, y1, x2, y2 = o["box"]
+        cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
+        cv2.putText(img, f"OOD (ignore) {o.get('score', 0):.2f}", (x1, max(14, y1 - 6)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.48, (0, 0, 255), 1, cv2.LINE_AA)
     if extra_text:
         cv2.rectangle(img, (0, 0), (img.shape[1], 22), (0, 0, 0), -1)
         cv2.putText(img, extra_text, (6, 16), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
@@ -508,8 +550,8 @@ def annotate(frame, obs, extra_text=None):
 class CameraSource:
     """Webcam index, video file, or 'images:<folder>' (plays still frames; for tests/demos)."""
 
-    def __init__(self, cfg):
-        c = cfg["camera"]
+    def __init__(self, cfg, cam_cfg=None):
+        c = cam_cfg or cfg["camera"]
         src = c["source"]
         self.images = None
         self.i = 0
@@ -541,6 +583,56 @@ class CameraSource:
             self.cap.release()
 
 
+class CameraManager:
+    """State-gated dual-camera manager for Raspberry Pi 4 (front always; wrist in ALIGN/PICK/DROP/VERIFY).
+
+    Only ONE stream is read at a time to preserve USB bandwidth and CPU headroom.
+    When `cameras.wrist.enabled` is False, all requests seamlessly use `front`.
+    """
+
+    def __init__(self, cfg, source_factory=None):
+        factory = source_factory or CameraSource
+        cams = cfg.get("cameras") or {}
+        front_cfg = dict(cfg.get("camera", {}))
+        if "front" in cams:
+            # Explicit top-level `camera.source` overrides (e.g. --camera CLI flag) win over cameras.front
+            merged = dict(cams["front"])
+            if front_cfg.get("source") not in (None, 0) or "front" not in cams:
+                merged["source"] = front_cfg.get("source", merged.get("source", 0))
+            front_cfg = merged
+        self._lock = threading.Lock()
+        self.sources = {"front": factory(cfg, front_cfg)}
+        wrist_cfg = cams.get("wrist") or {}
+        if wrist_cfg.get("enabled"):
+            try:
+                self.sources["wrist"] = factory(cfg, wrist_cfg)
+            except Exception as exc:
+                print(f"[camera] wrist camera unavailable ({exc}); using front only")
+        self.active_name = "front"
+
+    def set_active(self, name: str) -> str:
+        with self._lock:
+            target = name if name in self.sources else "front"
+            if target != self.active_name:
+                self.active_name = target
+                cam = self.sources[target]
+                for _ in range(2):
+                    cam.read()
+            return self.active_name
+
+    def read(self):
+        with self._lock:
+            return self.sources[self.active_name].read()
+
+    def release(self):
+        with self._lock:
+            for cam in self.sources.values():
+                try:
+                    cam.release()
+                except Exception:
+                    pass
+
+
 class VisionWorker:
     """Background thread: camera -> VisionSystem -> latest observation (+ annotated JPEG for the web page)."""
 
@@ -552,6 +644,7 @@ class VisionWorker:
         self._jpeg = None
         self._jpeg_t = 0.0
         self.overlay = lambda: None          # callable returning a status string drawn on the stream
+        self.post_annotate = None            # optional (annotated_img, obs) -> annotated_img
         self.on_obs = []                     # callbacks(obs) after every processed frame (object registry)
         self.stream_period = 1.0 / max(1, cfg["vision"].get("stream_fps", 8))
         self.min_period = 1.0 / max_fps
@@ -588,6 +681,11 @@ class VisionWorker:
             now = time.time()
             if now - self._jpeg_t >= self.stream_period:
                 img = annotate(frame, self._visible(obs), self.overlay())
+                if self.post_annotate is not None:
+                    try:
+                        img = self.post_annotate(img, obs)
+                    except Exception as exc:
+                        print(f"[vision] post_annotate error: {exc!r}")
                 ok2, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 65])
                 if ok2:
                     self._jpeg, self._jpeg_t = buf.tobytes(), now

@@ -1,27 +1,84 @@
 #!/usr/bin/env python3
-"""Train a YOLOv8n detector, then point config.json at it.
+"""Train a Raspberry Pi 4-ready YOLO detector (`vial` vs `ood`) and optionally export to NCNN/ONNX.
 
-  pip install ultralytics
-  # handwritten set-up (recommended): label boxes from your photos first with tools/make_yolo_dataset.py
-  python tools/train_yolo.py --data data/dataset_yolo/data.yaml --out models/labels_yolo.pt --epochs 80
-     -> config.json  "vision": {"detector": "yolo", "yolo_model": "models/labels_yolo.pt"}
-  # printed-label set-up (classic): generated dataset, classes 1..20
-  python tools/train_yolo.py --data ../bottle_dataset_1_20/data.yaml --epochs 60   -> models/bottle_yolo.pt
-(Training is best done on a PC with a GPU; the Pi only runs inference.  Not run in this delivery.)
+  pip install ultralytics   # (recommended on a GPU PC or Apple Silicon Mac; Pi 4 only runs inference)
+  python tools/build_workbench_dataset.py --synth 600
+  python tools/train_yolo.py --data data/dataset_vial_yolo/data.yaml --model yolo11n.pt --imgsz 416 --epochs 100 --export ncnn
 """
-import argparse, shutil
+import argparse
+import shutil
 from pathlib import Path
 
-ap = argparse.ArgumentParser()
-ap.add_argument("--data", required=True)
-ap.add_argument("--epochs", type=int, default=60)
-ap.add_argument("--imgsz", type=int, default=640)
-ap.add_argument("--model", default="yolov8n.pt")
-ap.add_argument("--out", default="models/bottle_yolo.pt")
-a = ap.parse_args()
-from ultralytics import YOLO
-res = YOLO(a.model).train(data=a.data, epochs=a.epochs, imgsz=a.imgsz, project="runs", name="bottle", exist_ok=True)
-best = Path(res.save_dir) / "weights" / "best.pt"
-Path("models").mkdir(exist_ok=True)
-shutil.copy(best, a.out)
-print("saved", a.out)
+
+def _safe_call(fn):
+    try:
+        return fn()
+    except KeyError:
+        return []
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--data", required=True, help="path to YOLO data.yaml")
+    ap.add_argument("--epochs", type=int, default=100)
+    ap.add_argument("--imgsz", type=int, default=416, help="416 (balanced) or 320 (fastest) for Raspberry Pi 4")
+    ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--device", default="", help="auto (''), 'mps', 'cpu', or GPU index '0'")
+    ap.add_argument("--model", default="yolo11n.pt", help="e.g. yolo11n.pt, yolo26n.pt, yolov8n.pt")
+    ap.add_argument("--name", default="vial_detector", help="run name under runs/")
+    ap.add_argument("--out", default="output/models/vial_detector.pt", help="output .pt path")
+    ap.add_argument("--export", choices=("none", "ncnn", "onnx"), default="none",
+                    help="export best weights for Raspberry Pi 4 CPU deployment")
+    a = ap.parse_args()
+
+    import matplotlib.font_manager as _fm
+    if hasattr(_fm, "_get_macos_fonts"):
+        _orig_macos_fonts = _fm._get_macos_fonts
+        _fm._get_macos_fonts = lambda: _safe_call(_orig_macos_fonts)
+
+    from ultralytics import YOLO
+
+    train_kw = dict(
+        data=a.data,
+        epochs=a.epochs,
+        imgsz=a.imgsz,
+        batch=a.batch,
+        project=str(Path("runs").resolve()),
+        name=a.name,
+        exist_ok=True,
+        flipud=0.0,         # keep upright vials & printed labels right-side up
+        fliplr=0.5,
+        degrees=8.0,
+        scale=0.35,
+        hsv_h=0.015,
+        hsv_s=0.4,
+        hsv_v=0.4,
+    )
+    if a.device:
+        train_kw["device"] = a.device
+
+    res = YOLO(a.model).train(**train_kw)
+    best = Path(res.save_dir) / "weights" / "best.pt"
+    out_pt = Path(a.out)
+    out_pt.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(best, out_pt)
+    print(f"Saved PyTorch weights -> {out_pt}")
+
+    if a.export != "none":
+        export_kw = dict(format=a.export, imgsz=a.imgsz)
+        if a.export == "ncnn":
+            export_kw["half"] = True
+        exported = Path(YOLO(str(out_pt)).export(**export_kw))
+        if exported.is_dir():
+            dst = out_pt.parent / f"{out_pt.stem}_{a.export}_model"
+            shutil.rmtree(dst, ignore_errors=True)
+            shutil.copytree(exported, dst)
+        else:
+            dst = out_pt.with_suffix(exported.suffix)
+            if exported.resolve() != dst.resolve():
+                shutil.copy2(exported, dst)
+        print(f"Saved {a.export.upper()} deployment artifact -> {dst}")
+
+
+if __name__ == "__main__":
+    main()

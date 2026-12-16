@@ -90,12 +90,12 @@
 | | [`main/static/index.html`](../main/static/index.html) / [`classic.html`](../main/static/classic.html) | Industrial dark UI (`FEF-AI4SD BOT CONTROL`) with camera click-to-target, floor map, joystick, servo sliders, pipeline, registry, voice & AI consoles |
 | | [`main/sim.py`](../main/sim.py) | `SimWorld`, `SimLink`, `SimPCA`, `SimCamera`: 2D arena rendering bottle/slot sprites at accelerated `time_scale` |
 
-### `tools/`, `tests/`, `scripts/`, `models/`, `data/`
+### `tools/`, `tests/`, `scripts/`, `output/`, `data/`
 
 * **Tools (`tools/`):** `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `train_digit_model.py`, `make_yolo_dataset.py`, `train_yolo.py`, `generate_dataset.py`, `evaluate_detector.py`, `ros2_observer.py` (starter ROS 2 publisher).
 * **Tests (`tests/`):** `test_robot.py`, `test_master_spec.py`, `test_monitor.py`, `test_click_target.py`, `test_ik.py` (**59 tests total**).
 * **Scripts (`scripts/`):** `fef4sd-robot.service` (systemd unit), `start_tunnel.sh` (Cloudflare quick tunnel).
-* **Models & Data (`models/`, `data/`):** `models/hand_digits.npz` (`9.4 MB`), `models/digit_knn.npz` (`408 KB`), `data/assets/bottle_source.jpg`, `data/dataset_real/` (27 real bottle photos `_n1`..`_n3` + 20 slot photos + `labels.csv`).
+* **Models, Weights & Data (`output/`, `data/`):** `output/models/` (`hand_digits.npz`, `digit_knn.npz`, `printed_digits.npz`, gitignored), `output/weigths/` (Roboflow `weights.pt` & eval artifacts, gitignored), `data/workbench_map.json` (`123` drop nodes), `data/assets/bottle_source.jpg`, `data/dataset_real/` (27 real bottle photos `_n1`..`_n3` + 20 slot photos + `labels.csv`).
 
 ---
 

@@ -37,6 +37,8 @@ class Mission:
         self.full_cfg = cfg
         self.registry, self.nav = registry, nav
         self.targeting = None                        # ClickTargeting (set by the app)
+        self.workbench = None                        # WorkbenchOverlay (set by the app)
+        self.camera = None                           # CameraManager (set by the app)
         self.click_mode = False
         self.cfg = cfg["mission"]
         self.drive_cfg = cfg["drive"]
@@ -167,6 +169,12 @@ class Mission:
     # ------------------------------------------------------------------ internals
     def _set(self, state, detail=""):
         self.state, self.detail, self.state_since = state, detail, time.time()
+        if self.camera is not None and hasattr(self.camera, "set_active"):
+            want = "wrist" if state in ("ALIGN", "PICK", "DROP", "VERIFY") else "front"
+            try:
+                self.camera.set_active(want)
+            except Exception:
+                pass
 
     def _finish(self, reason, ok=True):
         self.finished_reason = reason
@@ -582,7 +590,15 @@ class Mission:
 
     def _s_pick(self, obs):
         n = self.target
-        res = self.ctrl.request({"type": "pick", "number": n}, "auto")
+        req = {"type": "pick", "number": n}
+        if not self.ctrl.link.simulated and self.targeting is not None and self.targeting.p2w is not None:
+            b = self._find(obs, "bottles", n)
+            if b is not None:
+                bx1, _, bx2, by2 = b["box"]
+                tx, ty = self.targeting.p2w.map((bx1 + bx2) / 2.0, float(by2))
+                if ty > 0:
+                    req["target_xy"] = [round(tx, 1), round(ty, 1)]
+        res = self.ctrl.request(req, "auto")
         self.attempts[n] += 1
         if res["ok"] and self.cfg.get("verify_pick_by_vision"):
             res = self._verify_pick(n, res)
@@ -755,7 +771,18 @@ class Mission:
             self._pulse("back", 300)
         m = self._find(obs, "markers", n)
         self.verify_ref = (m["bearing_deg"], m["range_cm_est"]) if m else None
-        res = self.ctrl.request({"type": "drop", "platform": n}, "auto")
+        req = {"type": "drop", "platform": n}
+        if not self.ctrl.link.simulated and self.targeting is not None and self.targeting.p2w is not None:
+            raw = getattr(self.feed, "frame", None)
+            if self.workbench is not None and raw is not None:
+                self.workbench.refine(raw)
+            if self.workbench is not None and self.workbench.locked:
+                pt = self.workbench.project_spot(n)
+                if pt is not None:
+                    tx, ty = self.targeting.p2w.map(pt[0], pt[1])
+                    if ty > 0:
+                        req["target_xy"] = [round(tx, 1), round(ty, 1)]
+        res = self.ctrl.request(req, "auto")
         if not res["ok"]:
             self.ctrl.arm.resume()
             self._drop_failed(f"place failed: {res['reason']}")

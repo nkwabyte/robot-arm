@@ -10,6 +10,7 @@ from collections import deque
 
 LOG = logging.getLogger("fef4sd")
 
+from .ik import ArmIK, Unreachable
 from .safety import SafetyGuard
 
 
@@ -30,6 +31,8 @@ class RobotController:
         self.time_scale = 1.0
         self.on_estop = []                           # callbacks (e.g. mission pause)
         self.nav = None                              # Navigator (pose + occupancy grid), set by the app
+        self.ik = ArmIK(cfg)                         # 4-DOF closed-loop inverse kinematics
+        self.p2w = None                              # PixelToWorld calibration (set by app)
         self.events = []                             # callbacks(name) for spoken events / dashboard
         self.comms_lost_since = None
         threading.Thread(target=self._sensor_loop, daemon=True).start()
@@ -167,9 +170,9 @@ class RobotController:
                 fn = self.arm.open_gripper if a["state"] == "open" else self.arm.close_gripper
                 return self._arm(fn, f"gripper {a['state']}")
             if t == "pick":
-                return self.do_pick(a.get("number"))
+                return self.do_pick(a.get("number"), target_xy=a.get("target_xy"))
             if t == "drop":
-                return self.do_place(a.get("platform"))
+                return self.do_place(a.get("platform"), target_xy=a.get("target_xy"))
             if t == "scan":
                 return self.scan()
             if t == "mode":
@@ -266,18 +269,39 @@ class RobotController:
         while time.time() < end and not self.arm.abort.is_set():
             time.sleep(0.02)
 
-    def do_pick(self, number=None):
+    def do_pick(self, number=None, target_xy=None):
         self.say(f"Picking bottle {number if number is not None else '?'}")
         self.light.set("arm")
         try:
-            for step in (lambda: self.arm.pose("pick_ready"), self.arm.open_gripper,
-                         lambda: self.arm.pose("pick_reach")):
+            g_open = self.arm.gripper_open
+            g_closed = self.arm.gripper_closed
+            hover = reach = None
+            if target_xy is not None:
+                try:
+                    tx, ty = float(target_xy[0]), float(target_xy[1])
+                    z = float(self.ik.k["grasp_z_cm"])
+                    dz = float(self.ik.k["approach_dz_cm"])
+                    hover = self.ik.inverse(tx, ty, z + dz, g_open)
+                    reach = self.ik.inverse(tx, ty, z, g_open)
+                except Unreachable as exc:
+                    self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
+                    hover = reach = None
+
+            if hover is not None and reach is not None:
+                steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
+            else:
+                steps = (lambda: self.arm.pose("pick_ready"), self.arm.open_gripper,
+                         lambda: self.arm.pose("pick_reach"))
+            for step in steps:
                 if not step():
                     return {"ok": False, "reason": "pick interrupted"}
             self._sleep(0.3)
             if not self.arm.close_gripper():
                 return {"ok": False, "reason": "pick interrupted"}
             self._sleep(0.6)
+            if hover is not None:
+                if not self.arm.move_to(dict(hover, gripper=g_closed)):
+                    return {"ok": False, "reason": "pick interrupted"}
             if not self.arm.pose("carry"):
                 return {"ok": False, "reason": "pick interrupted"}
         finally:
@@ -285,19 +309,41 @@ class RobotController:
         self.holding = number if number is not None else -1
         return {"ok": True, "reason": "picked"}
 
-    def do_place(self, platform=None):
+    def do_place(self, platform=None, target_xy=None):
         self.say(f"Placing bottle {self.holding} on platform {platform if platform is not None else '?'}")
         self.light.set("arm")
         try:
-            for step in (lambda: self.arm.pose("place_ready"), lambda: self.arm.pose("place_reach")):
+            g_open = self.arm.gripper_open
+            g_closed = self.arm.gripper_closed
+            hover = reach = None
+            if target_xy is not None:
+                try:
+                    tx, ty = float(target_xy[0]), float(target_xy[1])
+                    z = float(self.ik.k["grasp_z_cm"]) + 0.5
+                    dz = float(self.ik.k["approach_dz_cm"])
+                    hover = self.ik.inverse(tx, ty, z + dz, g_closed)
+                    reach = self.ik.inverse(tx, ty, z, g_closed)
+                except Unreachable as exc:
+                    self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
+                    hover = reach = None
+
+            if hover is not None and reach is not None:
+                steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
+            else:
+                steps = (lambda: self.arm.pose("place_ready"), lambda: self.arm.pose("place_reach"))
+            for step in steps:
                 if not step():
                     return {"ok": False, "reason": "place interrupted"}
             self._sleep(0.3)
             if not self.arm.open_gripper():
                 return {"ok": False, "reason": "place interrupted"}
             self._sleep(0.5)
-            for step in (lambda: self.arm.pose("place_ready"), lambda: self.arm.close_gripper(),
-                         lambda: self.arm.pose("home")):
+            after_steps = (
+                (lambda: self.arm.move_to(dict(hover, gripper=g_open)), self.arm.close_gripper, lambda: self.arm.pose("home"))
+                if hover is not None else
+                (lambda: self.arm.pose("place_ready"), self.arm.close_gripper, lambda: self.arm.pose("home"))
+            )
+            for step in after_steps:
                 if not step():
                     return {"ok": False, "reason": "place interrupted"}
         finally:

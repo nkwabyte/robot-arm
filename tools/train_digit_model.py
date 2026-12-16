@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train the label-number reader (k-NN on glyph bitmaps) from the generated dataset.
 
-    python tools/train_digit_model.py --dataset data/dataset --out models/digit_knn.npz
+    python tools/train_digit_model.py --dataset data/dataset --out output/models/digit_knn.npz
 
 Uses the ground-truth label boxes of the *train* split to harvest glyph samples, then reports
 reading accuracy on the *val* split (also from ground-truth label boxes, so this isolates the
@@ -60,7 +60,7 @@ def rows(dataset, split):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default="data/dataset")
-    ap.add_argument("--out", default="models/digit_knn.npz")
+    ap.add_argument("--out", default="output/models/digit_knn.npz")
     ap.add_argument("--augment", type=int, default=40, help="extra synthetic label renders per number")
     ap.add_argument("--seed", type=int, default=3)
     args = ap.parse_args()

@@ -51,7 +51,7 @@ class Speaker:
         self.cfg = cfg
         self.enabled = bool(v.get("tts_enabled", True)) and not cfg.get("simulate")
         self.piper_bin = shutil.which(v.get("piper_bin", "piper"))
-        self.piper_model = resolve(cfg, v.get("piper_model", "models/piper/en_US-lessac-medium.onnx"))
+        self.piper_model = resolve(cfg, v.get("piper_model", "output/models/piper/en_US-lessac-medium.onnx"))
         self.espeak = shutil.which("espeak-ng") or shutil.which("espeak")
         self.aplay = shutil.which("aplay")
         if self.piper_bin and self.piper_model.exists() and self.aplay:
@@ -135,7 +135,7 @@ class SpeechListener:
             from vosk import KaldiRecognizer, Model, SetLogLevel
 
             from .commands import GRAMMAR_WORDS
-            path = resolve(self.cfg, self.v.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+            path = resolve(self.cfg, self.v.get("vosk_model_path", "output/models/vosk-model-small-en-us-0.15"))
             if not path.exists():
                 raise FileNotFoundError(path)
             SetLogLevel(-1)
@@ -215,5 +215,5 @@ class SpeechListener:
 
 
 def piper_model_hint(cfg):
-    p = Path(resolve(cfg, cfg.get("voice", {}).get("piper_model", "models/piper/en_US-lessac-medium.onnx")))
+    p = Path(resolve(cfg, cfg.get("voice", {}).get("piper_model", "output/models/piper/en_US-lessac-medium.onnx")))
     return p if p.exists() else None

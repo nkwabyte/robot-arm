@@ -7,6 +7,30 @@
     "height": 480,
     "hfov_deg": 60.0
   },
+  "cameras": {
+    "front": {
+      "source": 0,
+      "width": 640,
+      "height": 480,
+      "hfov_deg": 60.0,
+      "homography": "data/ik_homography.json"
+    },
+    "wrist": {
+      "enabled": false,
+      "source": 2,
+      "width": 640,
+      "height": 480,
+      "hfov_deg": 60.0,
+      "homography": "data/ik_homography_wrist.json"
+    }
+  },
+  "workbench": {
+    "enabled": true,
+    "map_path": "data/workbench_map.json",
+    "grid_pitch_cm": 10.0,
+    "max_reproj_px": 4.0,
+    "overlay": true
+  },
   "serial": {
     "port": "/dev/ttyACM0",
     "baud": 115200,
@@ -156,8 +180,8 @@
     "full_v_per_cell": 4.15
   },
   "vision": {
-    "detector_model": "models/bottle_yolo.pt",
-    "digit_model": "models/digit_knn.npz",
+    "detector_model": "output/models/bottle_yolo.pt",
+    "digit_model": "output/models/digit_knn.npz",
     "confidence_threshold": 0.45,
     "label_min": 1,
     "label_max": 7,
@@ -169,7 +193,11 @@
     "stream_fps": 8,
     "slot_card_hsv": null,
     "detector": "handwritten",
-    "hand_model": "models/hand_digits.npz",
+    "hand_model": "output/models/hand_digits.npz",
+    "printed_digit_model": "output/models/printed_digits.npz",
+    "vial_model": "output/models/vial_detector_ncnn_model",
+    "yolo_imgsz": 416,
+    "threads": 3,
     "valid_bottles": [
       1,
       2,
@@ -191,7 +219,7 @@
     "min_detect_px": 6,
     "number_audit_every": 10,
     "slot_audit_every": 2,
-    "yolo_model": "models/labels_yolo.pt"
+    "yolo_model": "output/models/labels_yolo.pt"
   },
   "mission": {
     "targets": "auto",
@@ -230,7 +258,7 @@
   "voice": {
     "enabled": false,
     "engine": "whisper",
-    "vosk_model_path": "models/vosk-model-small-en-us-0.15",
+    "vosk_model_path": "output/models/vosk-model-small-en-us-0.15",
     "sample_rate": 16000,
     "device": null,
     "whisper_model": "tiny.en",
@@ -240,7 +268,7 @@
     "silence_tail_s": 0.6,
     "tts_enabled": true,
     "piper_bin": "piper",
-    "piper_model": "models/piper/en_US-lessac-medium.onnx"
+    "piper_model": "output/models/piper/en_US-lessac-medium.onnx"
   },
   "llm": {
     "ollama_enabled": false,

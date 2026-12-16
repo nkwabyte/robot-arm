@@ -39,10 +39,20 @@ data/ik_calib.jpg
 data/ik_homography.json
 data/dataset/
 data/dataset_yolo/
+data/dataset_vial_yolo/
 data/files/
 
-# Downloaded / trained large runtime models (keep models/*.npz tracked)
-models/piper/
-models/vosk-model*/
-models/*.pt
+# Output weights & models (keep folders tracked, ignore contents)
+output/models/*
+!output/models/.gitkeep
+!output/models/info.md
+output/weigths/*
+!output/weigths/.gitkeep
+!output/weigths/info.md
+output/weights/*
+!output/weights/.gitkeep
+!output/weights/info.md
+/models/
 runs/
+*.pt
+

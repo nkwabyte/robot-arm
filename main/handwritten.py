@@ -330,8 +330,10 @@ class YoloCandidates:
         out = []
         for pred in self.model.predict(source=frame, conf=self.conf, verbose=False):
             for b in pred.boxes or []:
-                name = str(pred.names.get(int(b.cls[0].item()), ""))
-                kind = "slot" if "slot" in name else "bottle"
+                name = str(pred.names.get(int(b.cls[0].item()), "")).lower()
+                if name in ("dod", "ood", "distractor"):
+                    continue
+                kind = "slot" if ("slot" in name or "spot" in name) else "bottle"
                 x1, y1, x2, y2 = [int(v) for v in b.xyxy[0].tolist()]
                 x1, y1, x2, y2 = max(0, x1), max(0, y1), min(W, x2), min(H, y2)
                 m = (red if kind == "slot" else dark)[y1:y2, x1:x2]

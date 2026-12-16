@@ -207,11 +207,45 @@ def create_app(robot):
         text = str((request.get_json(silent=True) or {}).get("text", ""))[:200]
         return jsonify(robot.handle_text(text, "web"))
 
+    @app.post("/api/workbench")
+    def workbench():
+        body = request.get_json(silent=True) or {}
+        wb = getattr(robot, "workbench", None)
+        if "overlay" in body:
+            robot.workbench_overlay_on = bool(body["overlay"])
+        if "target_id" in body:
+            tid = body["target_id"]
+            robot.workbench_target = int(tid) if tid is not None else None
+        if "camera" in body:
+            cam_req = str(body["camera"])
+            if cam_req not in ("front", "wrist"):
+                return jsonify(ok=False, reason="camera must be front or wrist"), 400
+            if hasattr(robot, "camera") and hasattr(robot.camera, "set_active"):
+                robot.camera.set_active(cam_req)
+        if body.get("anchors"):
+            if wb is None:
+                return jsonify(ok=False, reason="workbench map not loaded"), 400
+            try:
+                pairs = [(int(a[0]), (float(a[1]), float(a[2]))) for a in body["anchors"]]
+            except (TypeError, ValueError, IndexError):
+                return jsonify(ok=False, reason="anchors must be [[node_id, x, y], ...]"), 400
+            ok = wb.fit_from_anchors(pairs)
+            if not ok:
+                return jsonify(ok=False, reason="need at least 4 valid anchor points"), 400
+        elif body.get("lock"):
+            if wb is None:
+                return jsonify(ok=False, reason="workbench map not loaded"), 400
+            raw = getattr(robot.feed, "frame", None)
+            if raw is None:
+                return jsonify(ok=False, reason="no camera frame yet"), 400
+            wb.auto_lock(raw)
+        return jsonify(ok=True, workbench=robot.state()["workbench"])
+
     @app.get("/video.mjpg")
     def video():
         def gen():
             last = None
-            while True:
+            while robot.feed.running:
                 jpg = robot.feed.jpeg()
                 if jpg is not None and jpg is not last:
                     last = jpg

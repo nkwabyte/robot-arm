@@ -26,7 +26,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default="data/dataset")
     ap.add_argument("--split", default="test")
-    ap.add_argument("--model", default="models/digit_knn.npz")
+    ap.add_argument("--model", default="output/models/digit_knn.npz")
     ap.add_argument("--min-height", type=int, default=150, help="'readable range' threshold in px")
     args = ap.parse_args()
     ds = Path(args.dataset)

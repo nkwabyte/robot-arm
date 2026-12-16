@@ -16,6 +16,23 @@ DEFAULTS = {
         "width": 640, "height": 480,
         "hfov_deg": 60.0,             # horizontal field of view of the webcam
     },
+    "cameras": {
+        "front": {
+            "source": 0, "width": 640, "height": 480, "hfov_deg": 60.0,
+            "homography": "data/ik_homography.json",
+        },
+        "wrist": {
+            "enabled": False, "source": 2, "width": 640, "height": 480, "hfov_deg": 60.0,
+            "homography": "data/ik_homography_wrist.json",
+        },
+    },
+    "workbench": {
+        "enabled": True,
+        "map_path": "data/workbench_map.json",
+        "grid_pitch_cm": 10.0,
+        "max_reproj_px": 4.0,
+        "overlay": True,
+    },
     "serial": {"port": "/dev/ttyACM0", "baud": 115200, "timeout_s": 0.3},
     "drive": {
         "speed": 150,                 # 0..255 PWM for forward/back
@@ -67,8 +84,8 @@ DEFAULTS = {
         "empty_v_per_cell": 3.3, "full_v_per_cell": 4.15,
     },
     "vision": {
-        "detector_model": "models/bottle_yolo.pt",   # optional (ultralytics); classical is the fallback
-        "digit_model": "models/digit_knn.npz",
+        "detector_model": "output/models/bottle_yolo.pt",   # optional (ultralytics); classical is the fallback
+        "digit_model": "output/models/digit_knn.npz",
         "confidence_threshold": 0.45,
         "label_min": 1, "label_max": 20,
         "bottle_height_cm": 8.0,      # measure your bottle (cap top to base)
@@ -82,7 +99,11 @@ DEFAULTS = {
         "slot_card_hsv": None,
         # Real set-up: handwritten numbers. Bottles = black pen on a white label, slots = red marker on the platform.
         "detector": "handwritten",     # "handwritten" (default) or "classical" (printed labels + black cap)
-        "hand_model": "models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
+        "hand_model": "output/models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
+        "printed_digit_model": "output/models/printed_digits.npz",
+        "vial_model": "output/models/vial_detector_ncnn_model",
+        "yolo_imgsz": 416,
+        "threads": 3,
         "valid_bottles": None,         # e.g. [1, 2, 3]; None = label_min..label_max
         "valid_slots": None,           # e.g. [1, 2, 3, 4, 5, 6, 7]
         "bottle_digit_cm": 0.9,        # height of the written number on a bottle label (measure yours)
@@ -93,7 +114,7 @@ DEFAULTS = {
         # ByteTrack + read-once: a number is read only for tracks whose number is not confirmed yet
         "number_audit_every": 10,      # re-check a confirmed bottle number every N frames of that track
         "slot_audit_every": 2,         # slot cards sit side by side: re-check more often
-        "yolo_model": "models/labels_yolo.pt",   # used when detector == "yolo" (tools/train_yolo.py)
+        "yolo_model": "output/models/labels_yolo.pt",   # used when detector == "yolo" (tools/train_yolo.py)
     },
     "mission": {
         "targets": "auto",            # "auto" or a list like [1,2,3,4,5]
@@ -152,11 +173,11 @@ DEFAULTS = {
         "enabled": False,
         "engine": "whisper",          # "whisper" (faster-whisper / openai-whisper) with Vosk as fallback, or "vosk"
         "whisper_model": "tiny.en", "whisper_threads": 4,
-        "vosk_model_path": "models/vosk-model-small-en-us-0.15",
+        "vosk_model_path": "output/models/vosk-model-small-en-us-0.15",
         "sample_rate": 16000, "device": None,
         "energy_gate": 0.015, "max_utterance_s": 4.0, "silence_tail_s": 0.6,
         "tts_enabled": True,          # Piper -> espeak-ng -> text only
-        "piper_bin": "piper", "piper_model": "models/piper/en_US-lessac-medium.onnx",
+        "piper_bin": "piper", "piper_model": "output/models/piper/en_US-lessac-medium.onnx",
     },
     "llm": {"ollama_enabled": False, "ollama_url": "http://127.0.0.1:11434/api/chat", "ollama_model": "qwen2.5:1.5b"},
     "memory": {"db_path": "data/robot.db"},

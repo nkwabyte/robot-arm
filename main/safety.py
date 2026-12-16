@@ -97,6 +97,11 @@ class SafetyGuard:
         if t in ("pick", "drop", "gripper", "scan", "status"):
             if t == "gripper" and a.get("state") not in ("open", "close"):
                 return Verdict(False, "gripper state must be open or close")
+            if t in ("pick", "drop") and a.get("target_xy") is not None:
+                xy = a["target_xy"]
+                if not (isinstance(xy, (list, tuple)) and len(xy) == 2):
+                    return Verdict(False, "target_xy must be [x_cm, y_cm]")
+                a["target_xy"] = [float(xy[0]), float(xy[1])]
             return Verdict(True, "", a)
         return Verdict(False, f"unknown action type '{t}'")
 

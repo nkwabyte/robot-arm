@@ -3,13 +3,13 @@
 An autonomous mobile manipulator that finds small numbered glass chemical test bottles, picks each one up with a 4-DOF servo arm, and places it on the designated spot with the matching number.
 
 **Core Capabilities**
-- **Vision & Tracking:** Ink-colour label detection (or optional YOLOv8n) + ByteTrack persistent IDs + rotation-tolerant handwritten digit reader (`models/hand_digits.npz`), plus click-to-target object tracking (`GrabCut` + `CSRT`).
+- **Vision & Tracking:** Ink-colour label detection (or optional YOLOv8n) + ByteTrack persistent IDs + rotation-tolerant handwritten digit reader (`output/models/hand_digits.npz`), plus click-to-target object tracking (`GrabCut` + `CSRT`).
 - **Autonomous Mission & Navigation:** `SEARCH → DETECT → TRACK → APPROACH → ALIGN → PICK → TRANSPORT → DROP → VERIFY`, with ultrasonic occupancy grid + A* obstacle avoidance, execution anomaly monitor, and `RETURN_HOME`.
 - **Web Control Dashboard (`FEF-AI4SD BOT CONTROL`):** Token-protected Flask UI with live annotated MJPEG feed, floor map, press-and-hold joystick, servo sliders, click-to-target (`SELECT OBJECT` / `SELECT PLACE` / `GO`), AI planner console, and latched Emergency Stop.
 - **Voice & Advisory AI:** Offline speech-to-text (`faster-whisper` / `openai-whisper` / `vosk`), TTS (`piper` / `espeak-ng`), deterministic command parser, and optional Ollama (`qwen2.5:1.5b`) high-level planner.
 - **Dual-Layer Safety:** `SafetyGuard` validator on the Raspberry Pi + independent firmware limits on the Arduino UNO (move timeout, `5 cm` ultrasonic obstacle floor, `3 s` comms watchdog, latched E-stop).
 
-> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full system design and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/software audit and phased upgrade plan.
+> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full system design, [`docs/vision_model_plan.md`](docs/vision_model_plan.md) for the Raspberry Pi 4 vision & workbench-overlay plan, and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/software upgrade checklist.
 
 ---
 
@@ -23,12 +23,12 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `arduino/info.md` | Arduino pin mapping, serial protocol reference, and flashing instructions |
 | `main/` | Python package: `app`, `arm`, `bytetrack`, `commands`, `controller`, `digits`, `handwritten`, `ik`, `local_llm`, `memory`, `mission`, `monitor`, `navigation`, `pca9685`, `planner`, `registry`, `rgb_light`, `safety`, `serial_link`, `settings`, `sim`, `speech`, `targeting`, `vision`, `voice`, `webapp` |
 | `main/static/` | Web UIs: `index.html` (v4 dashboard) and `classic.html` (`/classic`) |
-| `models/` | Trained digit readers (`hand_digits.npz`, `digit_knn.npz`); optional YOLO/Vosk/Piper models (gitignored) |
+| `output/` | `output/models/` (trained digit/YOLO models, contents gitignored) and `output/weigths/` (Roboflow/training weights, contents gitignored) |
 | `data/` | Reference photo (`assets/bottle_source.jpg`), real bottle/slot photos (`dataset_real/`), and runtime logs/DB (`logs/`, `robot.db`, gitignored) |
 | `tools/` | `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `train_yolo.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
 | `scripts/` | `start_tunnel.sh` (Cloudflare HTTPS quick tunnel) and `fef4sd-robot.service` (systemd unit) |
 | `tests/` | Pytest suite (`59` unit & integration tests) |
-| `docs/` | `ARCHITECTURE.md`, `scratchpad.md` (upgrade plan), and `CHANGES.md` |
+| `docs/` | `ARCHITECTURE.md`, `vision_model_plan.md`, `scratchpad.md` (upgrade plan), and `CHANGES.md` |
 
 ---
 

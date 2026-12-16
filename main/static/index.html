@@ -129,6 +129,9 @@ td{padding:5px 8px;border-bottom:1px solid #1b212b;white-space:nowrap}
         <button class="btn" id="selPlace" title="then click a slot or a spot on the floor">SELECT PLACE</button>
         <button class="btn pri" id="clickGo">GO</button>
         <button class="btn" id="clickClear">CLEAR</button>
+        <button class="btn" id="wbToggle" title="Toggle workbench-format.png overlay">OVERLAY</button>
+        <button class="btn" id="wbLock" title="Lock blueprint onto visible workbench stickers">LOCK MAP</button>
+        <span class="chip" id="wbBadge"><span class="dot"></span>WB —</span>
         <span class="msg" id="clickMsg">Click-to-target: select the object, then where it goes, then GO.</span>
       </div></div></section>
 
@@ -272,6 +275,8 @@ $('#camBox').addEventListener('click',e=>{if(!selStage)return;const r=camRect();
   const stage=selStage;setSel(null);api('/api/click',{stage,x,y}).then(res=>{$('#clickMsg').textContent=(res.ok?'✓ ':'⚠ ')+(res.reason||'')})});
 $('#clickGo').onclick=()=>api('/api/mission',{op:'click'}).then(r=>{$('#clickMsg').textContent=(r.ok?'✓ ':'⚠ ')+r.reason});
 $('#clickClear').onclick=()=>{setSel(null);api('/api/click',{clear:'all'}).then(r=>{$('#clickMsg').textContent=r.reason})};
+$('#wbToggle').onclick=()=>api('/api/workbench',{overlay:!(S&&S.workbench&&S.workbench.overlay)}).then(r=>{if(r&&r.ok===false)flash(r.reason)});
+$('#wbLock').onclick=()=>api('/api/workbench',{lock:true}).then(r=>{if(r&&r.ok===false)flash(r.reason);else if(r&&r.workbench)$('#clickMsg').textContent=`Workbench: ${r.workbench.locked?'LOCKED':'DRAFT'} (${r.workbench.inliers} inliers)`});
 function drawClick(){const c=$('#camOv'),g=c.getContext('2d'),k=devicePixelRatio,box=$('#camBox');
   c.width=box.clientWidth*k;c.height=box.clientHeight*k;g.clearRect(0,0,c.width,c.height);
   const ck=S&&S.click;if(!ck)return;const r=camRect(),br=box.getBoundingClientRect(),ox=(r.x-br.left)*k,oy=(r.y-br.top)*k,s=r.s*k;
@@ -400,6 +405,9 @@ function render(){
   const [r,g2,bb]=s.light_rgb||[0,0,0];$('#lightDot').style.background=`rgb(${r*255},${g2*255},${bb*255})`;$('#cLight').lastChild.textContent=(s.light||'').toUpperCase();
   $('#simTag').textContent=s.simulated?'SIMULATION':'';$('#fps').textContent=`${fx(s.vision.fps,1)} fps · ${s.vision.detector}`;
   $('#camov').textContent=`${s.mode.toUpperCase()} · ${m.state}`+(s.dist_cm!=null?` · US ${s.dist_cm.toFixed(0)} cm`:'');
+  if(s.workbench){const wb=s.workbench;$('#wbToggle').classList.toggle('on',!!wb.overlay);
+    const lbl=wb.locked?`WB LOCKED ${wb.reproj_rmse??''}px · ${wb.active_camera}`:(wb.overlay?`WB SEARCH · ${wb.active_camera}`:`WB OFF · ${wb.active_camera}`);
+    setChip($('#wbBadge'),wb.locked?'ok':(wb.overlay?'warn':''),lbl)}
   // sliders
   if(!$('#sl_base')&&s.config)buildSliders(s.config.arm_limits);
   JOINTS.forEach(j=>{const el=$('#sl_'+j);if(el&&dragging!==j&&s.arm[j]!=null){el.value=s.arm[j];$('#so_'+j).textContent=s.arm[j].toFixed(0)+'°'}});

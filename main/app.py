@@ -19,7 +19,8 @@ from .rgb_light import StatusLight
 from .safety import SafetyGuard
 from .serial_link import ArduinoLink, LinkError
 from .settings import resolve
-from .vision import CameraSource, VisionSystem, VisionWorker
+from .vision import CameraManager, VisionSystem, VisionWorker
+from .workbench import WorkbenchOverlay
 
 
 class Robot:
@@ -55,9 +56,10 @@ class Robot:
             except Exception as exc:
                 print(f"[arm] PCA9685 not available ({exc}). Arm actions are DISABLED.")
                 pca, self.arm_ok = NullPCA9685(), False
-            camera = CameraSource(cfg)
+            camera = CameraManager(cfg)
 
         self.arm = ArmController(cfg, pca)
+        self.camera = camera
         self.ctrl = RobotController(cfg, link, self.arm, self.light, self.guard, self.memory)
         self.ctrl.arm_ok = self.arm_ok
         if self.simulated:
@@ -77,9 +79,24 @@ class Robot:
         self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))
         if self.world is not None and self.targeting.p2w is None:
             self._sim_floor_calibration()
+        self.ctrl.p2w = self.targeting.p2w
+        if self.vision.vial is not None:
+            self.vision.vial.p2w = self.targeting.p2w
+        self.workbench = None
+        wb_cfg = cfg.get("workbench") or {}
+        self.workbench_overlay_on = bool(wb_cfg.get("overlay", True))
+        self.workbench_target = None
+        if wb_cfg.get("enabled", True):
+            mp = resolve(cfg, wb_cfg.get("map_path", "data/workbench_map.json"))
+            if mp.exists():
+                self.workbench = WorkbenchOverlay(mp, max_reproj_px=float(wb_cfg.get("max_reproj_px", 4.0)))
+        if self.workbench is not None:
+            self.feed.post_annotate = self._annotate_workbench
         self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
         self.mission = Mission(cfg, self.ctrl, self.feed, self.memory, self.registry, self.nav)
         self.mission.targeting = self.targeting
+        self.mission.workbench = self.workbench
+        self.mission.camera = self.camera
         self.ctrl.mission = self.mission
         self.llm = LocalReasoner(cfg)
         self.planner = AIPlanner(cfg)
@@ -175,7 +192,20 @@ class Robot:
                 f"{len(m['done'])} delivered, {len(m['failed'])} failed. "
                 + (f"Battery {b:.0f} percent." if b is not None else ""))
 
+    def _annotate_workbench(self, img, obs):
+        if not self.workbench_overlay_on or self.workbench is None:
+            return img
+        raw = self.feed.frame
+        if not self.simulated and raw is not None:
+            self.workbench.refine(raw)
+        if not self.workbench.locked and self.workbench.H is None:
+            return img
+        tid = self.workbench_target or (self.ctrl.holding if self.ctrl.holding and self.ctrl.holding > 0 else None)
+        return self.workbench.draw_overlay(img, target_id=tid)
+
     def _detector_name(self):
+        if self.vision.vial is not None:
+            return "vial-yolo + printed-ocr + ByteTrack"
         h = self.vision.hand
         if h is not None:
             return ("YOLOv8n" if h.yolo is not None else "ink") + " + ByteTrack"
@@ -194,6 +224,15 @@ class Robot:
                          "history": list(self.speaker.history)[-20:]}
         snap["registry"] = self.registry.table()
         snap["click"] = self.targeting.snapshot()
+        snap["workbench"] = {
+            "enabled": self.workbench is not None,
+            "overlay": self.workbench_overlay_on,
+            "locked": bool(self.workbench and self.workbench.locked),
+            "inliers": self.workbench.inliers if self.workbench else 0,
+            "reproj_rmse": self.workbench.reproj_rmse if self.workbench else None,
+            "target_id": self.workbench_target,
+            "active_camera": getattr(self.camera, "active_name", "front"),
+        }
         snap["map"] = self.nav.snapshot()
         snap["planner"] = {"backend": self.planner.backend, "log": list(self.planner.log)[-8:]}
         snap["config"] = {"arm_limits": self.cfg["arm"]["limits"], "valid_bottles": self.cfg["vision"].get("valid_bottles"),

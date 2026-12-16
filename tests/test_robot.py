@@ -171,7 +171,7 @@ def test_real_bottle_photos_are_bottles_not_slots():
     from main.settings import load_config
     from main.vision import VisionSystem
     vis = VisionSystem(load_config())
-    assert vis.hand is not None, "models/hand_digits.npz missing - run tools/train_handwritten.py"
+    assert vis.hand is not None, "output/models/hand_digits.npz missing - run tools/train_handwritten.py"
     correct = 0
     for f in _real("bottles"):
         vis.reset_tracking()

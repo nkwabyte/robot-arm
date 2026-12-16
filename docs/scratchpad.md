@@ -1,6 +1,7 @@
 # FEF-AI 4SD Robot — System Review & Upgrade Scratchpad
 
 > **Purpose:** Engineering scratchpad for upgrading the `robot-arm` chemical test-bottle sorting robot on `dev`.
+> **Target Compute:** Raspberry Pi 4 (CPU-only deployment) — see [`docs/vision_model_plan.md`](vision_model_plan.md) for the complete dataset, NCNN detector, printed 1–3 digit OCR, 2-camera, and live `workbench-format.png` overlay plan.
 > **Baseline:** `59 passed` (`pytest -q tests`), Arduino firmware `fef4sd-robot 1.1`, Python package `main/` (25 modules).
 
 ---
@@ -29,7 +30,7 @@ From inspection of the real hardware build and `data/dataset_real/`:
 | 4 | `arduino/fef4sd_robot/fef4sd_robot.ino` | **No trim, no ramp, slow sonar:** No per-motor PWM trim for mixed front/rear motors; instant PWM step (`runMotor`) can jerk/spill liquid in vials; `DIST_PERIOD_MS = 60` (`180 ms` 3-sample median latency) is slow during final approach. |
 | 5 | `main/serial_link.py:40, 56-59, 105-108` | **Thread safety & reconnect gaps:** `status()` reads `self._status` without `self._cond`; `_reader()`/`_poller()` sleep on serial exceptions without reconnecting if USB resets/brownouts occur. |
 | 6 | `main/controller.py:44-80`, `config.json:152-157` | **No `battery.enabled` toggle:** If Arduino `A2` is unwired/floating, spurious low ADC values can latch `low_battery` and block all drives/missions. |
-| 7 | `main/vision.py:409, 427, 396-398` | **Redundant init work:** `self.f_px` is computed twice in `VisionSystem.__init__`; legacy `DigitReader` (`models/digit_knn.npz`) and `ClassicalDetector` are loaded even when `vision.detector == "handwritten"`. |
+| 7 | `main/vision.py:409, 427, 396-398` | **Redundant init work:** `self.f_px` is computed twice in `VisionSystem.__init__`; legacy `DigitReader` (`output/models/digit_knn.npz`) and `ClassicalDetector` are loaded even when `vision.detector == "handwritten"`. |
 | 8 | `main/handwritten.py:117-222` | **Single-digit & range fragility:** `HandDigitReader` only recognizes single digits (`1–9`, with `6`/`9` merged as `'69'`); range estimate uses handwritten digit pixel height (`bottle_digit_cm = 0.9`), which varies widely by pen thickness and viewing angle. |
 | 9 | `main/mission.py` (1,154 lines) | **Monolith:** Autonomous sorting, click-to-target (`_c_*`), A* obstacle detouring, and recovery logic are all in one large class. |
 | 10 | `main/webapp.py:214` | **MJPEG stream hang on exit:** `/video.mjpg` generator uses `while True:` with no check on `robot.feed.running`, which can stall `WebServer.stop()` if a browser client stays connected. |
@@ -112,6 +113,8 @@ python tools/ik_pick.py --dry-run
 ---
 
 ## 5. Phase 3 (P3) — Vision & Designated-Spot Reliability
+
+> **Detailed Vision & Workbench Plan:** See [`docs/vision_model_plan.md`](vision_model_plan.md) for the full Raspberry Pi 4 implementation blueprint (`YOLO11n`/`YOLO26n` NCNN `vial` + `ood`, printed 1–3 digit CNN reader, `workbench-format.png` homography overlay across all 124 spots, and 1→2 camera switching).
 
 **Target files:** `main/vision.py`, `main/handwritten.py`, `main/targeting.py`, `tools/make_yolo_dataset.py`, `tools/train_yolo.py`, `tools/train_handwritten.py`
 

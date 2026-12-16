@@ -4,6 +4,7 @@ All motion is interpolated in small steps so the arm never snaps to a target, ev
 configured limits, and a running move can be aborted instantly (the arm then HOLDS its position - it does not
 go limp, so a carried bottle is not dropped on an emergency stop).
 """
+import math
 import threading
 import time
 
@@ -52,19 +53,20 @@ class ArmController:
         with self.lock:
             if self.abort.is_set():
                 return False
-            while True:
-                done = True
+            start = {j: self.angles[j] for j in tgt}
+            max_delta = max((abs(tgt[j] - start[j]) for j in tgt), default=0.0)
+            if max_delta <= 1e-6:
+                return True
+            steps = max(1, int(math.ceil(max_delta / self.step_deg)))
+            for s in range(1, steps + 1):
+                frac = s / float(steps)
                 for j, goal in tgt.items():
-                    cur = self.angles[j]
-                    if abs(goal - cur) > 1e-6:
-                        step = min(self.step_deg, abs(goal - cur))
-                        self._write(j, cur + step if goal > cur else cur - step)
-                        done = False
-                if done:
-                    return True
+                    self._write(j, start[j] + (goal - start[j]) * frac)
                 if self.abort.is_set():
                     return False
-                time.sleep(self.step_delay / self.time_scale)
+                if s < steps:
+                    time.sleep(self.step_delay / self.time_scale)
+            return True
 
     def pose(self, name):
         if name not in self.poses:

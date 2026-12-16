@@ -2,7 +2,7 @@
 callback; the app turns it into a validated action (so a misheard word can never bypass the safety layer).
 
     pip install vosk sounddevice
-    download a small model, e.g. vosk-model-small-en-us-0.15, into models/
+    download a small model, e.g. vosk-model-small-en-us-0.15, into output/models/
 
 If Vosk or the microphone is unavailable the listener simply reports why and the robot keeps working (use the
 web page's command box or --console instead).
