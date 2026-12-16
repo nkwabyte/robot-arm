@@ -1,0 +1,50 @@
+services:
+  robot-sim:
+    build:
+      context: .
+      target: sim
+    image: fef4sd-robot:sim
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "${ROBOT_PORT:-8080}:${ROBOT_PORT:-8080}"
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./output/models:/app/output/models:ro
+      - ./data/logs:/app/data/logs
+    command: ["python", "run.py", "--simulate", "--bottles", "4", "--speed", "25"]
+    restart: unless-stopped
+
+  robot-pi:
+    profiles: ["pi"]
+    build:
+      context: .
+      target: pi
+    image: fef4sd-robot:pi
+    env_file:
+      - path: .env
+        required: false
+    # Uses host device nodes for I2C (PCA9685), USB serial (Arduino UNO), USB camera, and GPIO.
+    # For stricter isolation, replace `privileged: true` + `/dev:/dev` with explicit `devices:` mappings:
+    # devices: ["/dev/i2c-1:/dev/i2c-1", "/dev/ttyACM0:/dev/ttyACM0", "/dev/video0:/dev/video0", "/dev/gpiomem:/dev/gpiomem"]
+    privileged: true
+    ports:
+      - "${ROBOT_PORT:-8080}:${ROBOT_PORT:-8080}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /dev:/dev
+      - ./config.json:/app/config.json
+      - ./output/models:/app/output/models:ro
+      - ./data:/app/data
+    command: ["python", "run.py"]
+    restart: unless-stopped
+
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "http://robot-sim:${ROBOT_PORT:-8080}"]
+    depends_on:
+      - robot-sim
+    restart: unless-stopped

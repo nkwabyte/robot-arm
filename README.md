@@ -27,7 +27,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
 | `tools/` | `extract_workbench_map.py`, `build_workbench_dataset.py`, `train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `evaluate_vial_pipeline.py`, `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
 | `scripts/` | Operational lifecycle scripts: `start_robot.sh`, `dev_sim.sh`, `setup_pi.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, and `fef4sd-robot.service` |
-| `tests/` | Pytest suite (`74` unit & integration tests) |
+| `tests/` | Pytest suite (`75` unit & integration tests) |
 | `docs/` | `ARCHITECTURE.md`, `vision_model_plan.md`, `scratchpad.md` (upgrade plan), and `CHANGES.md` |
 
 ---
@@ -72,6 +72,20 @@ python3 -m venv --system-site-packages .venv
 pip install -r requirements.txt
 ```
 Optional extras (`pyproject.toml`): `voice` (`sounddevice`, `faster-whisper`) and `yolo` (`ultralytics`).
+
+### 3.3 Docker & Compose (Simulation & Raspberry Pi 4)
+1. Ensure `.env` exists (`cp .env.example .env`) so `ROBOT_TOKEN` and `ROBOT_PORT` are loaded into Compose.
+2. Trained `.onnx` / `.npz` / NCNN models in `output/models/` are bind-mounted read-only at runtime (no rebuild needed when updating weights):
+```bash
+# Local simulation dashboard (opens on http://localhost:${ROBOT_PORT:-8080})
+docker compose up -d --build
+
+# Raspberry Pi 4 physical hardware container (mounts I2C/USB/camera/GPIO)
+docker compose --profile pi up -d --build
+
+# Optional Cloudflare HTTPS tunnel sidecar
+docker compose --profile tunnel up -d
+```
 
 ---
 
@@ -126,6 +140,6 @@ Optional extras (`pyproject.toml`): `voice` (`sounddevice`, `faster-whisper`) an
 
 ## 6. Current Limitations & Upgrade Roadmap
 
-- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`74` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
+- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`75` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
 - Ultrasonic-only obstacle sensing (`HC-SR04`) can miss thin/clear glass vials at oblique angles and has no side/rear coverage.
 - See [`docs/scratchpad.md`](docs/scratchpad.md) for the complete electrical, firmware, IK, vision, and code-structure upgrade checklist.

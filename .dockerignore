@@ -1,0 +1,38 @@
+# VCS, virtualenvs, Node toolchain
+.git
+.venv
+venv
+.uv-cache
+node_modules
+__pycache__
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.pyc
+*.pyo
+.DS_Store
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Docs, tests & non-runtime directories
+docs
+tests
+runs
+
+# Large raw datasets & runtime artifacts (mounted at runtime via compose volumes)
+data/dataset
+data/dataset_yolo
+data/dataset_vial_yolo
+data/files
+data/logs
+data/robot.db*
+output/weigths
+output/weights
+output/models/*
+!output/models/.gitkeep
+*.pt
+*.onnx
+package-lock.json
