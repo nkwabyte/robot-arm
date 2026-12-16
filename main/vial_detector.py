@@ -60,7 +60,7 @@ class OnnxBoxBackend:
 
         # Layout A: end-to-end (N, 6) = [x1, y1, x2, y2, score, cls]
         if arr.ndim == 2 and arr.shape[1] == 6:
-            out = []
+            cands = []
             for x1, y1, x2, y2, score, cls in arr:
                 if float(score) < self.conf:
                     continue
@@ -73,7 +73,26 @@ class OnnxBoxBackend:
                 bx2 = int(max(0, min(W, (x2 - pad_x) / scale)))
                 by2 = int(max(0, min(H, (y2 - pad_y) / scale)))
                 if bx2 - bx1 >= 6 and by2 - by1 >= 6:
-                    out.append({"kind": kind, "box": [bx1, by1, bx2, by2], "score": round(float(score), 3)})
+                    cands.append({"kind": kind, "box": [bx1, by1, bx2, by2], "score": round(float(score), 3)})
+            # Suppress overlapping duplicate boxes via class-agnostic greedy NMS
+            cands.sort(key=lambda d: d["score"], reverse=True)
+            out = []
+            for cand in cands:
+                ax1, ay1, ax2, ay2 = cand["box"]
+                a_area = max(1, (ax2 - ax1) * (ay2 - ay1))
+                dup = False
+                for kept in out:
+                    kx1, ky1, kx2, ky2 = kept["box"]
+                    ix1, iy1 = max(ax1, kx1), max(ay1, ky1)
+                    ix2, iy2 = min(ax2, kx2), min(ay2, ky2)
+                    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+                    if inter > 0:
+                        union = a_area + max(1, (kx2 - kx1) * (ky2 - ky1)) - inter
+                        if inter / float(union) > self.iou:
+                            dup = True
+                            break
+                if not dup:
+                    out.append(cand)
             return out
 
         # Layout B: standard (4+C, N) -> transpose to (N, 4+C)

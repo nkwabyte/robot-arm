@@ -292,8 +292,9 @@ def archive_run(
     best_m5095 = best_row["metrics/mAP50-95(B)"]
 
     suites: dict[str, dict] = {}
+    val_split = "real_val" if (data_dir / "images" / "real_val").exists() else "val"
     for key, split, sample_name in (
-        ("real_val", "val", "eval_real_val.jpg"),
+        ("real_val", val_split, "eval_real_val.jpg"),
         ("real_test", "test", "eval_real_test.jpg"),
         ("hard_ood", "test_hard_ood", "eval_hard_ood.jpg"),
     ):

@@ -141,6 +141,17 @@ def _tabletop_background(w: int, h: int, rng: random.Random) -> np.ndarray:
 
     x_grad = np.linspace(rng.uniform(0.91, 0.98), rng.uniform(1.02, 1.09), w, dtype=np.float32)[None, :, None]
     bg *= x_grad
+
+    # Draw subtle dark cable/cord curves or desk edge near corners on ~18% of frames (suppresses bg FPs)
+    if rng.random() < 0.18:
+        hy_low = int(h * 0.48)
+        pts = np.array([
+            [rng.randint(int(w * 0.65), w - 5), rng.randint(hy_low, h - 10)],
+            [rng.randint(int(w * 0.55), w - 20), rng.randint(hy_low, h - 5)],
+            [rng.randint(int(w * 0.70), w + 10), rng.randint(hy_low, h + 5)],
+        ], dtype=np.int32)
+        cv2.polylines(bg, [pts], False, (rng.randint(25, 55), rng.randint(25, 55), rng.randint(28, 60)), rng.randint(2, 4), cv2.LINE_AA)
+
     noise = np_rng.normal(0.0, 3.0, (h, w, 3)).astype(np.float32)
     return np.clip(bg + noise, 0, 255).astype(np.uint8)
 
@@ -160,9 +171,9 @@ def _compose_scene(
     adv_nums = ["1", "2", "3", "6", "9", "12", "26", "105"]
     items: list[tuple[int, np.ndarray]] = []
     for _ in range(n_vials):
-        if bottle_tpl is not None and rng.random() < 0.20:
+        if bottle_tpl is not None and (not vial_pool or rng.random() < 0.20):
             items.append((0, _stamp_bottle_label(bottle_tpl, rng.choice(adv_nums))))
-        else:
+        elif vial_pool:
             items.append((0, rng.choice(vial_pool)))
     for _ in range(n_oods):
         sp = rng.choice(ood_pool)
@@ -170,6 +181,7 @@ def _compose_scene(
             sp = _apply_adversarial_label(sp, rng.choice(adv_nums), rng)
         items.append((1, sp))
 
+    spacing_x = 0.45 if rng.random() < 0.20 else 0.65
     placements = []
     occupied: list[tuple[int, int, int, int]] = []
     for cls, raw_sp in items:
@@ -187,7 +199,7 @@ def _compose_scene(
             box = (px, py, px + sw, py + sh)
             cx, cy = px + sw / 2, py + sh / 2
             if any(
-                abs(cx - (ox1 + ox2) / 2) < 0.65 * (sw + (ox2 - ox1)) / 2
+                abs(cx - (ox1 + ox2) / 2) < spacing_x * (sw + (ox2 - ox1)) / 2
                 and abs(cy - (oy1 + oy2) / 2) < 0.45 * sh
                 for ox1, oy1, ox2, oy2 in occupied
             ):
@@ -210,9 +222,35 @@ def _compose_scene(
         lbl_lines.append(f"{cls} {yb[0]:.6f} {yb[1]:.6f} {yb[2]:.6f} {yb[3]:.6f}")
         counts[cls] += 1
 
-    if rng.random() < 0.25:
+    blur_p = rng.random()
+    if blur_p < 0.12:
+        k = np.zeros((5, 5), np.float32)
+        if rng.random() < 0.5:
+            k[2, :] = 1.0 / 5.0
+        else:
+            k[:, 2] = 1.0 / 5.0
+        canvas = cv2.filter2D(canvas, -1, k)
+    elif blur_p < 0.32:
         canvas = cv2.GaussianBlur(canvas, (3, 3), 0)
     return canvas, lbl_lines, counts
+
+
+def _split_train_val_entries(entries: list[dict], target_val: int = 10) -> tuple[list[dict], list[dict]]:
+    """Deterministically carve out `target_val` diverse entries (from categories with >= 2 sprites)."""
+    by_cat: dict[str, list[dict]] = {}
+    for it in entries:
+        by_cat.setdefault(it["category"], []).append(it)
+    val_entries: list[dict] = []
+    val_sprites: set[str] = set()
+    for cat in sorted(by_cat):
+        if len(val_entries) >= target_val:
+            break
+        if len(by_cat[cat]) >= 2:
+            pick = by_cat[cat][-1]
+            val_entries.append(pick)
+            val_sprites.add(pick["sprite"])
+    train_entries = [it for it in entries if it["sprite"] not in val_sprites]
+    return train_entries, val_entries
 
 
 def build_vial_ood_dataset(
@@ -221,6 +259,8 @@ def build_vial_ood_dataset(
     bottle_src_path: Path,
     out_dir: Path,
     synth_count: int = 1000,
+    val_synth_count: int = 117,
+    real_oversample: int = 8,
     hard_ood_count: int = 40,
     seed: int = 42,
     img_w: int = 640,
@@ -230,16 +270,36 @@ def build_vial_ood_dataset(
 
     shutil.rmtree(out_dir, ignore_errors=True)
     for sub in (
-        "images/train", "images/val", "images/test", "images/test_hard_ood",
-        "labels/train", "labels/val", "labels/test", "labels/test_hard_ood",
+        "images/train", "images/val", "images/real_val", "images/test", "images/test_hard_ood",
+        "labels/train", "labels/val", "labels/real_val", "labels/test", "labels/test_hard_ood",
         "preview",
     ):
         (out_dir / sub).mkdir(parents=True, exist_ok=True)
 
     real_counts = {}
-    for split_in, split_out in (("train", "train"), ("valid", "val"), ("test", "test")):
-        saved, cnt = _export_coco_split(coco_dir, split_in, split_out, out_dir)
-        real_counts[split_out] = {"images": len(saved), "anns": cnt}
+    saved_train, cnt_train = _export_coco_split(coco_dir, "train", "train", out_dir)
+    real_counts["train"] = {"images": len(saved_train), "anns": cnt_train}
+
+    # Oversample real train photos so real frames represent ~8% of every epoch
+    if real_oversample > 1:
+        for img_p in saved_train:
+            lbl_p = out_dir / "labels" / "train" / f"{img_p.stem}.txt"
+            lbl_txt = lbl_p.read_text(encoding="utf-8") if lbl_p.exists() else ""
+            for k in range(1, real_oversample):
+                os_stem = f"real_os{k}_{img_p.stem[5:]}" if img_p.stem.startswith("real_") else f"os{k}_{img_p.stem}"
+                shutil.copy2(img_p, out_dir / "images" / "train" / f"{os_stem}{img_p.suffix}")
+                (out_dir / "labels" / "train" / f"{os_stem}.txt").write_text(lbl_txt, encoding="utf-8")
+
+    saved_val, cnt_val = _export_coco_split(coco_dir, "valid", "real_val", out_dir)
+    real_counts["val"] = {"images": len(saved_val), "anns": cnt_val}
+    for img_p in saved_val:
+        lbl_p = out_dir / "labels" / "real_val" / f"{img_p.stem}.txt"
+        shutil.copy2(img_p, out_dir / "images" / "val" / img_p.name)
+        if lbl_p.exists():
+            shutil.copy2(lbl_p, out_dir / "labels" / "val" / lbl_p.name)
+
+    saved_test, cnt_test = _export_coco_split(coco_dir, "test", "test", out_dir)
+    real_counts["test"] = {"images": len(saved_test), "anns": cnt_test}
 
     vial_sprites, coco_ood_sprites = _extract_train_sprites(coco_dir)
     if not vial_sprites or not coco_ood_sprites:
@@ -262,12 +322,18 @@ def build_vial_ood_dataset(
 
     man = json.loads(ood_manifest.read_text(encoding="utf-8"))
     ood_root = ood_manifest.parent
-    web_train_oods = _load_web(man["train"])
+    if val_synth_count > 0:
+        train_entries, val_entries = _split_train_val_entries(man["train"], target_val=10)
+    else:
+        train_entries, val_entries = man["train"], []
+
+    web_train_oods = _load_web(train_entries)
+    web_val_oods = _load_web(val_entries) if val_entries else []
     web_test_oods = _load_web(man["test_unseen"])
-    if not web_train_oods or not web_test_oods:
+    if not web_train_oods or not web_test_oods or (val_synth_count > 0 and not web_val_oods):
         raise RuntimeError("Missing internet OOD sprites; run tools/fetch_ood_dataset.py first")
 
-    # Mix 40% Roboflow OODs (Robb inhaler + Vaseline) with 60% diverse internet OOD sprites
+    # Mix ~40% Roboflow OODs with ~60% diverse internet OOD sprites
     train_ood_pool = coco_ood_sprites * max(1, int(round(0.66 * len(web_train_oods) / len(coco_ood_sprites)))) + web_train_oods
     bottle_tpl = _load_bottle_source_template(bottle_src_path)
 
@@ -294,6 +360,29 @@ def build_vial_ood_dataset(
         (out_dir / "labels" / "train" / f"{stem}.txt").write_text("\n".join(lbl_lines) + ("\n" if lbl_lines else ""), encoding="utf-8")
         if idx < 10:
             _draw_preview(canvas, lbl_lines, out_dir / "preview" / f"{stem}.jpg")
+
+    # Disjoint validation scenes (zero cutout leakage from train, zero overlap with test_hard_ood)
+    val_synth_anns = {0: 0, 1: 0}
+    for idx in range(val_synth_count):
+        p = rng.random()
+        if p < 0.45:
+            nv, no = rng.randint(1, 2), rng.randint(1, 2)
+        elif p < 0.70:
+            nv, no = 0, rng.randint(1, 3)
+        elif p < 0.90:
+            nv, no = rng.randint(1, 2), 0
+        else:
+            nv, no = 0, 0
+
+        canvas, lbl_lines, cnt = _compose_scene(
+            [], web_val_oods, bottle_tpl, rng, nv, no,
+            ood_label_prob=0.50, img_w=img_w, img_h=img_h,
+        )
+        val_synth_anns[0] += cnt[0]
+        val_synth_anns[1] += cnt[1]
+        stem = f"val_cam_{idx:04d}"
+        cv2.imwrite(str(out_dir / "images" / "val" / f"{stem}.jpg"), canvas, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        (out_dir / "labels" / "val" / f"{stem}.txt").write_text("\n".join(lbl_lines) + ("\n" if lbl_lines else ""), encoding="utf-8")
 
     # Held-out Hard-OOD benchmark using ONLY unseen `test_unseen` internet OOD sprites
     hard_anns = {0: 0, 1: 0}
@@ -325,9 +414,15 @@ def build_vial_ood_dataset(
     return {
         "out": str(out_dir),
         "real": real_counts,
+        "real_train_oversample": real_oversample,
+        "train_total_images": len(saved_train) * max(1, real_oversample) + synth_count,
+        "val_total_images": len(saved_val) + val_synth_count,
         "synth_train_frames": synth_count,
         "synth_train_anns": synth_anns,
+        "synth_val_frames": val_synth_count,
+        "synth_val_anns": val_synth_anns,
         "web_train_oods": len(web_train_oods),
+        "web_val_oods": len(web_val_oods),
         "web_test_unseen_oods": len(web_test_oods),
         "hard_ood_test_frames": hard_ood_count,
         "hard_ood_test_anns": hard_anns,
@@ -341,13 +436,16 @@ def main() -> None:
     ap.add_argument("--bottle-source", type=Path, default=DEFAULT_BOTTLE_SRC)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--synth", type=int, default=1000)
+    ap.add_argument("--val-synth", type=int, default=117)
+    ap.add_argument("--real-oversample", type=int, default=8)
     ap.add_argument("--hard-ood", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
     a = ap.parse_args()
 
     res = build_vial_ood_dataset(
         a.coco, a.ood_manifest, a.bottle_source, a.out,
-        synth_count=a.synth, hard_ood_count=a.hard_ood, seed=a.seed,
+        synth_count=a.synth, val_synth_count=a.val_synth,
+        real_oversample=a.real_oversample, hard_ood_count=a.hard_ood, seed=a.seed,
     )
     print(json.dumps(res, indent=2))
 
