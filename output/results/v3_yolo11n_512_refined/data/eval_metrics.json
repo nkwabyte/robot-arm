@@ -1,0 +1,82 @@
+{
+  "version": "v3_yolo11n_512_refined",
+  "model": "yolo11n.pt",
+  "imgsz": 512,
+  "epochs": 80,
+  "duration_sec": 2423.4,
+  "best_epoch": {
+    "epoch": 70,
+    "precision": 0.9921,
+    "recall": 0.9817,
+    "mAP50": 0.9929,
+    "mAP50_95": 0.9338,
+    "val_box_loss": 0.3294,
+    "val_cls_loss": 0.3693
+  },
+  "final_epoch": {
+    "epoch": 80,
+    "precision": 0.9894,
+    "recall": 0.9782,
+    "mAP50": 0.9891,
+    "mAP50_95": 0.9229,
+    "train_box_loss": 0.274,
+    "train_cls_loss": 0.285,
+    "val_box_loss": 0.3264,
+    "val_cls_loss": 0.3728
+  },
+  "evaluation": {
+    "real_val": {
+      "images": 3,
+      "pred_vials": 4,
+      "pred_oods": 1,
+      "vial_tp": 4,
+      "vial_gt": 4,
+      "vial_recall": 1.0,
+      "ood_tp": 1,
+      "ood_gt": 1,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_test": {
+      "images": 2,
+      "pred_vials": 6,
+      "pred_oods": 2,
+      "vial_tp": 6,
+      "vial_gt": 6,
+      "vial_recall": 1.0,
+      "ood_tp": 2,
+      "ood_gt": 2,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "hard_ood": {
+      "images": 40,
+      "pred_vials": 14,
+      "pred_oods": 87,
+      "vial_tp": 14,
+      "vial_gt": 14,
+      "vial_recall": 1.0,
+      "ood_tp": 83,
+      "ood_gt": 84,
+      "ood_recall": 0.9881,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    }
+  },
+  "artifacts_mb": {
+    "vial_detector.pt": {
+      "mb": 5.2
+    },
+    "vial_detector.onnx": {
+      "mb": 10.06
+    },
+    "vial_detector_ncnn_model": {
+      "mb": 5.09
+    },
+    "printed_digits.onnx": {
+      "mb": 0.09
+    }
+  }
+}

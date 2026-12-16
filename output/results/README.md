@@ -12,12 +12,13 @@ Versioned experiment archive for the camera-frame **Stage 1 (`vial` vs `ood`)** 
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
 | [`v1_yolo26n_416_ood52`](v1_yolo26n_416_ood52/README.md) | 2026-12-16 | `yolo26n.pt` | 416 | 60 | `0.995` / `0.964` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | `100.0%` / `98.8%` / **0** (n=40) | `9.26 MB` / `4.69 MB` | Baseline camera-frame Stage 1 vial vs OOD detector with zero workbench synthesis. |
 | [`v2_yolo26n_416_refined`](v2_yolo26n_416_refined/README.md) | 2026-12-16 | `yolo26n.pt` | 416 | 80 | `0.982` / `0.916` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | `100.0%` / `98.8%` / **0** (n=40) | `9.26 MB` / `4.69 MB` | Refined v2: 120-img val split, 8x real oversampling, AdamW+cos_lr, batch=32, mosaic=0.65, close_mosaic=20, erasing=0.15, ONNX NMS dedup. |
+| [`v3_yolo11n_512_refined`](v3_yolo11n_512_refined/README.md) | 2026-12-16 | `yolo11n.pt` | 512 | 80 | `0.993` / `0.934` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | `100.0%` / `98.8%` / **0** (n=40) | `10.06 MB` / `5.09 MB` | v3: YOLO11n@512 (native NMS), visibility>=45% occlusion filter, 45% printed vials, cls=0.8, 1500 synth + 10x real. |
 
 ---
 
-## Latest Run Summary (`v2_yolo26n_416_refined`)
+## Latest Run Summary (`v3_yolo11n_512_refined`)
 
-![v2_yolo26n_416_refined Summary](v2_yolo26n_416_refined/charts/eval_summary_chart.png)
+![v3_yolo11n_512_refined Summary](v3_yolo11n_512_refined/charts/eval_summary_chart.png)
 
-- Full report: [`v2_yolo26n_416_refined/README.md`](v2_yolo26n_416_refined/README.md)
+- Full report: [`v3_yolo11n_512_refined/README.md`](v3_yolo11n_512_refined/README.md)
 - Machine-readable registry: [`versions.json`](versions.json)
