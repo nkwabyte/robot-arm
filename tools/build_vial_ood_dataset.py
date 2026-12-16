@@ -44,7 +44,6 @@ from tools.build_workbench_dataset import (  # noqa: E402
 
 DEFAULT_COCO = ROOT / "data" / "dataset" / "RobotArm.v1i.coco-segmentation"
 DEFAULT_OOD_MANIFEST = ROOT / "data" / "ood_web" / "manifest.json"
-DEFAULT_WORKBENCH = ROOT / "data" / "assets" / "workbench.jpg"
 DEFAULT_BOTTLE_SRC = ROOT / "data" / "assets" / "bottle_source.jpg"
 DEFAULT_OUT = ROOT / "data" / "dataset_vial_ood_yolo"
 
@@ -94,51 +93,62 @@ def _apply_adversarial_label(rgba: np.ndarray, text: str, rng: random.Random) ->
     return sp
 
 
-def _tabletop_background(w: int, h: int, rng: random.Random, wb: np.ndarray | None, wood_bg: np.ndarray | None) -> np.ndarray:
-    """Synthesize realistic indoor robot camera viewpoints: white/beige lab desk+wall, wood desk, or matte workbench."""
+def _tabletop_background(w: int, h: int, rng: random.Random) -> np.ndarray:
+    """Synthesize realistic indoor tabletop + wall camera viewpoints (no workbench overlay)."""
+    np_rng = np.random.default_rng(rng.randint(0, 1 << 30))
     mode = rng.random()
-    if mode < 0.55:
-        # Clean light-grey / warm lab table + matte wall horizon (matches Roboflow camera environment)
-        hy = int(h * rng.uniform(0.30, 0.52))
-        wall_base = rng.randint(165, 222)
-        desk_base = rng.randint(155, 215)
-        wall = np.array([wall_base - 12, wall_base, wall_base + 8], np.float32)
-        desk = np.array([desk_base + 4, desk_base + 2, desk_base], np.float32)
+    bg = np.empty((h, w, 3), np.float32)
 
-        bg = np.empty((h, w, 3), np.float32)
+    if mode < 0.90:
+        hy = int(h * rng.uniform(0.32, 0.54))
+        if mode < 0.45:
+            # Clean matte white / light-grey lab desk + warm beige/cream wall (matches Roboflow photos)
+            wb_val = rng.randint(172, 224)
+            db_val = rng.randint(168, 218)
+            wall = np.array([wb_val - 14, wb_val - 2, wb_val + 8], np.float32)
+            desk = np.array([db_val + 4, db_val + 2, db_val], np.float32)
+        elif mode < 0.70:
+            # Warm light-wood / oak tabletop + neutral off-white wall
+            wb_val = rng.randint(185, 226)
+            wall = np.array([wb_val - 6, wb_val, wb_val + 5], np.float32)
+            wood_r = rng.randint(145, 195)
+            desk = np.array([wood_r * 0.62, wood_r * 0.78, wood_r], np.float32)
+        else:
+            # Matte dark-slate / grey bench + light-grey/cool indoor wall
+            wb_val = rng.randint(178, 216)
+            wall = np.array([wb_val + 6, wb_val + 2, wb_val - 4], np.float32)
+            sb_val = rng.randint(82, 132)
+            desk = np.array([sb_val + 8, sb_val + 3, sb_val], np.float32)
+
         y_grad = np.linspace(0.92, 1.06, hy, dtype=np.float32)[:, None, None]
         bg[:hy] = wall[None, None, :] * y_grad
-        d_grad = np.linspace(0.94, 1.05, h - hy, dtype=np.float32)[:, None, None]
+        d_grad = np.linspace(0.93, 1.06, h - hy, dtype=np.float32)[:, None, None]
         bg[hy:] = desk[None, None, :] * d_grad
-        cv2.line(bg, (0, hy), (w, hy), (float(wall[0] * 0.72), float(wall[1] * 0.72), float(wall[2] * 0.72)), 2)
-        # Subtle lighting gradient across frame + grain
-        x_grad = np.linspace(rng.uniform(0.90, 0.98), rng.uniform(1.02, 1.10), w, dtype=np.float32)[None, :, None]
-        bg *= x_grad
-        noise = np.random.default_rng(rng.randint(0, 1 << 30)).normal(0, 3.0, (h, w, 3)).astype(np.float32)
-        return np.clip(bg + noise, 0, 255).astype(np.uint8)
-    elif mode < 0.78 and wood_bg is not None:
-        wh, ww = wood_bg.shape[:2]
-        x0 = rng.randint(0, max(0, ww - w // 2))
-        y0 = rng.randint(0, max(0, wh - h // 2))
-        crop = cv2.resize(wood_bg[y0 : min(wh, y0 + h), x0 : min(ww, x0 + w)], (w, h))
-        return np.clip(crop.astype(np.float32) * rng.uniform(0.85, 1.15) + rng.uniform(-12, 12), 0, 255).astype(np.uint8)
-    elif wb is not None:
-        H, W = wb.shape[:2]
-        cw = rng.randint(int(W * 0.50), W)
-        ch = min(H, max(120, int(cw * h / w)))
-        x0 = rng.randint(0, max(0, W - cw))
-        y0 = rng.randint(0, max(0, H - ch))
-        crop = cv2.resize(wb[y0 : y0 + ch, x0 : x0 + cw], (w, h))
-        return np.clip(crop.astype(np.float32) * rng.uniform(0.82, 1.18) + rng.uniform(-14, 14), 0, 255).astype(np.uint8)
-    return np.full((h, w, 3), 185, np.uint8)
+
+        # Subtle wood grain streaks on the oak tabletop variant
+        if 0.45 <= mode < 0.70:
+            grain = np_rng.normal(0.0, 4.5, (1, w, 1)).astype(np.float32)
+            bg[hy:] += grain
+
+        edge_col = (float(wall[0] * 0.74), float(wall[1] * 0.74), float(wall[2] * 0.74))
+        cv2.line(bg, (0, hy), (w, hy), edge_col, 2)
+    else:
+        # Plain neutral lab table surface with gentle lighting gradient (top-down / steep tilt)
+        base = rng.randint(145, 208)
+        surf = np.array([base + rng.randint(-6, 6), base + rng.randint(-4, 4), base + rng.randint(-4, 8)], np.float32)
+        y_grad = np.linspace(0.90, 1.08, h, dtype=np.float32)[:, None, None]
+        bg[:] = surf[None, None, :] * y_grad
+
+    x_grad = np.linspace(rng.uniform(0.91, 0.98), rng.uniform(1.02, 1.09), w, dtype=np.float32)[None, :, None]
+    bg *= x_grad
+    noise = np_rng.normal(0.0, 3.0, (h, w, 3)).astype(np.float32)
+    return np.clip(bg + noise, 0, 255).astype(np.uint8)
 
 
 def _compose_scene(
     vial_pool: list[np.ndarray],
     ood_pool: list[np.ndarray],
     bottle_tpl: np.ndarray | None,
-    wb: np.ndarray | None,
-    wood_bg: np.ndarray | None,
     rng: random.Random,
     n_vials: int,
     n_oods: int,
@@ -146,7 +156,7 @@ def _compose_scene(
     img_w: int = 640,
     img_h: int = 480,
 ) -> tuple[np.ndarray, list[str], dict[int, int]]:
-    canvas = _tabletop_background(img_w, img_h, rng, wb, wood_bg)
+    canvas = _tabletop_background(img_w, img_h, rng)
     adv_nums = ["1", "2", "3", "6", "9", "12", "26", "105"]
     items: list[tuple[int, np.ndarray]] = []
     for _ in range(n_vials):
@@ -208,7 +218,6 @@ def _compose_scene(
 def build_vial_ood_dataset(
     coco_dir: Path,
     ood_manifest: Path,
-    workbench_path: Path,
     bottle_src_path: Path,
     out_dir: Path,
     synth_count: int = 1000,
@@ -218,14 +227,6 @@ def build_vial_ood_dataset(
     img_h: int = 480,
 ) -> dict:
     rng = random.Random(seed)
-    wb = cv2.imread(str(workbench_path)) if workbench_path.exists() else None
-    wood_patch_path = ROOT / "data" / "dataset_real" / "bottles" / "IMG_1483_n1.jpg"
-    wood_bg = None
-    if wood_patch_path.exists():
-        wimg = cv2.imread(str(wood_patch_path))
-        if wimg is not None:
-            # Crop clean wood grain region away from central vial
-            wood_bg = wimg[:, : int(wimg.shape[1] * 0.36)]
 
     shutil.rmtree(out_dir, ignore_errors=True)
     for sub in (
@@ -283,7 +284,7 @@ def build_vial_ood_dataset(
             nv, no = 0, 0
 
         canvas, lbl_lines, cnt = _compose_scene(
-            vial_sprites, train_ood_pool, bottle_tpl, wb, wood_bg, rng, nv, no,
+            vial_sprites, train_ood_pool, bottle_tpl, rng, nv, no,
             ood_label_prob=0.50, img_w=img_w, img_h=img_h,
         )
         synth_anns[0] += cnt[0]
@@ -301,7 +302,7 @@ def build_vial_ood_dataset(
         no = rng.randint(1, 3)
         lprob = 1.0 if idx % 2 == 1 else 0.0
         canvas, lbl_lines, cnt = _compose_scene(
-            vial_sprites, web_test_oods, bottle_tpl, wb, wood_bg, rng, nv, no,
+            vial_sprites, web_test_oods, bottle_tpl, rng, nv, no,
             ood_label_prob=lprob, img_w=img_w, img_h=img_h,
         )
         hard_anns[0] += cnt[0]
@@ -337,7 +338,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--coco", type=Path, default=DEFAULT_COCO)
     ap.add_argument("--ood-manifest", type=Path, default=DEFAULT_OOD_MANIFEST)
-    ap.add_argument("--workbench", type=Path, default=DEFAULT_WORKBENCH)
     ap.add_argument("--bottle-source", type=Path, default=DEFAULT_BOTTLE_SRC)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--synth", type=int, default=1000)
@@ -346,7 +346,7 @@ def main() -> None:
     a = ap.parse_args()
 
     res = build_vial_ood_dataset(
-        a.coco, a.ood_manifest, a.workbench, a.bottle_source, a.out,
+        a.coco, a.ood_manifest, a.bottle_source, a.out,
         synth_count=a.synth, hard_ood_count=a.hard_ood, seed=a.seed,
     )
     print(json.dumps(res, indent=2))

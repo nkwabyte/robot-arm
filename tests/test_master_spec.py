@@ -57,8 +57,11 @@ def test_iou():
 def test_number_is_read_once_per_track_then_only_audited():
     import cv2
     from main.vision import VisionSystem
+    files = sorted(glob.glob(str(ROOT / "data/dataset_real/bottles/*_n*.jpg")))
+    if not files:
+        pytest.skip("data/dataset_real/bottles not present locally")
+    f = files[0]
     vis = VisionSystem(load_config())
-    f = sorted(glob.glob(str(ROOT / "data/dataset_real/bottles/*_n*.jpg")))[0]
     want = int(re.search(r"_n(\d+)", f).group(1))
     img = cv2.imread(f)
     vis.reset_tracking()

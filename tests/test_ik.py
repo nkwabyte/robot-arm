@@ -59,6 +59,10 @@ def test_homography_round_trip():
 
 def test_detect_object_on_a_real_photo():
     import cv2
-    f = sorted(glob.glob(str(ROOT / "data/dataset_real/bottles/*_n*.jpg")))[0]
-    p = detect_object(cv2.imread(f))
+    files = sorted(glob.glob(str(ROOT / "data/dataset_real/bottles/*_n*.jpg")))
+    if not files:
+        files = sorted(glob.glob(str(ROOT / "data/dataset/RobotArm.v1i.coco-segmentation/test/*.jpg")))
+    if not files:
+        pytest.skip("No real test photos present locally")
+    p = detect_object(cv2.imread(files[0]))
     assert p is not None and all(math.isfinite(v) for v in p)

@@ -14,6 +14,7 @@ from main.settings import load_config
 from main.vial_detector import OnnxBoxBackend, TrackedVialDetector
 from main.vision import annotate
 from main.webapp import create_app
+from tools.build_workbench_dataset import map_category
 from tools.train_printed_digits import _render_label_bgr, build_training_data
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,32 +191,33 @@ def _box_iou(a: list[int], b: list[int]) -> float:
 
 def test_onnx_vial_detector_on_real_test_images():
     vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
-    test_dir = ROOT / "data" / "dataset_vial_yolo" / "images" / "test"
-    if not vial_onnx.exists() or not test_dir.exists():
-        pytest.skip("vial_detector.onnx or test dataset not present locally")
+    coco_test = ROOT / "data" / "dataset" / "RobotArm.v1i.coco-segmentation" / "test"
+    ann_file = coco_test / "_annotations.coco.json"
+    if not vial_onnx.exists() or not ann_file.exists():
+        pytest.skip("vial_detector.onnx or Roboflow COCO test set not present locally")
+
+    coco = json.loads(ann_file.read_text(encoding="utf-8"))
+    cats = {c["id"]: map_category(c["name"]) for c in coco.get("categories", [])}
+    imgs = {im["id"]: im for im in coco.get("images", [])}
+    gt_oods_by_img: dict[int, list[list[int]]] = {iid: [] for iid in imgs}
+    for ann in coco.get("annotations", []):
+        if cats.get(ann["category_id"]) == 1:
+            x, y, bw, bh = ann["bbox"]
+            gt_oods_by_img[ann["image_id"]].append([
+                int(round(x)), int(round(y)), int(round(x + bw)), int(round(y + bh)),
+            ])
 
     backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
     saw_ood = False
-    for img_path in sorted(test_dir.glob("*")):
+    for iid in sorted(imgs):
+        img_path = coco_test / imgs[iid]["file_name"]
         im = cv2.imread(str(img_path))
         preds = backend.predict(im)
         vial_preds = [d["box"] for d in preds if d["kind"] == "vial"]
         ood_preds = [d["box"] for d in preds if d["kind"] == "ood"]
         assert len(vial_preds) >= 1, f"No vials detected on {img_path.name}"
 
-        lbl_path = ROOT / "data" / "dataset_vial_yolo" / "labels" / "test" / f"{img_path.stem}.txt"
-        H, W = im.shape[:2]
-        gt_oods = []
-        for line in lbl_path.read_text(encoding="utf-8").splitlines():
-            parts = line.strip().split()
-            if len(parts) == 5 and int(parts[0]) == 1:
-                xc, yc, bw, bh = [float(x) for x in parts[1:]]
-                gt_oods.append([
-                    int(round((xc - bw / 2.0) * W)),
-                    int(round((yc - bh / 2.0) * H)),
-                    int(round((xc + bw / 2.0) * W)),
-                    int(round((yc + bh / 2.0) * H)),
-                ])
+        gt_oods = gt_oods_by_img[iid]
         if gt_oods:
             saw_ood = True
             assert len(ood_preds) >= 1, f"OOD not detected on {img_path.name}"
