@@ -140,6 +140,6 @@ docker compose --profile tunnel up -d
 
 ## 6. Current Limitations & Upgrade Roadmap
 
-- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`75` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
+- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`78` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
 - Ultrasonic-only obstacle sensing (`HC-SR04`) can miss thin/clear glass vials at oblique angles and has no side/rear coverage.
 - See [`docs/scratchpad.md`](docs/scratchpad.md) for the complete electrical, firmware, IK, vision, and code-structure upgrade checklist.
