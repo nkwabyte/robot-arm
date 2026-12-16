@@ -194,7 +194,25 @@ def _merge(base, override):
     return out
 
 
+def _load_dotenv(env_path=None):
+    """Populate os.environ from .env without overriding already-set variables."""
+    p = Path(env_path) if env_path else (ROOT / ".env")
+    if not p.is_file():
+        return
+    for raw in p.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+            v = v[1:-1]
+        if k:
+            os.environ.setdefault(k, v)
+
+
 def load_config(path=None, overrides=None):
+    _load_dotenv()
     path = Path(path) if path else CONFIG_PATH
     user = {}
     if path.exists():
@@ -204,7 +222,14 @@ def load_config(path=None, overrides=None):
     cfg = _merge(cfg, overrides or {})
     validate(cfg)
     if not cfg["web"].get("token"):
-        cfg["web"]["token"] = os.environ.get("FEF4SD_TOKEN") or secrets.token_urlsafe(9)
+        cfg["web"]["token"] = os.environ.get("ROBOT_TOKEN") or secrets.token_urlsafe(9)
+    if "port" not in ((overrides or {}).get("web") or {}):
+        ep = os.environ.get("ROBOT_PORT")
+        if ep:
+            try:
+                cfg["web"]["port"] = int(ep)
+            except ValueError:
+                pass
     cfg["_root"] = str(ROOT)
     return cfg
 

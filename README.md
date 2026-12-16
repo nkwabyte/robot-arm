@@ -3,9 +3,9 @@
 An autonomous mobile manipulator that finds small numbered glass chemical test bottles, picks each one up with a 4-DOF servo arm, and places it on the designated spot with the matching number.
 
 **Core Capabilities**
-- **Vision & Tracking:** Ink-colour label detection (or optional YOLOv8n) + ByteTrack persistent IDs + rotation-tolerant handwritten digit reader (`output/models/hand_digits.npz`), plus click-to-target object tracking (`GrabCut` + `CSRT`).
-- **Autonomous Mission & Navigation:** `SEARCH → DETECT → TRACK → APPROACH → ALIGN → PICK → TRANSPORT → DROP → VERIFY`, with ultrasonic occupancy grid + A* obstacle avoidance, execution anomaly monitor, and `RETURN_HOME`.
-- **Web Control Dashboard (`FEF-AI4SD BOT CONTROL`):** Token-protected Flask UI with live annotated MJPEG feed, floor map, press-and-hold joystick, servo sliders, click-to-target (`SELECT OBJECT` / `SELECT PLACE` / `GO`), AI planner console, and latched Emergency Stop.
+- **3-Stage Vision & Tracking:** `YOLO26n` (`vial` vs `ood` distractor rejection in ONNX/NCNN), ByteTrack persistent IDs, `3-layer DigitCNN` printed-label OCR (`output/models/printed_digits.onnx`) + handwritten digit fallback (`hand_digits.npz`), 123-node `WorkbenchOverlay` planar homography projection (`data/workbench_map.json`), and click-to-target tracking (`GrabCut` + `CSRT`).
+- **Autonomous Mission & Navigation:** `SEARCH → DETECT → TRACK → APPROACH → ALIGN → PICK → TRANSPORT → DROP → VERIFY`, with ultrasonic occupancy grid + A* obstacle avoidance, closed-loop `ArmIK` (`4-DOF` proportional interpolation), dual-camera switching (`front` / `wrist`), execution anomaly monitor, and `RETURN_HOME`.
+- **Live Dashboard (`FEF-AI4SD BOT CONTROL`):** Token-protected Flask UI (`SSE /api/events`, compiled offline **Tailwind CSS v4** bundle, `/classic` fallback) with live MJPEG stream + snapshots, interactive `123`-node workbench blueprint map, `4`-point camera calibration, press-and-hold joystick + safe `WASD` drive, servo sliders, click-to-target (`SELECT OBJECT` / `SELECT PLACE` / `GO`), tabbed operations dock, and latched Emergency Stop.
 - **Voice & Advisory AI:** Offline speech-to-text (`faster-whisper` / `openai-whisper` / `vosk`), TTS (`piper` / `espeak-ng`), deterministic command parser, and optional Ollama (`qwen2.5:1.5b`) high-level planner.
 - **Dual-Layer Safety:** `SafetyGuard` validator on the Raspberry Pi + independent firmware limits on the Arduino UNO (move timeout, `5 cm` ultrasonic obstacle floor, `3 s` comms watchdog, latched E-stop).
 
@@ -21,13 +21,13 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `config.json` | Runtime configuration (speeds, motor map, arm limits/poses/IK, vision, mission, monitor, web, voice, LLM) |
 | `arduino/fef4sd_robot/fef4sd_robot.ino` | Arduino UNO firmware `v1.1` (HW-130/L293D motor shield, HC-SR04, battery ADC, serial JSON protocol) |
 | `arduino/info.md` | Arduino pin mapping, serial protocol reference, and flashing instructions |
-| `main/` | Python package: `app`, `arm`, `bytetrack`, `commands`, `controller`, `digits`, `handwritten`, `ik`, `local_llm`, `memory`, `mission`, `monitor`, `navigation`, `pca9685`, `planner`, `registry`, `rgb_light`, `safety`, `serial_link`, `settings`, `sim`, `speech`, `targeting`, `vision`, `voice`, `webapp` |
-| `main/static/` | Web UIs: `index.html` (v4 dashboard) and `classic.html` (`/classic`) |
-| `output/` | `output/models/` (trained digit/YOLO models, contents gitignored) and `output/weigths/` (Roboflow/training weights, contents gitignored) |
-| `data/` | Reference photo (`assets/bottle_source.jpg`), real bottle/slot photos (`dataset_real/`), and runtime logs/DB (`logs/`, `robot.db`, gitignored) |
-| `tools/` | `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `train_yolo.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
-| `scripts/` | `start_tunnel.sh` (Cloudflare HTTPS quick tunnel) and `fef4sd-robot.service` (systemd unit) |
-| `tests/` | Pytest suite (`59` unit & integration tests) |
+| `main/` | Python package: `app`, `arm`, `bytetrack`, `commands`, `controller`, `digits`, `handwritten`, `ik`, `local_llm`, `memory`, `mission`, `monitor`, `navigation`, `pca9685`, `planner`, `printed_digits`, `registry`, `rgb_light`, `safety`, `serial_link`, `settings`, `sim`, `speech`, `targeting`, `vial_detector`, `vision`, `voice`, `webapp`, `workbench` |
+| `main/static/` | Offline Tailwind CSS v4 dashboard (`index.html`, `src/input.css`, compiled `assets/app.css`, `assets/app.js`) + `classic.html` (`/classic`) |
+| `output/` | `output/models/` (trained digit/YOLO/ONNX/NCNN models, contents gitignored) and `output/weigths/` (Roboflow/training weights, contents gitignored) |
+| `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
+| `tools/` | `extract_workbench_map.py`, `build_workbench_dataset.py`, `train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `evaluate_vial_pipeline.py`, `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
+| `scripts/` | Operational lifecycle scripts: `start_robot.sh`, `dev_sim.sh`, `setup_pi.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, and `fef4sd-robot.service` |
+| `tests/` | Pytest suite (`74` unit & integration tests) |
 | `docs/` | `ARCHITECTURE.md`, `vision_model_plan.md`, `scratchpad.md` (upgrade plan), and `CHANGES.md` |
 
 ---
@@ -77,9 +77,23 @@ Optional extras (`pyproject.toml`): `voice` (`sounddevice`, `faster-whisper`) an
 
 ## 4. Running & Calibration
 
-### 4.1 Hardware-Free Simulation
+### 4.1 Hardware-Free Simulation & Script Workflow
 ```bash
-python run.py --simulate --bottles 4 --autostart --console
+# Quick local simulation + web dashboard (or add --watch-css while editing UI)
+./scripts/dev_sim.sh --bottles 4 --autostart --console
+
+# Or invoke run.py directly
+.venv/bin/python run.py --simulate --bottles 4 --autostart --console
+
+# Compile Tailwind CSS v4 offline bundle
+./scripts/build_ui.sh
+
+# Train Stage 1 YOLO + Stage 2 DigitCNN on Apple Silicon MPS / GPU / CPU
+./scripts/train_pipeline.sh
+
+# Raspberry Pi 4 bootstrap (first install) and code/model sync from dev machine
+./scripts/setup_pi.sh --install-service
+./scripts/deploy_to_pi.sh pi@raspberrypi.local --restart
 ```
 
 ### 4.2 Real Robot Calibration & Launch
@@ -99,20 +113,19 @@ python run.py --simulate --bottles 4 --autostart --console
 
 ## 5. Web App, Commands & Tests
 
-* **Access & Tunnel:** Set a custom access token via `--token` or `FEF4SD_TOKEN`. Expose over HTTPS with `scripts/start_tunnel.sh` (`cloudflared`).
-* **Boot service:** Edit paths/token in `scripts/fef4sd-robot.service` and enable with `systemd`.
+* **Access & Tunnel:** Configure `.env` (see `.env.example`) or pass `--token` / `ROBOT_TOKEN`. Expose over HTTPS with `scripts/start_tunnel.sh` (`cloudflared`).
+* **Boot service & launcher:** `scripts/fef4sd-robot.service` invokes `scripts/start_robot.sh` (with `.env` support and hardware/model preflight checks); install automatically on the Pi with `./scripts/setup_pi.sh --install-service`.
 * **Click-to-target:** On the dashboard, click **SELECT OBJECT** → click bottle/object → **SELECT PLACE** → click slot or floor → **GO**.
 * **Voice / Text commands (`main/commands.py`):** `start`, `pause`, `resume`, `stop`, `emergency stop`, `auto`, `manual`, `turn left/right`, `go forward 30 centimeters`, `go back`, `pick bottle <N>`, `drop on platform <N>`, `open/close gripper`, `arm up/down/home`, `scan`, `status`, `return home`.
-* **Automated tests:**
+* **Automated checks & tests:**
   ```bash
-  .venv/bin/python -m pytest -q tests
+  ./scripts/check.sh
   ```
 
 ---
 
 ## 6. Current Limitations & Upgrade Roadmap
 
-- Autonomous mission accuracy and click-to-target have been verified primarily in simulation (`59` automated tests + simulator runs); full closed-loop hardware calibration on the physical chassis and glass test vials is pending.
-- `main/ik.py` (`ArmIK`) is currently standalone (`tools/ik_pick.py`) and not yet integrated into `RobotController.do_pick()` / `do_place()`.
+- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`74` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
 - Ultrasonic-only obstacle sensing (`HC-SR04`) can miss thin/clear glass vials at oblique angles and has no side/rear coverage.
 - See [`docs/scratchpad.md`](docs/scratchpad.md) for the complete electrical, firmware, IK, vision, and code-structure upgrade checklist.

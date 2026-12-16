@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Production launcher for the physical FEF-AI4SD Raspberry Pi 4 robot.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/start_robot.sh [run.py options...]
+
+Loads .env (if present), applies Raspberry Pi 4 threading caps, runs non-fatal
+hardware & model preflight checks, and launches run.py with .venv/bin/python.
+
+Examples:
+  scripts/start_robot.sh
+  scripts/start_robot.sh --port 8080 --console
+EOF
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+if [[ -f "$ROOT/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  source "$ROOT/.env"
+  set +a
+fi
+
+export PYTHONUNBUFFERED="${PYTHONUNBUFFERED:-1}"
+export OMP_NUM_THREADS="${OMP_NUM_THREADS:-3}"
+export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-3}"
+
+# Non-fatal hardware & model preflight summary
+warn() { echo "[preflight] WARN: $*" >&2; }
+info() { echo "[preflight] $*"; }
+
+if [[ ! -e /dev/i2c-1 ]]; then
+  warn "I2C bus /dev/i2c-1 not found (PCA9685 servos will be disabled unless enabled in raspi-config)"
+else
+  info "I2C OK (/dev/i2c-1)"
+fi
+
+if ls /dev/ttyACM* /dev/ttyUSB* >/dev/null 2>&1; then
+  info "Arduino serial device(s): $(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | tr '\n' ' ')"
+else
+  warn "No /dev/ttyACM* or /dev/ttyUSB* serial device detected"
+fi
+
+if ls /dev/video* >/dev/null 2>&1; then
+  info "Camera device(s): $(ls /dev/video* 2>/dev/null | tr '\n' ' ')"
+else
+  warn "No /dev/video* camera device detected"
+fi
+
+for req in "$ROOT/output/models/vial_detector.onnx" "$ROOT/output/models/printed_digits.onnx"; do
+  if [[ -e "$req" ]]; then
+    info "Model ready: ${req#"$ROOT/"}"
+  else
+    warn "Model missing: ${req#"$ROOT/"} (needed when vision.detector='vial')"
+  fi
+done
+
+if [[ -x "$ROOT/.venv/bin/python" ]]; then
+  PY="$ROOT/.venv/bin/python"
+else
+  PY="$(command -v python3)"
+fi
+
+exec "$PY" "$ROOT/run.py" "$@"

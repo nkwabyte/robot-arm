@@ -8,7 +8,7 @@
   - type or tap commands ("turn left", "pick bottle 5") - same parser as the voice commands
 
 Security: every API call and the video stream need the access code (a random token printed at start-up, or
-set `web.token` / FEF4SD_TOKEN).  Commands still pass through the safety validator, so a stolen link cannot
+set `web.token` / ROBOT_TOKEN).  Commands still pass through the safety validator, so a stolen link cannot
 bypass limits, but treat the token like a password and use HTTPS (a tunnel such as Cloudflare does this).
 """
 import hmac

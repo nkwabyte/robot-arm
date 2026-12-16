@@ -283,3 +283,17 @@ def test_webapp_sse_snapshot_and_workbench_map():
         assert "ood_count" in st["vision"]
     finally:
         robot.shutdown()
+
+
+def test_settings_reads_robot_token_env(monkeypatch, tmp_path):
+    from main.settings import _load_dotenv
+
+    env_file = tmp_path / ".env"
+    env_file.write_text('ROBOT_TOKEN="env_tok_123"\nROBOT_PORT=9191\n', encoding="utf-8")
+    monkeypatch.delenv("ROBOT_TOKEN", raising=False)
+    monkeypatch.delenv("ROBOT_PORT", raising=False)
+    _load_dotenv(env_file)
+
+    cfg = load_config()
+    assert cfg["web"]["token"] == "env_tok_123"
+    assert cfg["web"]["port"] == 9191

@@ -1,10 +1,31 @@
 #!/usr/bin/env bash
-# Free public HTTPS link to the robot's control page (Cloudflare quick tunnel, no account needed).
-# 1) install cloudflared once:  https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
-# 2) start the robot:           python run.py
-# 3) in another terminal:       scripts/start_tunnel.sh      -> prints https://<random>.trycloudflare.com
-# Open  https://<random>.trycloudflare.com/?t=<ACCESS CODE printed by run.py>
-# The access code is the only protection: do not share the link with it, and stop the tunnel when done.
-PORT="${1:-8080}"
-command -v cloudflared >/dev/null || { echo "cloudflared is not installed (see the link above)"; exit 1; }
-exec cloudflared tunnel --url "http://localhost:${PORT}"
+# Expose the local FEF-AI4SD dashboard over HTTPS via Cloudflare quick tunnel.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/start_tunnel.sh [PORT]
+
+Creates a public Cloudflare quick tunnel (https://<random>.trycloudflare.com) to
+the local FEF-AI4SD web dashboard. Defaults to $ROBOT_PORT or 8080.
+EOF
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+  exit 0
+fi
+
+PORT="${1:-${ROBOT_PORT:-8080}}"
+command -v cloudflared >/dev/null || {
+  echo "Error: cloudflared is not installed."
+  echo "Install: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+  exit 1
+}
+
+if command -v curl >/dev/null && ! curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then
+  echo "Warning: local robot dashboard on http://127.0.0.1:${PORT}/healthz is not responding yet." >&2
+  echo "         Start the robot first with scripts/start_robot.sh or scripts/dev_sim.sh." >&2
+fi
+
+exec cloudflared tunnel --url "http://127.0.0.1:${PORT}"
