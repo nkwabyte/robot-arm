@@ -40,6 +40,8 @@ data/ik_homography.json
 data/dataset/
 data/dataset_yolo/
 data/dataset_vial_yolo/
+data/dataset_vial_ood_yolo/
+data/ood_web/
 data/files/
 
 # Output weights & models (keep folders tracked, ignore contents)
