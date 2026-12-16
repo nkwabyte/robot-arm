@@ -223,3 +223,63 @@ def test_onnx_vial_detector_on_real_test_images():
                 for pv in vial_preds:
                     assert _box_iou(go, pv) <= 0.5, f"OOD misclassified as vial on {img_path.name}"
     assert saw_ood
+
+
+def test_webapp_static_assets_and_csp():
+    robot = Robot(load_config(), simulate=True, sim_bottles=1, sim_speed=50.0)
+    try:
+        app = create_app(robot)
+        cli = app.test_client()
+
+        r_idx = cli.get("/")
+        assert r_idx.status_code == 200
+        assert "/assets/app.css" in r_idx.text
+        assert "/assets/app.js" in r_idx.text
+        csp_idx = r_idx.headers.get("Content-Security-Policy", "")
+        assert "script-src 'self'" in csp_idx and "'unsafe-inline'" not in csp_idx.split("script-src")[1]
+
+        r_cls = cli.get("/classic")
+        assert r_cls.status_code == 200
+        assert "script-src 'self' 'unsafe-inline'" in r_cls.headers.get("Content-Security-Policy", "")
+
+        r_css = cli.get("/assets/app.css")
+        assert r_css.status_code == 200 and len(r_css.data) > 1000
+        assert "no-store" not in r_css.headers.get("Cache-Control", "")
+
+        r_js = cli.get("/assets/app.js")
+        assert r_js.status_code == 200 and len(r_js.data) > 1000
+    finally:
+        robot.shutdown()
+
+
+def test_webapp_sse_snapshot_and_workbench_map():
+    robot = Robot(load_config(), simulate=True, sim_bottles=1, sim_speed=50.0)
+    try:
+        app = create_app(robot)
+        hdr = {"X-Token": robot.cfg["web"]["token"]}
+        cli = app.test_client()
+
+        assert cli.get("/api/workbench/map").status_code == 401
+        r_map = cli.get("/api/workbench/map", headers=hdr).get_json()
+        assert r_map["ok"] is True
+        assert len(r_map["nodes"]) == 123
+
+        r_sse = cli.get("/api/events?once=1", headers=hdr)
+        assert r_sse.status_code == 200
+        assert "text/event-stream" in r_sse.content_type
+        assert "event: state" in r_sse.text
+
+        # Feed one workbench frame to verify /api/snapshot.jpg
+        wb_img = cv2.imread(str(ROOT / "data" / "assets" / "workbench.jpg"))
+        ok_enc, buf = cv2.imencode(".jpg", wb_img)
+        assert ok_enc
+        robot.feed._jpeg = buf.tobytes()
+        r_snap = cli.get("/api/snapshot.jpg?download=1", headers=hdr)
+        assert r_snap.status_code == 200
+        assert r_snap.content_type == "image/jpeg"
+        assert "attachment" in r_snap.headers.get("Content-Disposition", "")
+
+        st = cli.get("/api/state", headers=hdr).get_json()
+        assert "ood_count" in st["vision"]
+    finally:
+        robot.shutdown()

@@ -214,12 +214,16 @@ class Robot:
     def state(self):
         snap = self.ctrl.snapshot()
         snap["mission"] = self.mission.snapshot()
+        latest = self.feed.latest() or {}
+        oods = latest.get("ood", [])
         snap["vision"] = {"fps": round(self.feed.fps, 1), "detector": self._detector_name(),
             "bottles": [{"id": b.get("id"), "number": b.get("stable_number") or b.get("number"),
                          "range_cm": b.get("range_cm_est"), "bearing": b.get("bearing_deg")}
-                        for b in (self.feed.latest() or {}).get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],
+                        for b in latest.get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],
             "markers": [{"number": m.get("stable_number") or m.get("number"), "range_cm": m.get("range_cm_est")}
-                        for m in (self.feed.latest() or {}).get("markers", [])]}
+                        for m in latest.get("markers", [])],
+            "oods": [{"box": o.get("box"), "score": o.get("score")} for o in oods],
+            "ood_count": len(oods)}
         snap["voice"] = {"status": self.voice.status, "stt": self.voice.engine, "tts": self.speaker.engine,
                          "history": list(self.speaker.history)[-20:]}
         snap["registry"] = self.registry.table()
@@ -232,6 +236,7 @@ class Robot:
             "reproj_rmse": self.workbench.reproj_rmse if self.workbench else None,
             "target_id": self.workbench_target,
             "active_camera": getattr(self.camera, "active_name", "front"),
+            "node_count": len(self.workbench.nodes) if self.workbench else 0,
         }
         snap["map"] = self.nav.snapshot()
         snap["planner"] = {"backend": self.planner.backend, "log": list(self.planner.log)[-8:]}

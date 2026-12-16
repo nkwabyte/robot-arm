@@ -1,0 +1,76 @@
+@import "tailwindcss";
+@source "../index.html";
+@source "../assets/app.js";
+
+@theme {
+  --font-mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-obsidian: #0b0e13;
+  --color-surface: #12161d;
+  --color-surface-alt: #171c25;
+  --color-borderline: #232a36;
+  --color-ambervolt: #f2a516;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0b0e13;
+    color: #d7dde6;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    touch-action: none;
+  }
+
+  input[type="range"] {
+    accent-color: #f2a516;
+  }
+}
+
+.estop-btn {
+  background: repeating-linear-gradient(-45deg, #c81e1e 0 10px, #b31717 10px 20px);
+  box-shadow: 0 0 0 2px #0b0e13, 0 0 0 3px #ef4444;
+}
+
+.estop-btn:active {
+  transform: translateY(1px);
+}
+
+.estop-latched {
+  animation: estop-pulse 1s infinite;
+}
+
+@keyframes estop-pulse {
+  50% {
+    box-shadow: 0 0 0 2px #0b0e13, 0 0 0 3px #ef4444, 0 0 22px 4px rgba(239, 68, 68, 0.65);
+  }
+}
+
+.cam-selecting {
+  cursor: crosshair;
+  outline: 2px solid #f2a516;
+  outline-offset: -2px;
+}
+
+.cam-selecting-place {
+  outline-color: #22c3c9;
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: #0a0d12;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: #2e3746;
+  border-radius: 3px;
+}

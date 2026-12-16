@@ -12,13 +12,15 @@ set `web.token` / FEF4SD_TOKEN).  Commands still pass through the safety validat
 bypass limits, but treat the token like a password and use HTTPS (a tunnel such as Cloudflare does this).
 """
 import hmac
+import json
 import threading
 import time
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, request, send_from_directory
 
 STATIC = Path(__file__).resolve().parent / "static"
+ASSETS = STATIC / "assets"
 DRIVE_DIRS = {"forward": "forward", "back": "back", "left": "left", "right": "right"}
 ARM_BUTTONS = {
     "pick": {"type": "pick"}, "drop": {"type": "drop"},
@@ -36,7 +38,7 @@ def create_app(robot):
 
     @app.before_request
     def authenticate():
-        if request.path in ("/", "/classic", "/healthz", "/favicon.ico"):
+        if request.path in ("/", "/classic", "/healthz", "/favicon.ico") or request.path.startswith("/assets/"):
             return None
         ip = request.remote_addr or "?"
         c, t0 = fails.get(ip, (0, time.time()))
@@ -53,16 +55,23 @@ def create_app(robot):
 
     @app.after_request
     def headers(resp):
-        resp.headers["Cache-Control"] = "no-store"
+        if not request.path.startswith("/assets/") and request.path != "/api/events":
+            resp.headers["Cache-Control"] = "no-store"
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "no-referrer"
-        resp.headers["Content-Security-Policy"] = ("default-src 'self'; img-src 'self' data:; "
-                                                   "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+        script_src = "script-src 'self' 'unsafe-inline'" if request.path == "/classic" else "script-src 'self'"
+        resp.headers["Content-Security-Policy"] = (
+            f"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; {script_src}"
+        )
         return resp
 
     @app.get("/")
     def index():
         return Response((STATIC / "index.html").read_text(encoding="utf-8"), mimetype="text/html")
+
+    @app.get("/assets/<path:filename>")
+    def assets(filename):
+        return send_from_directory(ASSETS, filename, max_age=300)
 
     @app.get("/healthz")
     def healthz():
@@ -241,16 +250,83 @@ def create_app(robot):
             wb.auto_lock(raw)
         return jsonify(ok=True, workbench=robot.state()["workbench"])
 
+    @app.get("/api/workbench/map")
+    def workbench_map():
+        wb = getattr(robot, "workbench", None)
+        data = getattr(wb, "data", None)
+        if data is None:
+            mp = Path(__file__).resolve().parents[1] / "data" / "workbench_map.json"
+            if mp.exists():
+                data = json.loads(mp.read_text(encoding="utf-8"))
+        if not data:
+            return jsonify(ok=False, reason="workbench map not loaded"), 404
+        sz = data.get("image_size") or {}
+        return jsonify(
+            ok=True,
+            width=sz.get("width", 1416),
+            height=sz.get("height", 696),
+            grid=data.get("grid"),
+            nodes=data.get("nodes", []),
+            valid_ids=data.get("valid_ids", []),
+        )
+
+    @app.get("/api/snapshot.jpg")
+    def snapshot():
+        jpg = robot.feed.jpeg()
+        if jpg is None:
+            return jsonify(ok=False, reason="no camera frame yet"), 404
+        resp = Response(jpg, mimetype="image/jpeg")
+        if request.args.get("download") == "1":
+            resp.headers["Content-Disposition"] = 'attachment; filename="fef4sd-snapshot.jpg"'
+        return resp
+
+    @app.get("/api/events")
+    def events():
+        once = request.args.get("once") == "1"
+
+        def stream():
+            last_ts = 0.0
+            try:
+                while True:
+                    snap = robot.state()
+                    yield f"event: state\ndata: {json.dumps(snap, separators=(',', ':'))}\n\n"
+                    ev = robot.memory.recent_events(120)
+                    fresh = [e for e in reversed(ev) if float(e.get("ts", 0.0)) > last_ts]
+                    if fresh:
+                        last_ts = float(fresh[-1]["ts"])
+                        yield f"event: logs\ndata: {json.dumps(fresh, separators=(',', ':'))}\n\n"
+                    if once or not robot.feed.running:
+                        break
+                    running = bool((snap.get("mission") or {}).get("running"))
+                    time.sleep(0.30 if running else 0.60)
+            except GeneratorExit:
+                return
+
+        resp = Response(stream(), mimetype="text/event-stream")
+        resp.headers["Cache-Control"] = "no-cache"
+        resp.headers["X-Accel-Buffering"] = "no"
+        return resp
+
     @app.get("/video.mjpg")
     def video():
+        try:
+            fps = max(1.0, min(30.0, float(request.args.get("fps", 15))))
+        except (TypeError, ValueError):
+            fps = 15.0
+        delay = 1.0 / fps
+
         def gen():
             last = None
-            while robot.feed.running:
-                jpg = robot.feed.jpeg()
-                if jpg is not None and jpg is not last:
-                    last = jpg
-                    yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
-                time.sleep(0.05)
+            try:
+                while robot.feed.running:
+                    jpg = robot.feed.jpeg()
+                    if jpg is not None and jpg is not last:
+                        last = jpg
+                        yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n"
+                    time.sleep(delay)
+            except GeneratorExit:
+                return
+
         return Response(gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
 
     return app
