@@ -1,0 +1,48 @@
+[
+  {
+    "version": "v1_yolo26n_416_ood52",
+    "date": "2026-12-16",
+    "model": "yolo26n.pt",
+    "imgsz": 416,
+    "epochs": 60,
+    "duration_sec": 1139.8,
+    "dataset": "16 real (11/3/2) + 1000 synth tabletop + 52 curated OODs (50% labeled)",
+    "notes": "Baseline camera-frame Stage 1 vial vs OOD detector with zero workbench synthesis.",
+    "best_epoch": {
+      "epoch": 49,
+      "precision": 0.9807,
+      "recall": 1.0,
+      "mAP50": 0.995,
+      "mAP50_95": 0.9637
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "hard_ood": {
+        "images": 40,
+        "vial_recall": 1.0,
+        "ood_recall": 0.9881,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.11,
+      "vial_detector.onnx": 9.26,
+      "vial_detector_ncnn_model": 4.69
+    },
+    "path": "v1_yolo26n_416_ood52"
+  }
+]

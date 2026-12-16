@@ -54,6 +54,8 @@ output/weigths/*
 output/weights/*
 !output/weights/.gitkeep
 !output/weights/info.md
+!output/results/
+!output/results/**
 /models/
 runs/
 *.pt
