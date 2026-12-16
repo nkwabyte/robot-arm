@@ -45,9 +45,9 @@ class RobotController:
         self.memory.event("log", msg, level)
 
     def _battery(self, adc):
-        if adc is None:
-            return None, None
         b = self.cfg["battery"]
+        if not b.get("enabled", True) or adc is None:
+            return None, None
         v = adc / 1023.0 * 5.0 * b["divider_ratio"]
         per_cell = v / b["cells"]
         pct = (per_cell - b["empty_v_per_cell"]) / (b["full_v_per_cell"] - b["empty_v_per_cell"]) * 100.0

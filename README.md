@@ -19,7 +19,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 |---|---|
 | `run.py` | Main entry point (`--simulate`, `--autostart`, `--console`, `--display`, `--port`, `--token`, `--camera`) |
 | `config.json` | Runtime configuration (speeds, motor map, arm limits/poses/IK, vision, mission, monitor, web, voice, LLM) |
-| `arduino/fef4sd_robot/fef4sd_robot.ino` | Arduino UNO firmware `v1.1` (HW-130/L293D motor shield, HC-SR04, battery ADC, serial JSON protocol) |
+| `arduino/robot/robot.ino` | Arduino UNO firmware `v1.1` (HW-130/L293D motor shield, HC-SR04, battery ADC, serial JSON protocol) |
 | `arduino/info.md` | Arduino pin mapping, serial protocol reference, and flashing instructions |
 | `main/` | Python package: `app`, `arm`, `bytetrack`, `commands`, `controller`, `digits`, `handwritten`, `ik`, `local_llm`, `memory`, `mission`, `monitor`, `navigation`, `pca9685`, `planner`, `printed_digits`, `registry`, `rgb_light`, `safety`, `serial_link`, `settings`, `sim`, `speech`, `targeting`, `vial_detector`, `vision`, `voice`, `webapp`, `workbench` |
 | `main/static/` | Offline Tailwind CSS v4 dashboard (`index.html`, `src/input.css`, compiled `assets/app.css`, `assets/app.js`) + `classic.html` (`/classic`) |
@@ -52,7 +52,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 
 ### 3.1 Arduino UNO
 1. Install the **Adafruit Motor Shield V1** (`AFMotor.h`) library in the Arduino IDE.
-2. Upload `arduino/fef4sd_robot/fef4sd_robot.ino` to the UNO.
+2. Upload `arduino/robot/robot.ino` to the UNO.
 3. With wheels off the ground, run `python tools/wiring_test.py` to map `M1`–`M4` into `config.json` -> `motors.map`.
 
 ### 3.2 Raspberry Pi 5 (or Dev Machine)

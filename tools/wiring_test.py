@@ -4,7 +4,7 @@
     python tools/wiring_test.py              # robot program must NOT be running (it uses the serial port)
     python tools/wiring_test.py --port /dev/ttyUSB0
 
-Needs firmware fef4sd-robot 1.1 (arduino/fef4sd_robot) on the Arduino.
+Needs firmware fef4sd-robot 1.1+ (arduino/robot/robot.ino) on the Arduino.
 
 1. Lift the robot so the wheels are OFF the ground.
 2. Each motor (M1..M4) spins alone for a moment. For each one, say which wheel turned

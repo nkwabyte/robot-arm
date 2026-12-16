@@ -49,7 +49,11 @@ class Robot:
                 print(f"[drive] motor wiring map sent: {' '.join(cfg['motors']['map'])}")
             except LinkError as exc:
                 print(f"[drive] WARNING: could not send the motor wiring map ({exc}). Upload the new "
-                      "arduino/fef4sd_robot firmware (1.1) or the drive directions may be wrong.")
+                      "arduino/robot firmware (arduino/robot/robot.ino) or the drive directions may be wrong.")
+            try:
+                link.set_motor_trim(cfg["motors"].get("trim", [1.0, 1.0, 1.0, 1.0]))
+            except LinkError as exc:
+                print(f"[drive] NOTE: motor TRIM not applied ({exc}); upgrade to arduino/robot 2.0 to enable trim.")
             try:
                 p = cfg["pca9685"]
                 pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])

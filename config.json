@@ -51,6 +51,12 @@
       "L-",
       "R-",
       "R-"
+    ],
+    "trim": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
     ]
   },
   "safety": {
@@ -174,6 +180,7 @@
     "common_anode": false
   },
   "battery": {
+    "enabled": true,
     "cells": 2,
     "divider_ratio": 3.0,
     "empty_v_per_cell": 3.3,

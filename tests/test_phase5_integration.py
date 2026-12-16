@@ -297,3 +297,88 @@ def test_settings_reads_robot_token_env(monkeypatch, tmp_path):
     cfg = load_config()
     assert cfg["web"]["token"] == "env_tok_123"
     assert cfg["web"]["port"] == 9191
+
+
+def test_arduino_link_protocol_trim_and_boot_resync():
+    import queue
+    import threading
+    from main.serial_link import ArduinoLink
+
+    class MockSerial:
+        def __init__(self):
+            self.rx = queue.Queue()
+            self.tx = []
+            self._open = True
+
+        def write(self, data):
+            line = data.decode("utf-8").strip()
+            self.tx.append(line)
+            if line == "PING":
+                self.rx.put(b'{"ack":"PING","ok":true}\n')
+            elif line == "STATUS?":
+                self.rx.put(b'{"type":"status","fw":"robot 2.0","dist_cm":24.0,"batt_adc":620,"estop":false,"moving":false}\n')
+            elif line.startswith("MAP "):
+                self.rx.put(b'{"ack":"MAP","ok":true}\n')
+            elif line.startswith("TRIM "):
+                self.rx.put(b'{"ack":"TRIM","ok":true}\n')
+            elif line.startswith("LIM "):
+                self.rx.put(b'{"ack":"LIM","ok":true}\n')
+            elif line.startswith("DRV "):
+                self.rx.put(b'{"ack":"DRV","ok":true}\n')
+                self.rx.put(b'{"event":"MOVE_DONE","reason":"time"}\n')
+            elif line == "STOP":
+                self.rx.put(b'{"ack":"STOP","ok":true}\n')
+
+        def readline(self):
+            if not self._open:
+                return b""
+            try:
+                return self.rx.get(timeout=0.05)
+            except queue.Empty:
+                return b""
+
+        def close(self):
+            self._open = False
+
+    ser = MockSerial()
+    link = ArduinoLink("mock", ser=ser, poll_s=0.05)
+    try:
+        assert link.set_motor_map(["L-", "L-", "R-", "R-"]) is True
+        assert link.set_motor_trim([0.85, 0.85, 1.0, 1.0]) is True
+        link.set_limit(12.0)
+        assert link.drive(140, 140, 200) == "time"
+
+        # Wait briefly for a status packet and verify thread-safe status() + fw capture
+        for _ in range(20):
+            if link.fw == "robot 2.0":
+                break
+            threading.Event().wait(0.02)
+        st = link.status()
+        assert st.get("fw") == "robot 2.0"
+
+        # Simulated Arduino reboot emits BOOT -> ArduinoLink re-syncs MAP, TRIM, LIM automatically
+        tx_before = len(ser.tx)
+        ser.rx.put(b'{"event":"BOOT","fw":"robot 2.0"}\n')
+        for _ in range(40):
+            if any(c.startswith("LIM ") for c in ser.tx[tx_before:]):
+                break
+            threading.Event().wait(0.02)
+        replayed = ser.tx[tx_before:]
+        assert any(c == "MAP L- L- R- R-" for c in replayed)
+        assert any(c == "TRIM 0.85 0.85 1.00 1.00" for c in replayed)
+        assert any(c == "LIM 12.0" for c in replayed)
+    finally:
+        link.close()
+
+
+def test_config_motor_trim_and_battery_toggle():
+    cfg = load_config(overrides={"motors": {"trim": [0.85, 0.85, 1.0, 1.0]}, "battery": {"enabled": False}})
+    assert cfg["motors"]["trim"] == [0.85, 0.85, 1.0, 1.0]
+    with pytest.raises(ValueError, match="motors.trim"):
+        load_config(overrides={"motors": {"trim": [2.0, 1.0, 1.0, 1.0]}})
+
+    robot = Robot(cfg, simulate=True, sim_bottles=1, sim_speed=50.0)
+    try:
+        assert robot.ctrl._battery(600) == (None, None)
+    finally:
+        robot.shutdown()

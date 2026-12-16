@@ -27,7 +27,7 @@ From inspection of the real hardware build and `data/dataset_real/`:
 | 1 | `main/ik.py`, `main/controller.py`, `main/mission.py` | **`ArmIK` and `PixelToWorld` are orphaned:** only `tools/ik_pick.py` and `tools/calibrate_ik.py` use `ArmIK`; `RobotController.do_pick()` / `do_place()` and `Mission` still use fixed open-loop `poses` (`pick_reach`, `place_reach`). |
 | 2 | `config.json:89-106` | **Pose calibration mismatch:** `pick_reach` uses shoulder `175°` while `place_reach` still uses shoulder `62°` (likely left over before shoulder direction/limits were changed). |
 | 3 | `main/arm.py:39-67` | **Boot snap & unsynchronized motion:** `ArmController.start()` writes all 4 channels at once (current spike + sudden snap if physical arm wasn't at `home`); `move_to()` steps each joint by a fixed `step_deg` (`2°`) instead of proportional joint interpolation, so joints finish at different times. |
-| 4 | `arduino/fef4sd_robot/fef4sd_robot.ino` | **No trim, no ramp, slow sonar:** No per-motor PWM trim for mixed front/rear motors; instant PWM step (`runMotor`) can jerk/spill liquid in vials; `DIST_PERIOD_MS = 60` (`180 ms` 3-sample median latency) is slow during final approach. |
+| 4 | `arduino/robot/robot.ino` | **No trim, no ramp, slow sonar:** No per-motor PWM trim for mixed front/rear motors; instant PWM step (`runMotor`) can jerk/spill liquid in vials; `DIST_PERIOD_MS = 60` (`180 ms` 3-sample median latency) is slow during final approach. |
 | 5 | `main/serial_link.py:40, 56-59, 105-108` | **Thread safety & reconnect gaps:** `status()` reads `self._status` without `self._cond`; `_reader()`/`_poller()` sleep on serial exceptions without reconnecting if USB resets/brownouts occur. |
 | 6 | `main/controller.py:44-80`, `config.json:152-157` | **No `battery.enabled` toggle:** If Arduino `A2` is unwired/floating, spurious low ADC values can latch `low_battery` and block all drives/missions. |
 | 7 | `main/vision.py:409, 427, 396-398` | **Redundant init work:** `self.f_px` is computed twice in `VisionSystem.__init__`; legacy `DigitReader` (`output/models/digit_knn.npz`) and `ClassicalDetector` are loaded even when `vision.detector == "handwritten"`. |
@@ -62,10 +62,10 @@ From inspection of the real hardware build and `data/dataset_real/`:
 
 ## 3. Phase 1 (P1) — Firmware v1.2 & Drive Precision
 
-**Target files:** `arduino/fef4sd_robot/fef4sd_robot.ino`, `main/serial_link.py`, `main/controller.py`, `main/settings.py`, `config.json`
+**Target files:** `arduino/robot/robot.ino`, `main/serial_link.py`, `main/controller.py`, `main/settings.py`, `config.json`
 
 - [ ] **Per-motor PWM trim (`TRIM` command):**
-  - Add `TRIM <t1> <t2> <t3> <t4>` (e.g. `0.50..1.20` scale or `%`) in `fef4sd_robot.ino` and `ArduinoLink.set_motor_trim()` so faster yellow TT front motors can be matched to slower rear metal-geared motors without rewiring.
+  - Add `TRIM <t1> <t2> <t3> <t4>` (e.g. `0.50..1.20` scale or `%`) in `robot.ino` and `ArduinoLink.set_motor_trim()` so faster yellow TT front motors can be matched to slower rear metal-geared motors without rewiring.
 - [ ] **Soft-start / soft-stop PWM ramping (anti-spill):**
   - Ramp PWM up/down over ~`80–120 ms` in `loop()` for `DRV` commands (while keeping `STOP` / `ESTOP` / `OBSTACLE` instantaneous), preventing sudden jerks that tip or spill chemical test bottles.
 - [ ] **Faster obstacle sampling:**
@@ -160,7 +160,7 @@ python tools/train_handwritten.py --evaluate
 ## 7. Recommended Execution Order & Bench-to-Floor Runbook
 
 1. **Hardware first (P0):** Wire dedicated 5–6 V UBEC + capacitor to PCA9685 `V+`, mount PCA9685 & USB webcam rigidly, pad gripper jaws.
-2. **Firmware + Link (P1):** Flash updated `fef4sd_robot.ino`, run `tools/wiring_test.py`, tune `TRIM` and `drive.forward_cm_per_s` / `turn_deg_per_s`.
+2. **Firmware + Link (P1):** Flash updated `robot.ino`, run `tools/wiring_test.py`, tune `TRIM` and `drive.forward_cm_per_s` / `turn_deg_per_s`.
 3. **Arm + IK (P2):** Run `tools/calibrate_arm.py` and `tools/calibrate_ik.py`, verify with `--check`, then integrate `ArmIK` into `RobotController`.
 4. **Vision + Mission (P3–P4):** Capture real vial/spot dataset, retrain `hand_digits.npz` / YOLOv8n, refactor `mission.py`, and run full test suite + `--simulate` + supervised floor trial (1 vial → 3 vials → obstacle detour).
 

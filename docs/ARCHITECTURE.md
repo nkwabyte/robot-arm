@@ -56,7 +56,7 @@
 | [`run.py`](../run.py) | CLI entry point | Parses `--simulate`, `--autostart`, `--port`, `--token`, `--camera`, `--console`, `--display`; configures rotating log `data/logs/robot.log` |
 | [`config.json`](../config.json) | Runtime configuration | Merged over `DEFAULTS` in `main/settings.py`; speeds, motor map, safety limits, PCA9685, arm poses/IK, vision, mission, monitor, nav, web, voice, LLM |
 | [`pyproject.toml`](../pyproject.toml) / [`requirements.txt`](../requirements.txt) | Packaging & dependencies | Python `>=3.11`, `uv` lockfile (`uv.lock`), optional groups `pi`, `voice`, `yolo`, `dev` |
-| [`arduino/fef4sd_robot/fef4sd_robot.ino`](../arduino/fef4sd_robot/fef4sd_robot.ino) | Arduino UNO firmware `v1.1` | `AFMotor` drive, `MAP` per-motor wiring, `MOT` raw motor test, `LIM` obstacle floor (`5 cm`), `3 s` watchdog, latched `ESTOP` |
+| [`arduino/robot/robot.ino`](../arduino/robot/robot.ino) | Arduino UNO firmware `v1.1` | `AFMotor` drive, `MAP` per-motor wiring, `MOT` raw motor test, `LIM` obstacle floor (`5 cm`), `3 s` watchdog, latched `ESTOP` |
 
 ### `main/` Package (25 modules + 2 UI files)
 
@@ -117,7 +117,7 @@ IDLE ──► SEARCH ──(unread)──► DETECT ──(confirmed)──► 
 
 ### Multi-Layer Safety Matrix
 
-| Hazard / Rule | Arduino Firmware (`fef4sd_robot.ino`) | Raspberry Pi (`safety.py`, `controller.py`, `monitor.py`) |
+| Hazard / Rule | Arduino Firmware (`robot.ino`) | Raspberry Pi (`safety.py`, `controller.py`, `monitor.py`) |
 |---|---|---|
 | **Obstacle ahead** | `DIST_PERIOD_MS = 60 ms`, 3-sample median; blocks/aborts forward `DRV` below `activeLimit()` (hard floor `5.0 cm`) | `SafetyGuard._drive()` refuses forward below `obstacle_stop_cm` (`10 cm`) or `approach_min_cm` (`5 cm`); `Speaker` says *"Obstacle detected"* |
 | **Emergency Stop** | `ESTOP` stops motors immediately & latches until `CLEAR` | `SafetyGuard.trigger_estop()` latches; `ArmController.hold()` freezes servos in place (keeps holding bottle); cleared only via `web` or `cli` |

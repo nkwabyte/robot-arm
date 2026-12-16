@@ -53,6 +53,7 @@ DEFAULTS = {
         # How M1..M4 on the L293D shield are really wired: side (L/R) and polarity ("-" = runs backwards).
         # Sent to the Arduino at start-up (MAP command). Find yours with: python tools/wiring_test.py
         "map": ["L", "L", "R", "R"],
+        "trim": [1.0, 1.0, 1.0, 1.0],  # per-motor PWM scale (0.50..1.25) sent via TRIM
     },
     "pca9685": {"i2c_bus": 1, "address": 64, "frequency_hz": 50, "min_us": 500, "max_us": 2500},
     "arm": {
@@ -79,6 +80,7 @@ DEFAULTS = {
         "common_anode": False,
     },
     "battery": {
+        "enabled": True,              # set false on bench if Arduino A2 divider is unwired
         "cells": 2,                   # 2S Li-ion pack
         "divider_ratio": 3.0,         # (R1+R2)/R2 of the divider on Arduino A2
         "empty_v_per_cell": 3.3, "full_v_per_cell": 4.15,
@@ -250,6 +252,9 @@ def validate(cfg):
     m = cfg["motors"]["map"]
     if not (isinstance(m, list) and len(m) == 4 and all(t in ("L", "L-", "R", "R-") for t in m)):
         raise ValueError('motors.map must list 4 entries, each "L", "L-", "R" or "R-" (motor M1..M4)')
+    tr = cfg["motors"].get("trim", [1.0, 1.0, 1.0, 1.0])
+    if not (isinstance(tr, list) and len(tr) == 4 and all(isinstance(x, (int, float)) and 0.5 <= float(x) <= 1.25 for x in tr)):
+        raise ValueError("motors.trim must list 4 floats within 0.50..1.25")
     v = cfg["vision"]
     hsv = v.get("slot_card_hsv")
     if hsv is not None and not (isinstance(hsv, dict) and len(hsv.get("lower", [])) == 3 and len(hsv.get("upper", [])) == 3):

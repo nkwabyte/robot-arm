@@ -5,14 +5,15 @@ Protocol: one ASCII line per message, '\\n' terminated, 115200 baud.
   Pi -> Arduino                              Arduino -> Pi (JSON, one per line)
   ---------------------------------------    ------------------------------------------------------
   PING                                       {"ack":"PING","ok":true}
-  STATUS?                                    {"type":"status","dist_cm":23.4,"batt_adc":612,"estop":false,
-                                              "moving":false,"left":0,"right":0,"limit_cm":10.0,"up_ms":1234}
+  STATUS?                                    {"type":"status","fw":"robot 2.0","dist_cm":23.4,"batt_adc":612,
+                                              "estop":false,"moving":false,"left":0,"right":0,"limit_cm":10.0,"up_ms":1234}
   DRV <left> <right> <ms>                    {"ack":"DRV","ok":true}  ... later {"event":"MOVE_DONE","reason":"time"}
         left/right -255..255, ms 0..2000                                     or  {"event":"OBSTACLE","dist_cm":8.1}
   STOP                                       {"ack":"STOP","ok":true}
   ESTOP / CLEAR                              {"ack":"ESTOP","ok":true}  (CLEAR releases the latch)
   LIM <cm>                                   forward obstacle limit (firmware never goes below 5 cm)
   MAP <m1> <m2> <m3> <m4>                    real motor wiring, each L, L-, R or R- (firmware 1.1+)
+  TRIM <t1> <t2> <t3> <t4>                   per-motor PWM scale 0.50..1.25 (firmware 2.0+)
   MOT <n> <speed> <ms>                       spin one motor alone (wiring test, firmware 1.1+)
 
 The Arduino stops by itself when a move's time is up, when the ultrasonic distance falls below the limit
@@ -28,14 +29,24 @@ class LinkError(RuntimeError):
 
 
 class ArduinoLink:
-    def __init__(self, port, baud=115200, timeout=0.3, poll_s=0.2):
-        try:
-            import serial
-        except ImportError as exc:
-            raise LinkError("pyserial is not installed (pip install pyserial)") from exc
-        self.ser = serial.Serial(port, baudrate=baud, timeout=timeout)
-        time.sleep(2.0)                      # the UNO resets when the port opens
-        self.ser.reset_input_buffer()
+    def __init__(self, port, baud=115200, timeout=0.3, poll_s=0.2, ser=None):
+        self._port = port
+        self._baud = baud
+        self._timeout = timeout
+        self._injected = ser is not None
+        if ser is None:
+            try:
+                import serial
+            except ImportError as exc:
+                raise LinkError("pyserial is not installed (pip install pyserial)") from exc
+            self._serial_mod = serial
+            self.ser = serial.Serial(port, baudrate=baud, timeout=timeout)
+            time.sleep(2.0)                  # the UNO resets when the port opens
+            self.ser.reset_input_buffer()
+        else:
+            self._serial_mod = None
+            self.ser = ser
+
         self._lock = threading.Lock()
         self._status = {}
         self._status_t = 0.0
@@ -45,37 +56,80 @@ class ArduinoLink:
         self._running = True
         self._poll_s = poll_s
         self.simulated = False
+        self.fw = None
+        self._saved_map = None
+        self._saved_trim = None
+        self._saved_limit = None
         threading.Thread(target=self._reader, daemon=True).start()
         threading.Thread(target=self._poller, daemon=True).start()
         self.send("PING")
 
     # -- background threads ---------------------------------------------------------------
+    def _reconnect(self):
+        if self._injected or self._serial_mod is None:
+            time.sleep(0.1)
+            return
+        delay = 0.5
+        while self._running:
+            try:
+                with self._lock:
+                    try:
+                        self.ser.close()
+                    except Exception:
+                        pass
+                    self.ser = self._serial_mod.Serial(self._port, baudrate=self._baud, timeout=self._timeout)
+                    time.sleep(2.0)
+                    self.ser.reset_input_buffer()
+                return
+            except Exception:
+                time.sleep(delay)
+                delay = min(5.0, delay * 2.0)
+
+    def _resync(self):
+        try:
+            if self._saved_map:
+                self.send("MAP " + " ".join(self._saved_map))
+            if self._saved_trim:
+                self.send("TRIM " + " ".join(f"{float(t):.2f}" for t in self._saved_trim))
+            if self._saved_limit is not None:
+                self.send(f"LIM {float(self._saved_limit):.1f}")
+        except LinkError:
+            pass
+
     def _reader(self):
         while self._running:
             try:
                 raw = self.ser.readline()
             except Exception:
-                time.sleep(0.1)
+                self._reconnect()
                 continue
             if not raw:
                 continue
-            line = raw.decode("utf-8", errors="replace").strip()
+            line = raw.decode("utf-8", errors="replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
             if not line.startswith("{"):
                 continue
             try:
                 msg = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            boot_seen = False
             with self._cond:
                 if msg.get("type") == "status":
                     self._status, self._status_t = msg, time.time()
+                    if msg.get("fw"):
+                        self.fw = msg["fw"]
                 elif "ack" in msg:
                     self._acks[msg["ack"]] = msg
                 elif "event" in msg:
                     msg["t"] = time.time()
                     self._events.append(msg)
                     del self._events[:-50]
+                    if msg.get("event") == "BOOT":
+                        self.fw = msg.get("fw") or self.fw
+                        boot_seen = True
                 self._cond.notify_all()
+            if boot_seen and (self._saved_map or self._saved_trim or self._saved_limit is not None):
+                threading.Thread(target=self._resync, daemon=True).start()
 
     def _poller(self):
         while self._running:
@@ -103,8 +157,10 @@ class ArduinoLink:
             return self._acks.pop(key)
 
     def status(self):
-        s = dict(self._status)
-        s["age_s"] = time.time() - self._status_t if self._status_t else None
+        with self._cond:
+            s = dict(self._status)
+            t = self._status_t
+        s["age_s"] = time.time() - t if t else None
         return s
 
     def drive(self, left, right, ms, wait=True):
@@ -142,13 +198,23 @@ class ArduinoLink:
         return self.send("CLEAR").get("ok", False)
 
     def set_limit(self, cm):
-        self.send(f"LIM {float(cm):.1f}")
+        self._saved_limit = float(cm)
+        self.send(f"LIM {self._saved_limit:.1f}")
 
     def set_motor_map(self, tokens):
         """Tell the firmware how M1..M4 are wired. Raises LinkError if the firmware is too old."""
-        reply = self.send("MAP " + " ".join(tokens))
+        self._saved_map = list(tokens)
+        reply = self.send("MAP " + " ".join(self._saved_map))
         if not reply.get("ok"):
             raise LinkError(f"Arduino refused the motor map: {reply.get('err')}")
+        return True
+
+    def set_motor_trim(self, trims):
+        """Apply per-motor PWM trim factors (0.50..1.25) to match mixed drive motors."""
+        self._saved_trim = [float(t) for t in trims]
+        reply = self.send("TRIM " + " ".join(f"{t:.2f}" for t in self._saved_trim))
+        if not reply.get("ok"):
+            raise LinkError(f"Arduino refused the motor trim: {reply.get('err')}")
         return True
 
     def test_motor(self, n, speed, ms):
