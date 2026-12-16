@@ -405,8 +405,12 @@ class VisionSystem:
         self.f_px = (cfg["camera"]["width"] / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
         self.vial = None
         if v.get("detector") == "vial":
-            vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector_ncnn_model"))
-            pm = resolve(cfg, v.get("printed_digit_model", "output/models/printed_digits.npz"))
+            vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector.onnx"))
+            pm = resolve(cfg, v.get("printed_digit_model", "output/models/printed_digits.onnx"))
+            if not pm.exists() and pm.suffix.lower() == ".onnx":
+                alt = pm.with_suffix(".npz")
+                if alt.exists():
+                    pm = alt
             if vm.exists():
                 try:
                     import json as _json

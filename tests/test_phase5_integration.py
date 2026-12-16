@@ -4,13 +4,14 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 from main.app import Robot
 from main.arm import ArmController
 from main.pca9685 import NullPCA9685
 from main.printed_digits import PrintedDigitReader
 from main.settings import load_config
-from main.vial_detector import TrackedVialDetector
+from main.vial_detector import OnnxBoxBackend, TrackedVialDetector
 from main.vision import annotate
 from main.webapp import create_app
 from tools.train_printed_digits import _render_label_bgr, build_training_data
@@ -156,3 +157,69 @@ def test_webapp_workbench_endpoints():
         assert r_bad.status_code == 400
     finally:
         robot.shutdown()
+
+
+def test_printed_digit_reader_onnx_cnn():
+    onnx_path = ROOT / "output" / "models" / "printed_digits.onnx"
+    if not onnx_path.exists():
+        pytest.skip("output/models/printed_digits.onnx not built locally")
+    wb_map = json.loads((ROOT / "data" / "workbench_map.json").read_text(encoding="utf-8"))
+    reader = PrintedDigitReader(onnx_path, valid_ids=wb_map["valid_ids"])
+    assert reader.ready
+
+    for expected in (6, 9, 26, 407):
+        num, conf = reader.read_label(_render_label_bgr(str(expected)))
+        assert num == expected, f"Expected {expected}, got {(num, conf)}"
+        assert conf >= 0.55
+
+    bottle_img = cv2.imread(str(ROOT / "data" / "assets" / "bottle_source.jpg"))
+    assert bottle_img is not None
+    assert reader.read_vial(bottle_img, valid_ids=False)[0] == 12
+    assert reader.read_vial(bottle_img)[0] is None  # 12 is excluded by the 123-node whitelist
+
+
+def _box_iou(a: list[int], b: list[int]) -> float:
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    if inter <= 0:
+        return 0.0
+    ua = max(1, (a[2] - a[0]) * (a[3] - a[1])) + max(1, (b[2] - b[0]) * (b[3] - b[1])) - inter
+    return inter / float(ua)
+
+
+def test_onnx_vial_detector_on_real_test_images():
+    vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
+    test_dir = ROOT / "data" / "dataset_vial_yolo" / "images" / "test"
+    if not vial_onnx.exists() or not test_dir.exists():
+        pytest.skip("vial_detector.onnx or test dataset not present locally")
+
+    backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
+    saw_ood = False
+    for img_path in sorted(test_dir.glob("*")):
+        im = cv2.imread(str(img_path))
+        preds = backend.predict(im)
+        vial_preds = [d["box"] for d in preds if d["kind"] == "vial"]
+        ood_preds = [d["box"] for d in preds if d["kind"] == "ood"]
+        assert len(vial_preds) >= 1, f"No vials detected on {img_path.name}"
+
+        lbl_path = ROOT / "data" / "dataset_vial_yolo" / "labels" / "test" / f"{img_path.stem}.txt"
+        H, W = im.shape[:2]
+        gt_oods = []
+        for line in lbl_path.read_text(encoding="utf-8").splitlines():
+            parts = line.strip().split()
+            if len(parts) == 5 and int(parts[0]) == 1:
+                xc, yc, bw, bh = [float(x) for x in parts[1:]]
+                gt_oods.append([
+                    int(round((xc - bw / 2.0) * W)),
+                    int(round((yc - bh / 2.0) * H)),
+                    int(round((xc + bw / 2.0) * W)),
+                    int(round((yc + bh / 2.0) * H)),
+                ])
+        if gt_oods:
+            saw_ood = True
+            assert len(ood_preds) >= 1, f"OOD not detected on {img_path.name}"
+            for go in gt_oods:
+                for pv in vial_preds:
+                    assert _box_iou(go, pv) <= 0.5, f"OOD misclassified as vial on {img_path.name}"
+    assert saw_ood

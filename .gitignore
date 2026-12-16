@@ -55,4 +55,8 @@ output/weights/*
 /models/
 runs/
 *.pt
+*.onnx
+output/*.jpg
+output/*.png
+node_modules/
 

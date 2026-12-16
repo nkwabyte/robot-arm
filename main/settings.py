@@ -100,8 +100,8 @@ DEFAULTS = {
         # Real set-up: handwritten numbers. Bottles = black pen on a white label, slots = red marker on the platform.
         "detector": "handwritten",     # "handwritten" (default) or "classical" (printed labels + black cap)
         "hand_model": "output/models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
-        "printed_digit_model": "output/models/printed_digits.npz",
-        "vial_model": "output/models/vial_detector_ncnn_model",
+        "printed_digit_model": "output/models/printed_digits.onnx",
+        "vial_model": "output/models/vial_detector.onnx",
         "yolo_imgsz": 416,
         "threads": 3,
         "valid_bottles": None,         # e.g. [1, 2, 3]; None = label_min..label_max

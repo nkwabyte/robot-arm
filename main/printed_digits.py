@@ -65,11 +65,13 @@ def extract_label_crop(vial_bgr: np.ndarray) -> np.ndarray:
     return vial_bgr[cy1:cy2, cx1:cx2]
 
 
-def _split_wide_glyph(mask: np.ndarray, x: int, y: int, cw: int, ch: int) -> list[tuple[np.ndarray, tuple[int, int, int, int]]]:
-    if cw / max(ch, 1) <= 0.98:
+def _split_wide_glyph(
+    mask: np.ndarray, x: int, y: int, cw: int, ch: int, depth: int = 0
+) -> list[tuple[np.ndarray, tuple[int, int, int, int]]]:
+    if cw / max(ch, 1) <= 1.05 or depth >= 2:
         return [(mask, (x, y, cw, ch))]
-    lo = int(cw * 0.30)
-    hi = max(lo + 1, int(cw * 0.70))
+    lo = int(cw * 0.25)
+    hi = max(lo + 1, int(cw * 0.75))
     col = (mask[:, lo:hi] > 0).sum(axis=0)
     cut = lo + int(np.argmin(col))
     parts = []
@@ -78,7 +80,9 @@ def _split_wide_glyph(mask: np.ndarray, x: int, y: int, cw: int, ch: int) -> lis
             ys, xs = np.where(part > 0)
             px1, py1 = int(xs.min()), int(ys.min())
             px2, py2 = int(xs.max()) + 1, int(ys.max()) + 1
-            parts.append((part[py1:py2, px1:px2], (x + off + px1, y + py1, px2 - px1, py2 - py1)))
+            pw, ph = px2 - px1, py2 - py1
+            sub = part[py1:py2, px1:px2]
+            parts.extend(_split_wide_glyph(sub, x + off + px1, y + py1, pw, ph, depth + 1))
     return parts or [(mask, (x, y, cw, ch))]
 
 
@@ -92,23 +96,27 @@ def segment_digits(label_bgr: np.ndarray, max_digits: int = 3) -> list[np.ndarra
         return []
 
     s = NORM_H / float(h)
-    nw = max(10, int(round(w * s)))
-    g_norm = cv2.resize(g, (nw, NORM_H), interpolation=cv2.INTER_AREA if s < 1.0 else cv2.INTER_CUBIC)
-    g_blur = cv2.GaussianBlur(g_norm, (3, 3), 0)
-    _, bw = cv2.threshold(g_blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    up = max(2.0, s) if h < NORM_H else s
+    nw = max(10, int(round(w * up)))
+    nh = max(NORM_H, int(round(h * up)))
+    g_norm = cv2.resize(g, (nw, nh), interpolation=cv2.INTER_AREA if up < 1.0 else cv2.INTER_CUBIC)
+    g_proc = cv2.GaussianBlur(g_norm, (3, 3), 0) if up <= 1.0 else g_norm
+    _, bw = cv2.threshold(g_proc, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
     if float((bw > 0).mean()) > 0.55:
-        bw = cv2.adaptiveThreshold(g_blur, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 25, 14)
+        bw = cv2.adaptiveThreshold(g_proc, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 25, 14)
 
     H, W = bw.shape
     n, lab, st, _ = cv2.connectedComponentsWithStats(bw, 8)
     raw_comps = []
     for i in range(1, n):
         x, y, cw, ch, area = [int(v) for v in st[i]]
-        if ch < 0.22 * H or ch > 0.94 * H or cw < 3:
+        if ch < 0.10 * H or ch > 0.94 * H or cw < 3:
             continue
-        if cw > 1.7 * ch or area < 0.10 * cw * ch:
+        if ch > 2.6 * cw and (x < 0.14 * W or x + cw > 0.86 * W):
             continue
-        if (x == 0 or y == 0 or x + cw >= W or y + ch >= H) and area > 0.35 * cw * ch:
+        if cw > 2.6 * ch or area < 0.10 * cw * ch:
+            continue
+        if (x == 0 or y == 0 or x + cw >= W or y + ch >= H) and (area > 0.35 * cw * ch or ch > 2.2 * cw):
             continue
         mask = (lab[y:y + ch, x:x + cw] == i).astype(np.uint8) * 255
         raw_comps.extend(_split_wide_glyph(mask, x, y, cw, ch))
@@ -132,13 +140,16 @@ def segment_digits(label_bgr: np.ndarray, max_digits: int = 3) -> list[np.ndarra
             hh = max(last_box[3], cur_box[3])
             gap = cur_box[0] - (last_box[0] + last_box[2])
             dy = abs((last_box[1] + last_box[3] / 2.0) - (cur_box[1] + cur_box[3] / 2.0))
-            if abs(last_box[3] - cur_box[3]) <= 0.35 * hh and dy <= 0.30 * hh and -0.20 * hh <= gap <= 1.05 * hh:
+            if abs(last_box[3] - cur_box[3]) <= 0.40 * hh and dy <= 0.35 * hh and -0.25 * hh <= gap <= 1.15 * hh:
                 grp.append(raw_comps[j])
                 used.add(j)
         groups.append(grp)
 
     best_grp = max(groups, key=lambda g_list: sum(box[2] * box[3] for _, box in g_list))
     return [m for m, _ in best_grp]
+
+
+_CNN_LABELS = [str(d) for d in range(10)] + ["x"]
 
 
 class PrintedDigitReader:
@@ -150,12 +161,18 @@ class PrintedDigitReader:
         self.valid_ids = set(int(v) for v in valid_ids) if valid_ids else None
         self.X = self.y = None
         self.knn = None
+        self._net = None
         self.labels: list[str] = []
-        if model_path is not None and Path(model_path).exists():
-            d = np.load(str(model_path), allow_pickle=False)
-            self.X, self.y = d["X"].astype(np.float32), d["y"].astype(str)
-            if len(self.X):
-                self._fit()
+        mp = Path(model_path) if model_path is not None else None
+        if mp is not None and mp.exists():
+            if mp.suffix.lower() == ".onnx":
+                self._net = cv2.dnn.readNetFromONNX(str(mp))
+                self.labels = list(_CNN_LABELS)
+            else:
+                d = np.load(str(mp), allow_pickle=False)
+                self.X, self.y = d["X"].astype(np.float32), d["y"].astype(str)
+                if len(self.X):
+                    self._fit()
 
     def _fit(self) -> None:
         self.labels = sorted(set(self.y.tolist()))
@@ -165,7 +182,7 @@ class PrintedDigitReader:
 
     @property
     def ready(self) -> bool:
-        return self.knn is not None
+        return self._net is not None or self.knn is not None
 
     def read_glyph(self, mask: np.ndarray) -> tuple[str | None, float]:
         if not self.ready:
@@ -173,6 +190,17 @@ class PrintedDigitReader:
         g = normalise_glyph(mask)
         if g is None:
             return None, 0.0
+        if self._net is not None:
+            blob = (g.astype(np.float32) * (1.0 / 255.0))[None, None, :, :]
+            self._net.setInput(blob)
+            logits = self._net.forward().ravel().astype(np.float32)
+            exps = np.exp(logits - float(np.max(logits)))
+            probs = exps / float(np.sum(exps))
+            idx = int(np.argmax(probs))
+            lab = self.labels[idx]
+            if lab == "x":
+                return None, 0.0
+            return lab, float(probs[idx])
         feat = glyph_features(g)[None, :]
         _, _, nb, dist = self.knn.findNearest(feat, self.k)
         if float(dist.ravel()[0]) > 9.5:

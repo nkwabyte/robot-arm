@@ -71,8 +71,9 @@ def main() -> None:
         exported = Path(YOLO(str(out_pt)).export(**export_kw))
         if exported.is_dir():
             dst = out_pt.parent / f"{out_pt.stem}_{a.export}_model"
-            shutil.rmtree(dst, ignore_errors=True)
-            shutil.copytree(exported, dst)
+            if exported.resolve() != dst.resolve():
+                shutil.rmtree(dst, ignore_errors=True)
+                shutil.copytree(exported, dst)
         else:
             dst = out_pt.with_suffix(exported.suffix)
             if exported.resolve() != dst.resolve():
