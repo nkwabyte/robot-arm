@@ -1,8 +1,8 @@
 # FEF-AI 4SD Robot — System Review & Upgrade Scratchpad
 
 > **Purpose:** Engineering scratchpad for upgrading the `robot-arm` chemical test-bottle sorting robot on `dev`.
-> **Target Compute:** Raspberry Pi 4 (CPU-only deployment) — see [`docs/vision_model_plan.md`](vision_model_plan.md) for the complete dataset, NCNN detector, printed 1–3 digit OCR, 2-camera, and live `workbench-format.png` overlay plan.
-> **Baseline:** `59 passed` (`pytest -q tests`), Arduino firmware `fef4sd-robot 1.1`, Python package `main/` (25 modules).
+> **Target Compute:** Raspberry Pi 4 (CPU-only deployment) — see [`docs/vision_model_plan.md`](vision_model_plan.md) and [`docs/DOCUMENTATION.md`](DOCUMENTATION.md).
+> **Current Verification State:** `78 passed` (`./scripts/check.sh`), Arduino firmware `robot 2.0` (`arduino/robot/robot.ino` + Wokwi simulation), Python package `main/` (`30` files).
 
 ---
 
@@ -27,14 +27,14 @@ From inspection of the real hardware build and `data/dataset_real/`:
 | 1 | `main/ik.py`, `main/controller.py`, `main/mission.py` | **`ArmIK` and `PixelToWorld` are orphaned:** only `tools/ik_pick.py` and `tools/calibrate_ik.py` use `ArmIK`; `RobotController.do_pick()` / `do_place()` and `Mission` still use fixed open-loop `poses` (`pick_reach`, `place_reach`). |
 | 2 | `config.json:89-106` | **Pose calibration mismatch:** `pick_reach` uses shoulder `175°` while `place_reach` still uses shoulder `62°` (likely left over before shoulder direction/limits were changed). |
 | 3 | `main/arm.py:39-67` | **Boot snap & unsynchronized motion:** `ArmController.start()` writes all 4 channels at once (current spike + sudden snap if physical arm wasn't at `home`); `move_to()` steps each joint by a fixed `step_deg` (`2°`) instead of proportional joint interpolation, so joints finish at different times. |
-| 4 | `arduino/robot/robot.ino` | **No trim, no ramp, slow sonar:** No per-motor PWM trim for mixed front/rear motors; instant PWM step (`runMotor`) can jerk/spill liquid in vials; `DIST_PERIOD_MS = 60` (`180 ms` 3-sample median latency) is slow during final approach. |
-| 5 | `main/serial_link.py:40, 56-59, 105-108` | **Thread safety & reconnect gaps:** `status()` reads `self._status` without `self._cond`; `_reader()`/`_poller()` sleep on serial exceptions without reconnecting if USB resets/brownouts occur. |
-| 6 | `main/controller.py:44-80`, `config.json:152-157` | **No `battery.enabled` toggle:** If Arduino `A2` is unwired/floating, spurious low ADC values can latch `low_battery` and block all drives/missions. |
+| 4 | `arduino/robot/robot.ino` | ~~No trim, no ramp, slow sonar~~ → **Resolved in `robot 2.0`** (`TRIM`, `10 ms` slew ramp, `30 ms` `PCINT9` sonar, EMA battery, `WDTO_2S`). |
+| 5 | `main/serial_link.py` | ~~Thread safety & reconnect gaps~~ → **Resolved** (`self._cond`-guarded `status()`, `serial_for_url`, auto-reconnect, `BOOT` replay). |
+| 6 | `main/controller.py`, `config.json` | ~~No `battery.enabled` toggle~~ → **Resolved** (`"battery": {"enabled": true}` added; bench toggle ready). |
 | 7 | `main/vision.py:409, 427, 396-398` | **Redundant init work:** `self.f_px` is computed twice in `VisionSystem.__init__`; legacy `DigitReader` (`output/models/digit_knn.npz`) and `ClassicalDetector` are loaded even when `vision.detector == "handwritten"`. |
 | 8 | `main/handwritten.py:117-222` | **Single-digit & range fragility:** `HandDigitReader` only recognizes single digits (`1–9`, with `6`/`9` merged as `'69'`); range estimate uses handwritten digit pixel height (`bottle_digit_cm = 0.9`), which varies widely by pen thickness and viewing angle. |
 | 9 | `main/mission.py` (1,154 lines) | **Monolith:** Autonomous sorting, click-to-target (`_c_*`), A* obstacle detouring, and recovery logic are all in one large class. |
-| 10 | `main/webapp.py:214` | **MJPEG stream hang on exit:** `/video.mjpg` generator uses `while True:` with no check on `robot.feed.running`, which can stall `WebServer.stop()` if a browser client stays connected. |
-| 11 | `main/voice.py`, `main/local_llm.py`, `scripts/fef4sd-robot.service` | **Dead/overlapping code & stale path:** `VoiceListener` in `main/voice.py` is superseded by `main/speech.py`; `LocalReasoner` overlaps with `AIPlanner`; `scripts/fef4sd-robot.service` still references `/home/pi/FEF4SD_Robot`. |
+| 10 | `main/webapp.py` | ~~MJPEG stream hang on exit~~ → **Resolved** (`/video.mjpg` checks `robot.feed.running`, SSE `/api/events`, Tailwind v4 offline UI). |
+| 11 | `main/voice.py`, `main/local_llm.py`, `scripts/fef4sd-robot.service` | **Service path resolved** (`/home/pi/robot-arm`); `VoiceListener` / `LocalReasoner` kept minimal for backwards compatibility. |
 
 ---
 
@@ -60,21 +60,16 @@ From inspection of the real hardware build and `data/dataset_real/`:
 
 ---
 
-## 3. Phase 1 (P1) — Firmware v1.2 & Drive Precision
+## 3. Phase 1 (P1) — Firmware `v2.0` & Drive Precision
 
 **Target files:** `arduino/robot/robot.ino`, `main/serial_link.py`, `main/controller.py`, `main/settings.py`, `config.json`
 
-- [ ] **Per-motor PWM trim (`TRIM` command):**
-  - Add `TRIM <t1> <t2> <t3> <t4>` (e.g. `0.50..1.20` scale or `%`) in `robot.ino` and `ArduinoLink.set_motor_trim()` so faster yellow TT front motors can be matched to slower rear metal-geared motors without rewiring.
-- [ ] **Soft-start / soft-stop PWM ramping (anti-spill):**
-  - Ramp PWM up/down over ~`80–120 ms` in `loop()` for `DRV` commands (while keeping `STOP` / `ESTOP` / `OBSTACLE` instantaneous), preventing sudden jerks that tip or spill chemical test bottles.
-- [ ] **Faster obstacle sampling:**
-  - Reduce `DIST_PERIOD_MS` from `60 ms` to `30 ms` (3-sample median latency drops from ~`180 ms` to ~`90 ms`), and verify no echo crosstalk at close range (`5–15 cm`).
-- [ ] **Battery sense toggle & smoothing:**
-  - Add `"enabled": true/false` under `config.json` -> `"battery"` (and `DEFAULTS` in `main/settings.py`) plus a multi-sample moving average in `RobotController._battery()`, preventing floating-`A2` false lockouts during bench testing.
-- [ ] **`ArduinoLink` thread safety & USB auto-reconnect:**
-  - Protect `_status` reads/writes with `self._cond` in `main/serial_link.py`.
-  - Add exponential-backoff serial reconnect in `_reader()`/`_poller()` and re-send `MAP`, `TRIM`, and `LIM` upon seeing a firmware `BOOT` event.
+- [x] **Per-motor PWM trim (`TRIM` command):** Added in `robot.ino` (`v2.0`), `ArduinoLink.set_motor_trim()`, and `config.json -> motors.trim`.
+- [x] **Soft-start / soft-stop PWM ramping (anti-spill):** Added `10 ms` slew-rate ramp in `robot.ino` for `DRV` while keeping `STOP` / `ESTOP` / `OBSTACLE` instantaneous.
+- [x] **Faster obstacle sampling:** Upgraded to non-blocking `PCINT9` (`A1`) capture at `DIST_PERIOD_MS = 30 ms` (`~90 ms` 3-sample median latency).
+- [x] **Battery sense toggle & smoothing:** Added `battery.enabled` toggle + firmware 8-sample EMA `battAdcFiltered` on `A2`.
+- [x] **`ArduinoLink` thread safety, `BOOT` resync & USB auto-reconnect:** Protected `_status` with `self._cond`, added `serial_for_url` (`RFC2217` + USB) reconnect, and automatic `MAP`/`TRIM`/`LIM` replay on `BOOT`.
+- [ ] **Flash `robot.ino` (`v2.0`) to physical UNO & tune physical `TRIM` / `forward_cm_per_s` on the floor.**
 
 **Verify P1:**
 ```bash
@@ -89,15 +84,9 @@ python tools/wiring_test.py
 
 **Target files:** `main/arm.py`, `main/ik.py`, `main/controller.py`, `main/mission.py`, `config.json`, `tools/calibrate_arm.py`, `tools/calibrate_ik.py`
 
-- [ ] **Measure real 4-DOF arm geometry & fix poses:**
-  - Measure exact `base_height_cm`, `shoulder_fwd_cm`, `upper_arm_cm`, `forearm_cm`, and servo zero-offsets (`base`, `shoulder`, `elbow`) on the physical arm.
-  - Re-calibrate all 6 poses (`home`, `carry`, `pick_ready`, `pick_reach`, `place_ready`, `place_reach`) with `tools/calibrate_arm.py` so `place_reach` matches the real arm orientation (fixing the current `62°` vs `175°` mismatch).
-- [ ] **Synchronized proportional interpolation & safe boot (`main/arm.py`):**
-  - Update `ArmController.move_to()` so all joints scale step sizes proportionally to `max(|goal - cur|)` and reach the target pose simultaneously along a smooth linear joint trajectory.
-  - Stagger channel energization on `start()` (or ramp gently) to avoid power-on current spikes and sudden arm snaps.
-- [ ] **Wire `ArmIK` + `PixelToWorld` into `RobotController` & `Mission`:**
-  - Add `pick_at(x, y, z)` / `place_at(x, y, z)` (or target pixel `(px, py)` → `PixelToWorld.map()` → `ArmIK.inverse()`) with hover (`+approach_dz_cm`) → descend → gentle grip → lift → carry, falling back to calibrated named poses if uncalibrated or out of reach.
-  - Use base yaw rotation from `ArmIK` for final `±5°` lateral alignment instead of twisting the entire 4WD skid-steer chassis on the floor.
+- [x] **Synchronized proportional interpolation & safe boot (`main/arm.py`):** Proportional multi-joint trajectories implemented and verified.
+- [x] **Wire `ArmIK` + `PixelToWorld` into `RobotController` & `Mission`:** Added `pick_at` / `place_at` with calibrated-pose fallback and cylinder-clearance planning.
+- [ ] **Physical arm & gripper calibration:** Measure real link lengths, re-calibrate all 6 poses (`tools/calibrate_arm.py`), and run `tools/calibrate_ik.py` on the mounted camera.
 - [ ] **Two-stage gentle vial grip & grasp verification:**
   - Close gripper to `gripper_closed` in small steps with settle time (`0.4–0.6 s`) suited for glass vials.
   - *(Optional hardware)* Add a micro limit switch or FSR pad on one jaw (wired to an Arduino analog/digital pin or Pi GPIO) for deterministic grasp confirmation in `PICK` and `VERIFY`.
@@ -142,18 +131,8 @@ python tools/train_handwritten.py --evaluate
 
 **Target files:** `main/mission.py`, `main/navigation.py`, `main/webapp.py`, `main/voice.py`, `main/local_llm.py`, `scripts/fef4sd-robot.service`
 
-- [ ] **Split `main/mission.py` (1,154 lines):**
-  - Extract autonomous sorting (`AutoMission`), click-to-target (`ClickMission`), and A* waypoint follower (`PathFollower`) into focused modules or mixins while preserving the `Mission` facade API used by `RobotController` and tests.
-- [ ] **Clean up dead/overlapping code & deployment unit:**
-  - Remove legacy `VoiceListener` from `main/voice.py` (keep `ConsoleInput` or move it into `speech.py`).
-  - Merge or remove unused `LocalReasoner.explain()` in `main/local_llm.py` alongside `AIPlanner`.
-  - Fix `/video.mjpg` generator loop in `main/webapp.py:214` to exit cleanly when `not robot.feed.running`.
-  - Update `scripts/fef4sd-robot.service` `WorkingDirectory` and `ExecStart` to match the real repo path (`/home/pi/robot-arm`).
-- [ ] **Dashboard calibration & diagnostics panel:**
-  - Surface live `Navigator` drift, `PixelToWorld` calibration status, motor trim values, and a one-click `"Test Arm Pose"` / `"Run Wiring Check"` safety panel in `main/static/index.html`.
-- [ ] **Navigation & glass-sensing upgrades (hardware):**
-  - Add wheel encoders (optical slots on the motor shafts) for drift-free `Navigator` odometry.
-  - Add a **VL53L0X / VL53L1X I2C ToF** sensor (or angled side ultrasonics) — ultrasonic echoes off small cylindrical glass vials at oblique angles can be weak, whereas optical ToF + camera homography closes the final `5–25 cm` blind spot reliably.
+- [x] **Pipeline & Dashboard Infrastructure Implemented:** Fixed `/video.mjpg` clean exit, added `SSE /api/events`, updated `scripts/fef4sd-robot.service` (`/home/pi/robot-arm`), rebuilt dashboard with offline Tailwind CSS v4 + Workbench Blueprint (`123` nodes) + `4`-point calibration, added scripts/Docker/Wokwi, and verified `YOLO26n` + 3-layer `DigitCNN` (`output/models/vial_detector.onnx`, `printed_digits.onnx`) on Apple M4 Pro (`78 passed`).
+- [ ] **Split `main/mission.py` & optional hardware:** Extract `AutoMission` / `ClickMission` when convenient; optionally add wheel encoders and VL53L0X ToF sensor.
 
 ---
 

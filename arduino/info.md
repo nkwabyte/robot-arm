@@ -111,7 +111,38 @@ This spins `M1`–`M4` one by one and saves `"motors": {"map": [...]}` into `con
 
 ---
 
-## 6. Troubleshooting
+## 6. Wokwi Virtual Simulation (`arduino/robot/`)
+
+Because Wokwi has no native graphical L293D shield widget, [`diagram.json`](robot/diagram.json) models the **exact HW-130 / `AFMotor.h` electrical signals** with built-in parts:
+* **74HC595 Direction Shift Register (`sr1`):** `DS -> D8`, `SHCP -> D4`, `STCP -> D12`, `OE -> D7`.
+* **M1–M4 Indicator Bank (`m1..m4`):** Green (`FWD`), Red (`REV`), and Yellow (`PWM`) LEDs + `220 Ω` resistors wired to exact `AFMotor` bits (`Q0..Q7`) and PWM pins (`D11, D3, D5, D6`).
+* **HC-SR04 Ultrasonic (`sonar`):** `TRIG -> A0`, `ECHO -> A1` (`PCINT9`), letting you drag obstacle distance live and watch `OBSTACLE` triggers below `10 cm`.
+* **Battery Potentiometer (`batt_pot`):** `SIG -> A2` to simulate voltage sag into the EMA filter.
+
+### Option A — Wokwi Web (`wokwi.com`)
+1. Open [wokwi.com](https://wokwi.com) → **New Project > Arduino Uno**.
+2. Paste [`robot.ino`](robot/robot.ino), replace `diagram.json` with [`diagram.json`](robot/diagram.json), and add `Adafruit Motor Shield library` in Library Manager (or copy [`libraries.txt`](robot/libraries.txt)).
+3. Click **Start Simulation** and test commands (`PING`, `STATUS?`, `DRV 150 150 1000`, `TRIM 0.85 0.85 1.0 1.0`, `ESTOP`, `CLEAR`) in the Serial Monitor.
+
+### Option B — VS Code Extension / `wokwi-cli` + Python Bridge (`RFC2217`)
+1. Compile the firmware with `arduino-cli` (`arduino/robot/build/` is gitignored):
+   ```bash
+   arduino-cli lib install "Adafruit Motor Shield library"
+   arduino-cli compile --fqbn arduino:avr:uno --output-dir arduino/robot/build arduino/robot
+   ```
+2. Start the simulation using the Wokwi VS Code extension (reads [`wokwi.toml`](robot/wokwi.toml), exposing `rfc2217://localhost:4000`) or run the automated smoke test with `wokwi-cli`:
+   ```bash
+   wokwi-cli arduino/robot --scenario arduino/robot/wokwi_test.yaml
+   ```
+3. Bridge the Python stack directly to the virtual Arduino UNO (with `pyserial` installed):
+   ```bash
+   .venv/bin/python tools/wiring_test.py --port rfc2217://localhost:4000
+   ```
+   Or set `"serial": {"port": "rfc2217://localhost:4000"}` in `config.json` to drive the Wokwi UNO from `run.py` + the web dashboard.
+
+---
+
+## 7. Troubleshooting
 
 | Symptom | Likely Cause | Fix |
 |---|---|---|

@@ -40,8 +40,8 @@ class ArduinoLink:
             except ImportError as exc:
                 raise LinkError("pyserial is not installed (pip install pyserial)") from exc
             self._serial_mod = serial
-            self.ser = serial.Serial(port, baudrate=baud, timeout=timeout)
-            time.sleep(2.0)                  # the UNO resets when the port opens
+            self.ser = serial.serial_for_url(port, baudrate=baud, timeout=timeout)
+            time.sleep(0.3 if str(port).startswith("rfc2217://") else 2.0)
             self.ser.reset_input_buffer()
         else:
             self._serial_mod = None
@@ -77,8 +77,8 @@ class ArduinoLink:
                         self.ser.close()
                     except Exception:
                         pass
-                    self.ser = self._serial_mod.Serial(self._port, baudrate=self._baud, timeout=self._timeout)
-                    time.sleep(2.0)
+                    self.ser = self._serial_mod.serial_for_url(self._port, baudrate=self._baud, timeout=self._timeout)
+                    time.sleep(0.3 if str(self._port).startswith("rfc2217://") else 2.0)
                     self.ser.reset_input_buffer()
                 return
             except Exception:

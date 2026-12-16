@@ -382,3 +382,41 @@ def test_config_motor_trim_and_battery_toggle():
         assert robot.ctrl._battery(600) == (None, None)
     finally:
         robot.shutdown()
+
+
+def test_wokwi_simulation_files_valid():
+    wdir = ROOT / "arduino" / "robot"
+    diag = json.loads((wdir / "diagram.json").read_text(encoding="utf-8"))
+    parts = {p["id"]: p for p in diag["parts"]}
+    assert parts["uno"]["type"] == "wokwi-arduino-uno"
+    assert parts["sonar"]["type"] == "wokwi-hc-sr04"
+    assert parts["batt_pot"]["type"] == "wokwi-potentiometer"
+    assert parts["sr1"]["type"] == "wokwi-74hc595"
+
+    pairs = set()
+    for src, dst, *_ in diag["connections"]:
+        s_id, d_id = src.split(":", 1)[0], dst.split(":", 1)[0]
+        assert s_id in parts and d_id in parts, f"Unknown endpoint in {src} -> {dst}"
+        pairs.add((src, dst))
+        pairs.add((dst, src))
+
+    # Critical robot.ino + AFMotor.h wiring invariants
+    for expected in (
+        ("sonar:TRIG", "uno:A0"),
+        ("sonar:ECHO", "uno:A1"),
+        ("batt_pot:SIG", "uno:A2"),
+        ("uno:12", "sr1:STCP"),
+        ("uno:4", "sr1:SHCP"),
+        ("uno:7", "sr1:OE"),
+        ("uno:8", "sr1:DS"),
+        ("uno:11", "m1_pwm:A"),
+        ("uno:3", "m2_pwm:A"),
+        ("uno:5", "m3_pwm:A"),
+        ("uno:6", "m4_pwm:A"),
+    ):
+        assert expected in pairs, f"Missing expected Wokwi connection {expected}"
+
+    assert "Adafruit Motor Shield library" in (wdir / "libraries.txt").read_text(encoding="utf-8")
+    toml_txt = (wdir / "wokwi.toml").read_text(encoding="utf-8")
+    assert "rfc2217ServerPort = 4000" in toml_txt
+    assert (wdir / "wokwi_test.yaml").exists()

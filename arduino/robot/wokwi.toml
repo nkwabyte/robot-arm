@@ -1,0 +1,6 @@
+[wokwi]
+version = 1
+firmware = "build/robot.ino.hex"
+elf = "build/robot.ino.elf"
+diagram = "diagram.json"
+rfc2217ServerPort = 4000

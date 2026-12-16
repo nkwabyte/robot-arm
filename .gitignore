@@ -59,4 +59,5 @@ runs/
 output/*.jpg
 output/*.png
 node_modules/
+arduino/robot/build/
 

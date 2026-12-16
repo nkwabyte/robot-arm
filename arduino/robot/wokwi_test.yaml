@@ -1,0 +1,23 @@
+name: FEF-AI 4SD Arduino UNO v2.0 Firmware Smoke Scenario
+version: 1
+author: FEF-AI 4SD
+
+steps:
+  - wait-serial: '{"event":"BOOT","fw":"robot 2.0"}'
+  - write-serial: "PING\n"
+  - wait-serial: '{"ack":"PING","ok":true}'
+  - write-serial: "TRIM 0.85 0.85 1.00 1.00\n"
+  - wait-serial: '{"ack":"TRIM","ok":true}'
+  - write-serial: "MAP L- L- R- R-\n"
+  - wait-serial: '{"ack":"MAP","ok":true}'
+  - write-serial: "STATUS?\n"
+  - wait-serial: '"fw":"robot 2.0"'
+  - write-serial: "DRV 120 120 200\n"
+  - wait-serial: '{"ack":"DRV","ok":true}'
+  - wait-serial: '{"event":"MOVE_DONE","reason":"time"}'
+  - write-serial: "ESTOP\n"
+  - wait-serial: '{"ack":"ESTOP","ok":true}'
+  - write-serial: "DRV 120 120 200\n"
+  - wait-serial: '{"ack":"DRV","ok":false,"err":"ESTOP"}'
+  - write-serial: "CLEAR\n"
+  - wait-serial: '{"ack":"CLEAR","ok":true}'
