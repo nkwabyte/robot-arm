@@ -91,9 +91,10 @@ def evaluate_source(
     digit_model: Path | None = None,
     labels_dir: Path | None = None,
     conf: float = 0.35,
+    imgsz: int = 512,
     out_path: Path | None = None,
 ) -> dict:
-    backend = OnnxBoxBackend(vial_model, imgsz=416, conf=conf)
+    backend = OnnxBoxBackend(vial_model, imgsz=imgsz, conf=conf)
     reader = PrintedDigitReader(digit_model) if digit_model and digit_model.exists() else None
 
     if source.is_dir():
@@ -170,10 +171,11 @@ def main() -> None:
     ap.add_argument("--vial-model", type=Path, default=ROOT / "output" / "models" / "vial_detector.onnx")
     ap.add_argument("--digit-model", type=Path, default=ROOT / "output" / "models" / "printed_digits.onnx")
     ap.add_argument("--conf", type=float, default=0.35)
+    ap.add_argument("--imgsz", type=int, default=512)
     ap.add_argument("--out", type=Path, default=None)
     a = ap.parse_args()
 
-    res = evaluate_source(a.source, a.vial_model, a.digit_model, a.labels_dir, a.conf, a.out)
+    res = evaluate_source(a.source, a.vial_model, a.digit_model, a.labels_dir, a.conf, a.imgsz, a.out)
     print(json.dumps(res, indent=2))
 
 

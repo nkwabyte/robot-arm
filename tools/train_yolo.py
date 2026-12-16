@@ -40,6 +40,7 @@ def main() -> None:
     ap.add_argument("--erasing", type=float, default=None)
     ap.add_argument("--hsv-s", type=float, default=None)
     ap.add_argument("--hsv-v", type=float, default=None)
+    ap.add_argument("--cls", type=float, default=None)
     ap.add_argument("--patience", type=int, default=None)
     a = ap.parse_args()
 
@@ -77,6 +78,7 @@ def main() -> None:
         ("mosaic", a.mosaic),
         ("close_mosaic", a.close_mosaic),
         ("erasing", a.erasing),
+        ("cls", a.cls),
         ("patience", a.patience),
     ):
         if opt_v is not None:

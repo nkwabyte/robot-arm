@@ -171,7 +171,7 @@ def _compose_scene(
     adv_nums = ["1", "2", "3", "6", "9", "12", "26", "105"]
     items: list[tuple[int, np.ndarray]] = []
     for _ in range(n_vials):
-        if bottle_tpl is not None and (not vial_pool or rng.random() < 0.20):
+        if bottle_tpl is not None and (not vial_pool or rng.random() < 0.45):
             items.append((0, _stamp_bottle_label(bottle_tpl, rng.choice(adv_nums))))
         elif vial_pool:
             items.append((0, rng.choice(vial_pool)))
@@ -190,7 +190,13 @@ def _compose_scene(
             target_h = int(75 + (yc_floor - 0.42) * 320 * rng.uniform(0.82, 1.18))
             sp = _augment_sprite(raw_sp, max(55, min(280, target_h)), rng)
             sh, sw = sp.shape[:2]
-            if sw > int(img_w * 0.45):
+            if cls == 1:
+                max_w, max_h = int(img_w * 0.34), int(img_h * 0.56)
+                if sw > max_w or sh > max_h:
+                    sc = min(max_w / float(sw), max_h / float(sh)) * rng.uniform(0.82, 1.0)
+                    sp = cv2.resize(sp, (max(12, int(sw * sc)), max(16, int(sh * sc))), interpolation=cv2.INTER_AREA)
+                    sh, sw = sp.shape[:2]
+            elif sw > int(img_w * 0.45):
                 sc = (img_w * rng.uniform(0.18, 0.34)) / float(sw)
                 sp = cv2.resize(sp, (max(12, int(sw * sc)), max(16, int(sh * sc))), interpolation=cv2.INTER_AREA)
                 sh, sw = sp.shape[:2]
@@ -209,9 +215,34 @@ def _compose_scene(
             break
     placements.sort(key=lambda t: t[0])
 
+    # Enforce visibility >= 45% back-to-front so foreground OODs/vials never bury an earlier object
+    id_map = np.full((img_h, img_w), -1, np.int32)
+    orig_px: dict[int, int] = {}
+    visible_placements = []
+    for idx_obj, (bot, cls, sp, px, py) in enumerate(placements):
+        sh, sw = sp.shape[:2]
+        x1, y1 = max(0, px), max(0, py)
+        x2, y2 = min(img_w, px + sw), min(img_h, py + sh)
+        if x2 <= x1 or y2 <= y1:
+            continue
+        fg_mask = sp[y1 - py : y2 - py, x1 - px : x2 - px, 3] > 60
+        area = int(fg_mask.sum())
+        if area < 40:
+            continue
+        next_map = id_map.copy()
+        next_map[y1:y2, x1:x2][fg_mask] = idx_obj
+        if any(
+            int((next_map == prev_id).sum()) / float(prev_area) < 0.45
+            for prev_id, prev_area in orig_px.items()
+        ):
+            continue
+        id_map = next_map
+        orig_px[idx_obj] = area
+        visible_placements.append((bot, cls, sp, px, py))
+
     lbl_lines: list[str] = []
     counts = {0: 0, 1: 0}
-    for _, cls, sp, px, py in placements:
+    for _, cls, sp, px, py in visible_placements:
         res = _paste_rgba(canvas, sp, px, py, rng)
         if res is None:
             continue
@@ -340,11 +371,11 @@ def build_vial_ood_dataset(
     synth_anns = {0: 0, 1: 0}
     for idx in range(synth_count):
         p = rng.random()
-        if p < 0.45:
+        if p < 0.42:
             nv, no = rng.randint(1, 3), rng.randint(1, 3)
-        elif p < 0.70:
+        elif p < 0.65:
             nv, no = 0, rng.randint(1, 4)
-        elif p < 0.90:
+        elif p < 0.85:
             nv, no = rng.randint(1, 3), 0
         else:
             nv, no = 0, 0
@@ -365,11 +396,11 @@ def build_vial_ood_dataset(
     val_synth_anns = {0: 0, 1: 0}
     for idx in range(val_synth_count):
         p = rng.random()
-        if p < 0.45:
+        if p < 0.42:
             nv, no = rng.randint(1, 2), rng.randint(1, 2)
-        elif p < 0.70:
+        elif p < 0.65:
             nv, no = 0, rng.randint(1, 3)
-        elif p < 0.90:
+        elif p < 0.85:
             nv, no = rng.randint(1, 2), 0
         else:
             nv, no = 0, 0

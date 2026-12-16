@@ -207,7 +207,8 @@ def test_onnx_vial_detector_on_real_test_images():
                 int(round(x)), int(round(y)), int(round(x + bw)), int(round(y + bh)),
             ])
 
-    backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
+    imgsz = int(load_config()["vision"].get("yolo_imgsz", 416))
+    backend = OnnxBoxBackend(vial_onnx, imgsz=imgsz, conf=0.35)
     saw_ood = False
     for iid in sorted(imgs):
         img_path = coco_test / imgs[iid]["file_name"]

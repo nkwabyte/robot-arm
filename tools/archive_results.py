@@ -290,6 +290,7 @@ def archive_run(
     best_row = max(rows, key=lambda r: (r["metrics/mAP50-95(B)"], r["metrics/mAP50(B)"]))
     final_row = rows[-1]
     best_m5095 = best_row["metrics/mAP50-95(B)"]
+    imgsz = int(float(args_cfg.get("imgsz", 416)))
 
     suites: dict[str, dict] = {}
     val_split = "real_val" if (data_dir / "images" / "real_val").exists() else "val"
@@ -307,6 +308,7 @@ def archive_run(
                 digit_model=digit_onnx if digit_onnx.exists() else None,
                 labels_dir=lbl_dir if lbl_dir.exists() else None,
                 conf=conf,
+                imgsz=imgsz,
                 out_path=dest / "samples" / sample_name,
             )
             samples_present.append(sample_name)

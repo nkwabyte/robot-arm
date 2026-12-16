@@ -104,7 +104,7 @@ DEFAULTS = {
         "hand_model": "output/models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
         "printed_digit_model": "output/models/printed_digits.onnx",
         "vial_model": "output/models/vial_detector.onnx",
-        "yolo_imgsz": 416,
+        "yolo_imgsz": 512,
         "threads": 3,
         "valid_bottles": None,         # e.g. [1, 2, 3]; None = label_min..label_max
         "valid_slots": None,           # e.g. [1, 2, 3, 4, 5, 6, 7]
