@@ -31,7 +31,7 @@ def _render_digit_mask(d: int, font: int, scale: float, thick: int) -> np.ndarra
     return (canvas > 110).astype(np.uint8) * 255
 
 
-def _render_label_bgr(text: str, font: int = cv2.FONT_HERSHEY_DUPLEX, scale: float = 1.6,
+def _render_label_bgr(text: str, font: int = cv2.FONT_HERSHEY_SIMPLEX, scale: float = 1.6,
                       thick: int = 3, angle: float = 0.0, blur: int = 0) -> np.ndarray:
     canvas = np.full((110, 180, 3), 242, np.uint8)
     (tw, th), _ = cv2.getTextSize(text, font, scale, thick)
