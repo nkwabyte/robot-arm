@@ -39,6 +39,10 @@ def main() -> None:
     ap.add_argument("--mosaic", type=float, default=None)
     ap.add_argument("--close-mosaic", type=int, default=None)
     ap.add_argument("--erasing", type=float, default=None)
+    ap.add_argument("--fliplr", type=float, default=None)
+    ap.add_argument("--scale", type=float, default=None)
+    ap.add_argument("--translate", type=float, default=None)
+    ap.add_argument("--degrees", type=float, default=None)
     ap.add_argument("--hsv-s", type=float, default=None)
     ap.add_argument("--hsv-v", type=float, default=None)
     ap.add_argument("--cls", type=float, default=None)
@@ -63,13 +67,15 @@ def main() -> None:
         name=a.name,
         exist_ok=True,
         flipud=0.0,         # keep upright vials & printed labels right-side up
-        fliplr=0.5,
-        degrees=8.0,
-        scale=0.35,
+        fliplr=0.5 if a.fliplr is None else a.fliplr,
+        degrees=8.0 if a.degrees is None else a.degrees,
+        scale=0.35 if a.scale is None else a.scale,
         hsv_h=0.015,
         hsv_s=0.4 if a.hsv_s is None else a.hsv_s,
         hsv_v=0.4 if a.hsv_v is None else a.hsv_v,
     )
+    if a.translate is not None:
+        train_kw["translate"] = a.translate
     if a.device:
         train_kw["device"] = a.device
     for opt_k, opt_v in (
