@@ -56,7 +56,7 @@ else
   warn "No /dev/video* camera device detected"
 fi
 
-for req in "$ROOT/output/models/vial_detector.onnx" "$ROOT/output/models/printed_digits.onnx"; do
+for req in "$ROOT/output/models/vial_detector.onnx" "$ROOT/output/models/vial_detector.json"; do
   if [[ -e "$req" ]]; then
     info "Model ready: ${req#"$ROOT/"}"
   else

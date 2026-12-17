@@ -170,7 +170,7 @@ def test_real_bottle_photos_are_bottles_not_slots():
     import cv2, re
     from main.settings import load_config
     from main.vision import VisionSystem
-    vis = VisionSystem(load_config())
+    vis = VisionSystem(load_config(overrides={"vision": {"detector": "handwritten"}}))
     assert vis.hand is not None, "output/models/hand_digits.npz missing - run tools/train_handwritten.py"
     correct = 0
     for f in _real("bottles"):
@@ -185,7 +185,7 @@ def test_real_slot_photos_are_slots():
     import cv2
     from main.settings import load_config
     from main.vision import VisionSystem
-    vis = VisionSystem(load_config())
+    vis = VisionSystem(load_config(overrides={"vision": {"detector": "handwritten"}}))
     seen = 0
     for f in _real("slots"):
         vis.reset_tracking()

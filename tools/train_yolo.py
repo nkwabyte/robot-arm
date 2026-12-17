@@ -6,6 +6,7 @@
   python tools/train_yolo.py --data data/dataset_vial_yolo/data.yaml --model yolo11n.pt --imgsz 416 --epochs 100 --export ncnn
 """
 import argparse
+import json
 import shutil
 from pathlib import Path
 
@@ -42,6 +43,8 @@ def main() -> None:
     ap.add_argument("--hsv-v", type=float, default=None)
     ap.add_argument("--cls", type=float, default=None)
     ap.add_argument("--patience", type=int, default=None)
+    ap.add_argument("--no-augment", action="store_true",
+                    help="disable all online training augmentations (use raw exported dataset images as-is)")
     a = ap.parse_args()
 
     import matplotlib.font_manager as _fm
@@ -85,6 +88,27 @@ def main() -> None:
             train_kw[opt_k] = opt_v
     if a.cos_lr:
         train_kw["cos_lr"] = True
+    if a.no_augment:
+        train_kw.update(
+            augment=False,
+            mosaic=0.0,
+            mixup=0.0,
+            copy_paste=0.0,
+            erasing=0.0,
+            degrees=0.0,
+            translate=0.0,
+            scale=0.0,
+            shear=0.0,
+            perspective=0.0,
+            flipud=0.0,
+            fliplr=0.0,
+            bgr=0.0,
+            hsv_h=0.0,
+            hsv_s=0.0,
+            hsv_v=0.0,
+            auto_augment=None,
+            close_mosaic=0,
+        )
 
     res = YOLO(a.model).train(**train_kw)
     best = Path(res.save_dir) / "weights" / "best.pt"
@@ -93,11 +117,29 @@ def main() -> None:
     shutil.copy2(best, out_pt)
     print(f"Saved PyTorch weights -> {out_pt}")
 
+    best_model = YOLO(str(out_pt))
+    names_dict = getattr(best_model, "names", None) or {}
+    names_list = [str(names_dict[i]) for i in sorted(names_dict)] if isinstance(names_dict, dict) else [str(x) for x in names_dict]
+    meta_path = out_pt.with_suffix(".json")
+    meta_path.write_text(
+        json.dumps(
+            {
+                "names": names_list,
+                "imgsz": int(a.imgsz),
+                "model": str(a.model),
+                "dataset": str(a.data),
+            },
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    print(f"Saved model class metadata -> {meta_path}")
+
     if a.export != "none":
         export_kw = dict(format=a.export, imgsz=a.imgsz)
         if a.export == "ncnn":
             export_kw["half"] = True
-        exported = Path(YOLO(str(out_pt)).export(**export_kw))
+        exported = Path(best_model.export(**export_kw))
         if exported.is_dir():
             dst = out_pt.parent / f"{out_pt.stem}_{a.export}_model"
             if exported.resolve() != dst.resolve():

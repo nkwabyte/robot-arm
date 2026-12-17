@@ -214,9 +214,11 @@ def test_onnx_vial_detector_on_real_test_images():
         img_path = coco_test / imgs[iid]["file_name"]
         im = cv2.imread(str(img_path))
         preds = backend.predict(im)
-        vial_preds = [d["box"] for d in preds if d["kind"] == "vial"]
+        vial_items = [d for d in preds if d["kind"] == "vial"]
+        vial_preds = [d["box"] for d in vial_items]
         ood_preds = [d["box"] for d in preds if d["kind"] == "ood"]
         assert len(vial_preds) >= 1, f"No vials detected on {img_path.name}"
+        assert all(d.get("number") in (1, 2, 3) for d in vial_items), f"Missing Sample1..3 class number on {img_path.name}: {vial_items}"
 
         gt_oods = gt_oods_by_img[iid]
         if gt_oods:
@@ -436,3 +438,57 @@ def test_wokwi_simulation_files_valid():
     toml_txt = (wdir / "wokwi.toml").read_text(encoding="utf-8")
     assert "rfc2217ServerPort = 4000" in toml_txt
     assert (wdir / "wokwi_test.yaml").exists()
+
+
+def test_hardware_vial_detector_connects_only_single_model():
+    from main.vision import VisionSystem
+
+    vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
+    test_imgs = sorted((ROOT / "data" / "dataset" / "RobotArm.v1i.yolo26" / "test" / "images").glob("*"))
+    if not vial_onnx.exists() or not test_imgs:
+        pytest.skip("vial_detector.onnx or Roboflow test images not present locally")
+
+    cfg = load_config()
+    assert cfg["vision"]["detector"] == "vial"
+    vis = VisionSystem(cfg)
+    assert vis.vial is not None
+    assert vis.vial.reader is None
+    assert vis.hand is None
+    assert vis.yolo is None
+    assert vis._reader is None
+    assert vis._classical is None
+
+    obs = vis.inspect(cv2.imread(str(test_imgs[0])))
+    assert obs["detector"] == "vial"
+    assert obs["markers"] == []
+    assert len(obs["bottles"]) >= 1
+    assert all(b.get("number") in (1, 2, 3) for b in obs["bottles"])
+    assert vis.vial.reads == 0
+
+
+def test_registry_slots_only_in_simulation():
+    from main.memory import Memory
+    from main.registry import ObjectRegistry
+
+    obs = {
+        "bottles": [{"id": 1, "stable_number": 1, "range_cm_est": 20.0, "bearing_deg": 0.0, "score": 0.9}],
+        "markers": [{"id": 2, "stable_number": 2, "range_cm_est": 40.0, "bearing_deg": 5.0, "score": 0.9}],
+    }
+    mem_hw = Memory(":memory:")
+    reg_hw = ObjectRegistry(mem_hw, include_slots=False)
+    reg_hw.observe(obs, (0.0, 0.0, 0.0))
+    reg_hw.set_status("slot", 3, "seen")
+    assert [o for o in reg_hw.table() if o["kind"] == "slot"] == []
+    assert len([o for o in reg_hw.table() if o["kind"] == "bottle"]) == 1
+
+    mem_sim = Memory(":memory:")
+    reg_sim = ObjectRegistry(mem_sim, include_slots=True)
+    reg_sim.observe(obs, (0.0, 0.0, 0.0))
+    assert reg_sim.get("slot", 2) is not None
+
+    robot = Robot(load_config(), simulate=True, sim_bottles=1, sim_speed=50.0)
+    try:
+        assert robot.registry.include_slots is True
+        assert robot.cfg["vision"]["detector"] != "vial"
+    finally:
+        robot.shutdown()

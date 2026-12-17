@@ -39,6 +39,8 @@ class Robot:
             cfg["mission"]["settle_s"] = 0.12
             cfg["mission"]["verify_pick_by_vision"] = True
             cfg["vision"]["valid_bottles"] = cfg["vision"]["valid_slots"] = None   # simulator uses any number
+            if cfg["vision"].get("detector") == "vial":
+                cfg["vision"]["detector"] = "handwritten"
             self.world = SimWorld(cfg, n_bottles=sim_bottles, seed=sim_seed, numbers=sim_numbers, time_scale=sim_speed)
             link, pca, camera = SimLink(self.world, cfg), SimPCA(self.world, cfg), SimCamera(self.world)
         else:
@@ -77,7 +79,7 @@ class Robot:
         self.feed = VisionWorker(cfg, camera, self.vision)
         self.nav = Navigator(cfg)
         self.ctrl.nav = self.nav
-        self.registry = ObjectRegistry(self.memory)
+        self.registry = ObjectRegistry(self.memory, include_slots=self.simulated)
         self.feed.on_obs.append(lambda obs: self.registry.observe(obs, self.nav.pose()))
         hfov = math.radians(cfg["camera"]["hfov_deg"])
         self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))

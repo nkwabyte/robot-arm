@@ -8,7 +8,9 @@ Decouples detection from Roboflow or PyTorch lock-in:
 OOD detections (`DOD`, `ood`, `inhaler`, `lip balm`) are returned separately so they can be shown in red
 on the dashboard overlay without ever entering bottle tracking or triggering a pick.
 """
+import json
 import math
+import re
 from pathlib import Path
 
 import cv2
@@ -25,6 +27,14 @@ def classify_label(name: str) -> str | None:
     if low.startswith("sample") or "vial" in low or "bottle" in low:
         return "vial"
     return None
+
+
+def parse_vial_number(name: str) -> int | None:
+    """Extract vial integer number from a class name (e.g. 'Sample1' -> 1) when it is a vial."""
+    if classify_label(name) != "vial":
+        return None
+    m = re.search(r"(\d+)$", str(name).strip())
+    return int(m.group(1)) if m else None
 
 
 def _letterbox(frame: np.ndarray, size: int) -> tuple[np.ndarray, float, int, int]:
@@ -46,7 +56,17 @@ class OnnxBoxBackend:
         self.imgsz = int(imgsz)
         self.conf = float(conf)
         self.iou = float(iou)
-        self.names = list(names or ["vial", "ood"])
+        resolved_names = names
+        if resolved_names is None:
+            meta_path = Path(model_path).with_suffix(".json")
+            if meta_path.is_file():
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    if isinstance(meta.get("names"), list) and meta["names"]:
+                        resolved_names = [str(x) for x in meta["names"]]
+                except Exception:
+                    resolved_names = None
+        self.names = list(resolved_names or ["vial", "ood"])
 
     def predict(self, frame: np.ndarray) -> list[dict]:
         H, W = frame.shape[:2]
@@ -73,7 +93,13 @@ class OnnxBoxBackend:
                 bx2 = int(max(0, min(W, (x2 - pad_x) / scale)))
                 by2 = int(max(0, min(H, (y2 - pad_y) / scale)))
                 if bx2 - bx1 >= 6 and by2 - by1 >= 6:
-                    cands.append({"kind": kind, "box": [bx1, by1, bx2, by2], "score": round(float(score), 3)})
+                    cands.append({
+                        "kind": kind,
+                        "label": cname,
+                        "number": parse_vial_number(cname),
+                        "box": [bx1, by1, bx2, by2],
+                        "score": round(float(score), 3),
+                    })
             # Suppress overlapping duplicate boxes via class-agnostic greedy NMS
             cands.sort(key=lambda d: d["score"], reverse=True)
             out = []
@@ -112,7 +138,7 @@ class OnnxBoxBackend:
         confs = confs[keep]
         cls_ids = cls_ids[keep]
 
-        rects, scores, kinds = [], [], []
+        rects, scores, kinds, labels, numbers = [], [], [], [], []
         for (xc, yc, bw, bh), sc, cid in zip(boxes_xywh, confs, cls_ids):
             cname = self.names[int(cid)] if int(cid) < len(self.names) else str(int(cid))
             kind = classify_label(cname)
@@ -125,6 +151,8 @@ class OnnxBoxBackend:
             rects.append([int(round(x1)), int(round(y1)), int(round(w_orig)), int(round(h_orig))])
             scores.append(float(sc))
             kinds.append(kind)
+            labels.append(cname)
+            numbers.append(parse_vial_number(cname))
 
         if not rects:
             return []
@@ -135,8 +163,13 @@ class OnnxBoxBackend:
             bx1, by1 = max(0, rx), max(0, ry)
             bx2, by2 = min(W, rx + rw), min(H, ry + rh)
             if bx2 - bx1 >= 6 and by2 - by1 >= 6:
-                out.append({"kind": kinds[int(idx)], "box": [bx1, by1, bx2, by2],
-                            "score": round(scores[int(idx)], 3)})
+                out.append({
+                    "kind": kinds[int(idx)],
+                    "label": labels[int(idx)],
+                    "number": numbers[int(idx)],
+                    "box": [bx1, by1, bx2, by2],
+                    "score": round(scores[int(idx)], 3),
+                })
         return out
 
 
@@ -161,7 +194,13 @@ class UltralyticsBoxBackend:
                 x1, y1, x2, y2 = [int(v) for v in b.xyxy[0].tolist()]
                 x1, y1, x2, y2 = max(0, x1), max(0, y1), min(W, x2), min(H, y2)
                 if x2 - x1 >= 6 and by_ok(y1, y2):
-                    out.append({"kind": kind, "box": [x1, y1, x2, y2], "score": round(float(b.conf[0].item()), 3)})
+                    out.append({
+                        "kind": kind,
+                        "label": name,
+                        "number": parse_vial_number(name),
+                        "box": [x1, y1, x2, y2],
+                        "score": round(float(b.conf[0].item()), 3),
+                    })
         return out
 
 
@@ -197,17 +236,26 @@ class TrackedVialDetector:
     def reset(self) -> None:
         self.tracker.reset()
 
-    def _read_track(self, track, frame: np.ndarray, box: list[int]) -> None:
-        x1, y1, x2, y2 = box
-        crop = frame[y1:y2, x1:x2]
-        if crop.size == 0 or self.reader is None or not self.reader.ready:
-            return
-        if track.number is not None:
-            if self.audit_every <= 0 or track.hits % self.audit_every:
+    def _read_track(self, track, frame: np.ndarray, box: list[int],
+                    det_number: int | None = None, det_conf: float = 0.0) -> None:
+        if det_number is not None:
+            n, conf = int(det_number), float(det_conf)
+            min_conf = 0.0
+        else:
+            x1, y1, x2, y2 = box
+            crop = frame[y1:y2, x1:x2]
+            if crop.size == 0 or self.reader is None or not self.reader.ready:
+                return
+            if track.number is not None and (self.audit_every <= 0 or track.hits % self.audit_every):
                 return
             self.reads += 1
             n, conf = self.reader.read_vial(crop)
-            if n is None or conf < self.min_conf:
+            min_conf = self.min_conf
+
+        if track.number is not None:
+            if self.audit_every <= 0 or track.hits % self.audit_every:
+                return
+            if n is None or conf < min_conf:
                 return
             track.audits = (track.audits + [n])[-3:]
             if len(track.audits) == 3 and all(x != track.number for x in track.audits):
@@ -216,9 +264,7 @@ class TrackedVialDetector:
 
         if len(track.votes) >= self.vote_window:
             track.votes = track.votes[-(self.vote_window - 1):]
-        self.reads += 1
-        n, conf = self.reader.read_vial(crop)
-        if n is None or conf < self.min_conf:
+        if n is None or conf < min_conf:
             track.not_digit += 1
             return
         track.votes.append((n, conf))
@@ -239,7 +285,13 @@ class TrackedVialDetector:
         bottle_h_cm = float(self.v.get("bottle_height_cm", 6.0))
         for track, det in self.tracker.update(vials):
             box = det["box"]
-            self._read_track(track, frame, box)
+            self._read_track(
+                track,
+                frame,
+                box,
+                det_number=det.get("number"),
+                det_conf=float(det.get("score", 0.0)),
+            )
             last = track.votes[-1] if track.votes else (None, 0.0)
             share = (sum(1 for v, _ in track.votes if v == track.number) / len(track.votes)) if track.votes else 0.0
             conf = last[1] if track.number is None else max(c for v, c in track.votes if v == track.number)

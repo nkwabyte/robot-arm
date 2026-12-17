@@ -42,13 +42,14 @@ def _load_workbench_edges(platform_y=80.0):
 
 
 class ObjectRegistry:
-    def __init__(self, memory, stale_unread_s=6.0):
+    def __init__(self, memory, stale_unread_s=6.0, include_slots=True):
         self.mem = memory                       # shares the robot's SQLite connection and lock
         with self.mem.lock:
             self.mem.db.executescript(SCHEMA)
         self.objects = {}                       # key -> dict
         self.lock = threading.Lock()
         self.stale_unread_s = stale_unread_s
+        self.include_slots = bool(include_slots)
         self._last_save = 0.0
         self.targets = None                     # set of numbers or None (= any)
         self.platform_y = 80.0
@@ -63,8 +64,11 @@ class ObjectRegistry:
         """Add / refresh every detection in a vision observation. pose = (x, y, heading_deg)."""
         now = obs.get("timestamp", time.time())
         x0, y0, h0 = pose
+        streams = [("bottle", obs.get("bottles", []))]
+        if self.include_slots:
+            streams.append(("slot", obs.get("markers", [])))
         with self.lock:
-            for kind, items in (("bottle", obs.get("bottles", [])), ("slot", obs.get("markers", []))):
+            for kind, items in streams:
                 for d in items:
                     n = d.get("stable_number")
                     tid = d.get("id")
@@ -99,6 +103,8 @@ class ObjectRegistry:
             self.save()
 
     def set_status(self, kind, number, status, pos=None):
+        if kind == "slot" and not self.include_slots:
+            return
         with self.lock:
             key = self._key(kind, number, None)
             o = self.objects.setdefault(key, {"kind": kind, "number": number, "track_id": None, "confidence": 0.0,

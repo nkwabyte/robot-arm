@@ -406,24 +406,16 @@ class VisionSystem:
         self.vial = None
         if v.get("detector") == "vial":
             vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector.onnx"))
-            pm = resolve(cfg, v.get("printed_digit_model", "output/models/printed_digits.onnx"))
-            if not pm.exists() and pm.suffix.lower() == ".onnx":
-                alt = pm.with_suffix(".npz")
-                if alt.exists():
-                    pm = alt
             if vm.exists():
                 try:
-                    import json as _json
-                    wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
-                    vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
-                    backend = load_box_backend(vm, int(v.get("yolo_imgsz", 416)), float(v.get("confidence_threshold", 0.35)))
-                    preader = PrintedDigitReader(pm if pm.exists() else None, valid_ids=vids,
-                                                 min_conf=float(v.get("hand_min_conf", 0.55)))
-                    self.vial = TrackedVialDetector(backend, preader, v, self.f_px)
+                    backend = load_box_backend(vm, int(v.get("yolo_imgsz", 512)), float(v.get("confidence_threshold", 0.35)))
+                    self.vial = TrackedVialDetector(backend, None, v, self.f_px)
                 except Exception as exc:
-                    print(f"[vision] vial detector unavailable ({exc}); falling back to handwritten detector")
+                    print(f"[vision] vial detector unavailable ({exc}); no fallback models loaded")
+            else:
+                print(f"[vision] {vm} not found - vial detector unavailable (no fallback models loaded)")
         self.hand = None
-        if self.vial is None and v.get("detector", "handwritten") in ("handwritten", "yolo", "vial"):
+        if self.vial is None and v.get("detector", "handwritten") in ("handwritten", "yolo"):
             mp = resolve(cfg, v.get("hand_model", "output/models/hand_digits.npz"))
             yolo = None
             if v.get("detector") == "yolo":
@@ -437,7 +429,7 @@ class VisionSystem:
             else:
                 print(f"[vision] {mp} not found - run tools/train_handwritten.py; using the classical detector")
         self.yolo = None
-        if self.vial is None and self.hand is None:
+        if v.get("detector") != "vial" and self.vial is None and self.hand is None:
             mp = resolve(cfg, v["detector_model"])
             if YOLO is not None and mp.exists():
                 try:
@@ -483,7 +475,12 @@ class VisionSystem:
             expect = None
         recent = {n for n, t in self.slot_seen.items() if now - t <= self.slot_memory_s}
         oods = []
-        if self.vial is not None:
+        if self.cfg["vision"].get("detector") == "vial":
+            if self.vial is not None:
+                bottles, markers, oods = self.vial.observe(frame)
+            else:
+                bottles, markers, oods = [], [], []
+        elif self.vial is not None:
             bottles, markers, oods = self.vial.observe(frame)
         elif self.hand is not None:
             bottles, markers = self.hand.observe(frame)        # ByteTrack IDs + numbers read once per track
@@ -492,7 +489,7 @@ class VisionSystem:
         for m in markers:
             if m.get("number") is not None:
                 self.slot_seen[m["number"]] = now
-        if self.yolo is not None and self.hand is None and self.vial is None:
+        if self.cfg["vision"].get("detector") != "vial" and self.yolo is not None and self.hand is None and self.vial is None:
             yb, _ = self.yolo.detect(frame)
             # YOLO boxes take priority; keep classical ones that YOLO missed
             merged = list(yb)
@@ -500,7 +497,7 @@ class VisionSystem:
                 if all(iou(b["box"], y["box"]) < 0.3 for y in yb):
                     merged.append(b)
             bottles = merged
-        if self.hand is None and self.vial is None:
+        if self.cfg["vision"].get("detector") != "vial" and self.hand is None and self.vial is None:
             self.bottle_tracker.update(bottles, "bottle", now)
             self.marker_tracker.update(markers, "marker", now)
         v = self.cfg["vision"]
@@ -509,7 +506,15 @@ class VisionSystem:
         for m in markers:
             self._geometry(m, W, H, f_px, v["marker_width_cm"], m["box"][2] - m["box"][0])
         self.frame_counter += 1
-        det_name = "vial" if self.vial else ("handwritten" if self.hand else ("yolo+classical" if self.yolo else "classical"))
+        det_name = (
+            "vial"
+            if self.vial
+            else (
+                "vial (unavailable)"
+                if v.get("detector") == "vial"
+                else ("handwritten" if self.hand else ("yolo+classical" if self.yolo else "classical"))
+            )
+        )
         return {"timestamp": now, "frame_w": W, "frame_h": H, "frame_id": self.frame_counter,
                 "bottles": bottles, "markers": markers, "ood": oods, "detector": det_name}
 

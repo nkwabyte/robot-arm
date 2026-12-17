@@ -62,6 +62,7 @@ RSYNC_EXCLUDES=(
   --exclude='.env'
   --exclude='.DS_Store'
   --exclude='*.pt'
+  --exclude='output/models/'
   --exclude='output/weigths/'
   --exclude='output/weights/'
   --exclude='data/logs/'
@@ -75,14 +76,11 @@ RSYNC_EXCLUDES=(
 echo "[deploy] Syncing codebase -> ${TARGET}:${REMOTE_DIR}/"
 rsync "${RSYNC_OPTS[@]}" "${RSYNC_EXCLUDES[@]}" "$ROOT/" "${TARGET}:${REMOTE_DIR}/"
 
-# Explicitly push gitignored ONNX/NCNN deployment models when present
+# Explicitly push only the single gitignored vial ONNX model + class metadata
 MODEL_FILES=()
 for item in \
   output/models/vial_detector.onnx \
-  output/models/printed_digits.onnx \
-  output/models/printed_digits.npz \
-  output/models/hand_digits.npz \
-  output/models/vial_detector_ncnn_model; do
+  output/models/vial_detector.json; do
   if [[ -e "$ROOT/$item" ]]; then
     MODEL_FILES+=("$item")
   fi

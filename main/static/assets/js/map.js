@@ -542,7 +542,7 @@ export function drawMap() {
   const wbNodeById = wbMapData && wbMapData.nodes ? new Map(wbMapData.nodes.map((n) => [Number(n.id), n])) : null;
   reg.forEach((o) => {
     if (o.world_x == null) return;
-    if (o.kind === "slot" && !state.mapLayers.floor.slots) return;
+    if (o.kind === "slot" && (!(state.S && state.S.simulated) || !state.mapLayers.floor.slots)) return;
     let wx = o.world_x;
     let wy = o.world_y;
     if (
