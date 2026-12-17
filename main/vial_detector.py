@@ -1,4 +1,4 @@
-"""Backend-agnostic Stage 1 + ByteTrack + Stage 2 printed-label detector for Raspberry Pi 4.
+"""Backend-agnostic Stage 1 + ByteTrack + Stage 2 printed-label detector for Raspberry Pi 5.
 
 Decouples detection from Roboflow or PyTorch lock-in:
   * `OnnxBoxBackend`        - pure OpenCV DNN (`cv2.dnn.readNetFromONNX`), zero PyTorch/ultralytics needed
@@ -39,7 +39,7 @@ def _letterbox(frame: np.ndarray, size: int) -> tuple[np.ndarray, float, int, in
 
 
 class OnnxBoxBackend:
-    """Pure OpenCV DNN YOLO-style ONNX detector (no PyTorch/onnxruntime required on Pi 4)."""
+    """Pure OpenCV DNN YOLO-style ONNX detector (no PyTorch/onnxruntime required on Pi 5)."""
 
     def __init__(self, model_path, imgsz: int = 416, conf: float = 0.35, iou: float = 0.45, names=None):
         self.net = cv2.dnn.readNetFromONNX(str(model_path))

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy robot code, compiled Tailwind assets, and exported inference models to a Raspberry Pi 4.
+# Deploy robot code, compiled Tailwind assets, and exported inference models to a Raspberry Pi 5.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

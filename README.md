@@ -9,7 +9,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 - **Voice & Advisory AI:** Offline speech-to-text (`faster-whisper` / `openai-whisper` / `vosk`), TTS (`piper` / `espeak-ng`), deterministic command parser, and optional Ollama (`qwen2.5:1.5b`) high-level planner.
 - **Dual-Layer Safety:** `SafetyGuard` validator on the Raspberry Pi + independent firmware limits on the Arduino UNO (move timeout, `5 cm` ultrasonic obstacle floor, `3 s` comms watchdog, latched E-stop).
 
-> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for system design, [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) for setup/runbooks & full changelog, [`docs/vision_model_plan.md`](docs/vision_model_plan.md) for Raspberry Pi 4 vision architecture, and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/calibration checklist.
+> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for system design, [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) for setup/runbooks & full changelog, [`docs/vision_model_plan.md`](docs/vision_model_plan.md) for Raspberry Pi 5 vision architecture, and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/calibration checklist.
 
 ---
 
@@ -73,14 +73,14 @@ pip install -r requirements.txt
 ```
 Optional extras (`pyproject.toml`): `voice` (`sounddevice`, `faster-whisper`) and `yolo` (`ultralytics`).
 
-### 3.3 Docker & Compose (Simulation & Raspberry Pi 4)
+### 3.3 Docker & Compose (Simulation & Raspberry Pi 5)
 1. Ensure `.env` exists (`cp .env.example .env`) so `ROBOT_TOKEN` and `ROBOT_PORT` are loaded into Compose.
 2. Trained `.onnx` / `.npz` / NCNN models in `output/models/` are bind-mounted read-only at runtime (no rebuild needed when updating weights):
 ```bash
 # Local simulation dashboard (opens on http://localhost:${ROBOT_PORT:-8080})
 docker compose up -d --build
 
-# Raspberry Pi 4 physical hardware container (mounts I2C/USB/camera/GPIO)
+# Raspberry Pi 5 physical hardware container (mounts I2C/USB/camera/GPIO)
 docker compose --profile pi up -d --build
 
 # Optional Cloudflare HTTPS tunnel sidecar
@@ -105,7 +105,7 @@ docker compose --profile tunnel up -d
 # Train Stage 1 YOLO + Stage 2 DigitCNN on Apple Silicon MPS / GPU / CPU
 ./scripts/train_pipeline.sh
 
-# Raspberry Pi 4 bootstrap (first install) and code/model sync from dev machine
+# Raspberry Pi 5 bootstrap (first install) and code/model sync from dev machine
 ./scripts/setup_pi.sh --install-service
 ./scripts/deploy_to_pi.sh pi@raspberrypi.local --restart
 ```

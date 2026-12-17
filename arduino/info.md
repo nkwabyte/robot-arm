@@ -8,7 +8,7 @@ Firmware source: [`arduino/robot/robot.ino`](robot/robot.ino) (`FW_NAME = "robot
 
 ## 1. Hardware & Power Architecture
 
-* **MCU Board:** Arduino UNO (ATmega328P) connected to the Raspberry Pi 4 over USB serial (`/dev/ttyACM0` or `/dev/ttyUSB0`, `115200` baud, `8N1`).
+* **MCU Board:** Arduino UNO (ATmega328P) connected to the Raspberry Pi 5 over USB serial (`/dev/ttyACM0` or `/dev/ttyUSB0`, `115200` baud, `8N1`).
 * **Motor Driver Shield:** **HW-130 V0.0.4** L293D Motor Shield (Adafruit Motor Shield V1 compatible).
   * Required Arduino library: **Adafruit Motor Shield library** (`AFMotor.h` / *"Adafruit Motor Shield V1"*).
   * Drives 4 DC chassis motors (`M1`–`M4`) using differential skid-steer PWM (`-255..255`).

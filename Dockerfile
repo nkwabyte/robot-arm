@@ -1,6 +1,6 @@
 # Multi-target Dockerfile for FEF-AI 4SD Robot (`sim` and `pi` hardware targets)
 # Build locally for simulation: docker compose build robot-sim
-# Build for Raspberry Pi 4:     docker build --target pi -t fef4sd-robot:pi .
+# Build for Raspberry Pi 5:     docker build --target pi -t fef4sd-robot:pi .
 
 FROM python:3.11-slim-bookworm AS sim
 

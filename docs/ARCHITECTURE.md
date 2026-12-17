@@ -2,7 +2,7 @@
 
 > **Scope:** Autonomous mobile manipulator built to locate numbered glass chemical test vials (`vial`), reject out-of-distribution distractors (`ood`), lock onto the engraved workbench schematic (`data/workbench_map.json`), and place each vial on its matching numbered spot (`1–11`, `21–31`, `105/109/206/208`, `100–714`).
 >
-> For operator runbooks, configuration reference, and the complete changelog, see [`docs/DOCUMENTATION.md`](DOCUMENTATION.md). For Raspberry Pi 4 model selection details, see [`docs/vision_model_plan.md`](vision_model_plan.md). For physical hardware setup & remaining bench calibration, see [`docs/scratchpad.md`](scratchpad.md).
+> For operator runbooks, configuration reference, and the complete changelog, see [`docs/DOCUMENTATION.md`](DOCUMENTATION.md). For Raspberry Pi 5 model selection details, see [`docs/vision_model_plan.md`](vision_model_plan.md). For physical hardware setup & remaining bench calibration, see [`docs/scratchpad.md`](scratchpad.md).
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Subsystem | Component / Interface | Details & Notes |
 |---|---|---|
-| **Main Compute** | **Raspberry Pi 4 / 5** (64-bit OS, Python ≥ 3.11) or Docker (`sim` / `pi`) | `OMP_NUM_THREADS=3`, `OPENBLAS_NUM_THREADS=3`, `cv2.setNumThreads(3)`; runs 3-stage ONNX/NCNN vision, ByteTrack, A* navigation, `SafetyGuard`, Flask SSE + REST dashboard, and voice/LLM |
+| **Main Compute** | **Raspberry Pi 5** (64-bit OS, Python ≥ 3.11) or Docker (`sim` / `pi`) | `OMP_NUM_THREADS=3`, `OPENBLAS_NUM_THREADS=3`, `cv2.setNumThreads(3)`; runs 3-stage ONNX/NCNN vision, ByteTrack, A* navigation, `SafetyGuard`, Flask SSE + REST dashboard, and voice/LLM |
 | **Low-Level MCU** | **Arduino UNO** (`robot 2.0` — `arduino/robot/robot.ino`) + **HW-130 V0.0.4** (L293D shield) | USB serial (`/dev/ttyACM0` or `rfc2217://localhost:4000` for Wokwi, `115200` baud). Shield uses `D3–D8, D11, D12` (`AFMotor.h`) |
 | **Drive Motors** | 4WD differential chassis (`M1`–`M4`) | Mixed front TT + rear `25GA-370` DC motors calibrated at boot via `MAP` (`motors.map`) and balanced via `TRIM` (`motors.trim`, `0.50–1.25`) + 10 ms PWM slew-rate ramp |
 | **Ultrasonic** | **HC-SR04** on front bumper | `TRIG` → `A0`, `ECHO` → `A1` (`PCINT9` non-blocking interrupt capture every `30 ms`, `15 ms` timeout, ~`90 ms` 3-sample median window) |

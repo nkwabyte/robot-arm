@@ -1,4 +1,4 @@
-"""Printed 1-3 digit label reader for test vials and workbench drop spots (Raspberry Pi 4 fast path).
+"""Printed 1-3 digit label reader for test vials and workbench drop spots (Raspberry Pi 5 fast path).
 
 Pipeline:
   1. `extract_label_crop(vial_bgr)` isolates the white paper sticker on a glass vial.

@@ -1,7 +1,7 @@
 # FEF-AI 4SD Robot — System Review & Upgrade Scratchpad
 
 > **Purpose:** Engineering scratchpad for upgrading the `robot-arm` chemical test-bottle sorting robot on `dev`.
-> **Target Compute:** Raspberry Pi 4 (CPU-only deployment) — see [`docs/vision_model_plan.md`](vision_model_plan.md) and [`docs/DOCUMENTATION.md`](DOCUMENTATION.md).
+> **Target Compute:** Raspberry Pi 5 (CPU-only deployment) — see [`docs/vision_model_plan.md`](vision_model_plan.md) and [`docs/DOCUMENTATION.md`](DOCUMENTATION.md).
 > **Current Verification State:** `78 passed` (`./scripts/check.sh`), Arduino firmware `robot 2.0` (`arduino/robot/robot.ino` + Wokwi simulation), Python package `main/` (`30` files).
 
 ---
@@ -103,7 +103,7 @@ python tools/ik_pick.py --dry-run
 
 ## 5. Phase 3 (P3) — Vision & Designated-Spot Reliability
 
-> **Detailed Vision & Workbench Plan:** See [`docs/vision_model_plan.md`](vision_model_plan.md) for the full Raspberry Pi 4 implementation blueprint (`YOLO11n`/`YOLO26n` NCNN `vial` + `ood`, printed 1–3 digit CNN reader, `workbench-format.png` homography overlay across all 124 spots, and 1→2 camera switching).
+> **Detailed Vision & Workbench Plan:** See [`docs/vision_model_plan.md`](vision_model_plan.md) for the full Raspberry Pi 5 implementation blueprint (`YOLO11n`/`YOLO26n` NCNN `vial` + `ood`, printed 1–3 digit CNN reader, `workbench-format.png` homography overlay across all 124 spots, and 1→2 camera switching).
 
 **Target files:** `main/vision.py`, `main/handwritten.py`, `main/targeting.py`, `tools/make_yolo_dataset.py`, `tools/train_yolo.py`, `tools/train_handwritten.py`
 

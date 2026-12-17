@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Production launcher for the physical FEF-AI4SD Raspberry Pi 4 robot.
+# Production launcher for the physical FEF-AI4SD Raspberry Pi 5 robot.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,7 +9,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/start_robot.sh [run.py options...]
 
-Loads .env (if present), applies Raspberry Pi 4 threading caps, runs non-fatal
+Loads .env (if present), applies Raspberry Pi 5 threading caps, runs non-fatal
 hardware & model preflight checks, and launches run.py with .venv/bin/python.
 
 Examples:
