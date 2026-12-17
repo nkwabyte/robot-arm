@@ -26,7 +26,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `output/` | `output/models/` (trained digit/YOLO/ONNX/NCNN models, contents gitignored) and `output/weigths/` (Roboflow/training weights, contents gitignored) |
 | `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
 | `tools/` | `extract_workbench_map.py`, `build_workbench_dataset.py`, `train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `evaluate_vial_pipeline.py`, `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
-| `scripts/` | Operational lifecycle scripts: `start_robot.sh`, `dev_sim.sh`, `setup_pi.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, and `fef4sd-robot.service` |
+| `scripts/` | Install, diagnostic & operational scripts: `install.sh`, `doctor.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`, `start_robot.sh`, `dev_sim.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, and `fef4sd-robot.service` |
 | `tests/` | Pytest suite (`78` unit & integration tests) |
 | `docs/` | `ARCHITECTURE.md`, `DOCUMENTATION.md` (runbook + consolidated changelog), `vision_model_plan.md`, and `scratchpad.md` |
 
@@ -50,28 +50,53 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 
 ## 3. Installation
 
-### 3.1 Arduino UNO
-1. Install the **Adafruit Motor Shield V1** (`AFMotor.h`) library in the Arduino IDE.
-2. Upload `arduino/robot/robot.ino` to the UNO.
-3. With wheels off the ground, run `python tools/wiring_test.py` to map `M1`–`M4` into `config.json` -> `motors.map`.
+### 3.1 One-Command Automated Setup (`scripts/install.sh`)
+Python `>=3.11` is required. Use the unified installer to provision OS libraries, `uv` `.venv`, `.env`, and optional toolchains automatically (auto-detects Raspberry Pi 5 vs. dev workstation):
 
-### 3.2 Raspberry Pi 5 (or Dev Machine)
-Python `>=3.11` is required.
+```bash
+# Auto-detect platform (Raspberry Pi 5 -> pi profile; Linux/macOS -> dev profile)
+./scripts/install.sh
 
-With **`uv`** (uses `pyproject.toml` and `uv.lock`):
+# Full Raspberry Pi 5 production setup + systemd service
+./scripts/install.sh --profile pi --install-service
+
+# Dev workstation + Arduino CLI + ML training stack + Tailwind UI
+./scripts/install.sh --profile dev --with-arduino --with-train
+
+# Install everything (core, hardware/dev, UI, voice, OCR, Arduino, Ollama, cloudflared)
+./scripts/install.sh --profile all --install-service
+
+# Verify dependencies, models, binaries, and Pi hardware interfaces
+./scripts/doctor.sh
+```
+
+Individual modular installers can also be run standalone:
+* **Raspberry Pi 5 bootstrap:** `./scripts/setup_pi.sh [--with-voice] [--with-arduino] [--with-ollama] [--with-tunnel] [--install-service]`
+* **Arduino UNO + Wokwi CLI:** `./scripts/setup_arduino.sh [--with-wokwi] [--compile] [--flash [PORT]]`
+* **Voice STT & Piper TTS:** `./scripts/setup_voice.sh [--with-vosk] [--prefetch-whisper]`
+* **Local AI Planner (Ollama):** `./scripts/setup_ollama.sh [--model qwen2.5:1.5b]`
+* **Cloudflare HTTPS tunnel:** `./scripts/setup_tunnel.sh`
+* **Tailwind CSS v4 UI toolchain:** `./scripts/setup_ui.sh`
+
+### 3.2 Manual Installation (Arduino / `uv` / `pip`)
+**Arduino UNO:**
+1. Run `./scripts/setup_arduino.sh --flash` (or install **Adafruit Motor Shield V1** (`AFMotor.h`) in the Arduino IDE and upload `arduino/robot/robot.ino`).
+2. With wheels off the ground, run `.venv/bin/python tools/wiring_test.py` to map `M1`–`M4` into `config.json` -> `motors.map`.
+
+**Python with `uv`** (uses `pyproject.toml` and `uv.lock`):
 ```bash
 uv sync --extra pi --dev   # omit --extra pi on macOS/PC simulation
 ```
+Optional extras in `pyproject.toml`: `pi`, `voice`, `vosk`, `ocr`, `yolo`, `train`.
 
-Or with **`venv` + `pip`** on Raspberry Pi OS 64-bit:
+**Python with `venv` + `pip`** on Raspberry Pi OS 64-bit:
 ```bash
 sudo raspi-config nonint do_i2c 0
-sudo apt update && sudo apt install -y python3-opencv python3-numpy python3-venv espeak-ng libportaudio2 i2c-tools
-python3 -m venv --system-site-packages .venv
+sudo apt update && sudo apt install -y python3-venv i2c-tools v4l-utils espeak-ng alsa-utils libportaudio2 libopenblas-dev libgl1 libglib2.0-0 libgomp1 fonts-dejavu-core liblgpio-dev swig
+python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 ```
-Optional extras (`pyproject.toml`): `voice` (`sounddevice`, `faster-whisper`) and `yolo` (`ultralytics`).
 
 ### 3.3 Docker & Compose (Simulation & Raspberry Pi 5)
 1. Ensure `.env` exists (`cp .env.example .env`) so `ROBOT_TOKEN` and `ROBOT_PORT` are loaded into Compose.

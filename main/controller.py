@@ -7,6 +7,7 @@ import logging
 import threading
 import time
 from collections import deque
+from typing import Any
 
 LOG = logging.getLogger("fef4sd")
 
@@ -18,7 +19,8 @@ class RobotController:
     def __init__(self, cfg, link, arm, light, guard: SafetyGuard, memory):
         self.cfg, self.link, self.arm, self.light, self.guard, self.memory = cfg, link, arm, light, guard, memory
         self.mode = cfg["start_mode"]
-        self.mission = None                          # set by run.py
+        self.arm_ok: bool = True
+        self.mission: Any = None                     # set by app.py
         self.holding = None                          # bottle number in the gripper, or None
         self.sensors = {"dist_cm": None, "batt_v": None, "batt_pct": None, "link_age_s": None, "comms_ok": True}
         self.heading_deg = 0.0                       # dead reckoning: sum of commanded turns
@@ -30,9 +32,9 @@ class RobotController:
         self._run = True
         self.time_scale = 1.0
         self.on_estop = []                           # callbacks (e.g. mission pause)
-        self.nav = None                              # Navigator (pose + occupancy grid), set by the app
+        self.nav: Any = None                         # Navigator (pose + occupancy grid), set by the app
         self.ik = ArmIK(cfg)                         # 4-DOF closed-loop inverse kinematics
-        self.p2w = None                              # PixelToWorld calibration (set by app)
+        self.p2w: Any = None                         # PixelToWorld calibration (set by app)
         self.events = []                             # callbacks(name) for spoken events / dashboard
         self.comms_lost_since = None
         threading.Thread(target=self._sensor_loop, daemon=True).start()
