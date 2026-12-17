@@ -1,0 +1,62 @@
+{
+  "version": "v5_yolo11n_640_tuned",
+  "date": "2026-12-17",
+  "model": "output/results/yolo11n.pt",
+  "checkpoint_exported": "last.pt",
+  "imgsz": 640,
+  "epochs": 200,
+  "duration_sec": 326.5,
+  "dataset": "data/dataset/RobotArm.v1i.yolo26/data.yaml (11 train / 3 valid / 2 test, nc=4: DOD, Sample1, Sample2, Sample3)",
+  "notes": "Fine-tuned on RobotArm.v1i.yolo26 with nbs=4 (16x more optimizer steps), lr0=0.0008, warmup_epochs=10, erasing=0.0, fliplr=0.0, cls=1.5, close_mosaic=50.",
+  "best_epoch": {
+    "epoch": 160,
+    "precision": 0.7414,
+    "recall": 0.7499,
+    "mAP50": 0.8706,
+    "mAP50_95": 0.8209
+  },
+  "final_epoch": {
+    "epoch": 200,
+    "precision": 0.4556,
+    "recall": 1.0,
+    "mAP50": 0.7462,
+    "mAP50_95": 0.7089
+  },
+  "evaluation": {
+    "real_val": {
+      "images": 3,
+      "gt_vials": 4,
+      "vial_recall": 1.0,
+      "sample_id_accuracy": 0.75,
+      "gt_ood": 1,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_test": {
+      "images": 2,
+      "gt_vials": 6,
+      "vial_recall": 1.0,
+      "sample_id_accuracy": 1.0,
+      "gt_ood": 2,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_train": {
+      "images": 11,
+      "gt_vials": 27,
+      "vial_recall": 1.0,
+      "sample_id_accuracy": 1.0,
+      "gt_ood": 12,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    }
+  },
+  "artifacts_mb": {
+    "vial_detector.pt": 5.23,
+    "vial_detector.onnx": 10.12
+  },
+  "path": "v5_yolo11n_640_tuned"
+}

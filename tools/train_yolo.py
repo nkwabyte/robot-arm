@@ -43,9 +43,11 @@ def main() -> None:
     ap.add_argument("--scale", type=float, default=None)
     ap.add_argument("--translate", type=float, default=None)
     ap.add_argument("--degrees", type=float, default=None)
+    ap.add_argument("--hsv-h", type=float, default=None)
     ap.add_argument("--hsv-s", type=float, default=None)
     ap.add_argument("--hsv-v", type=float, default=None)
     ap.add_argument("--cls", type=float, default=None)
+    ap.add_argument("--nbs", type=int, default=None, help="nominal batch size controlling gradient accumulation")
     ap.add_argument("--patience", type=int, default=None)
     ap.add_argument("--no-augment", action="store_true",
                     help="disable all online training augmentations (use raw exported dataset images as-is)")
@@ -70,7 +72,7 @@ def main() -> None:
         fliplr=0.5 if a.fliplr is None else a.fliplr,
         degrees=8.0 if a.degrees is None else a.degrees,
         scale=0.35 if a.scale is None else a.scale,
-        hsv_h=0.015,
+        hsv_h=0.015 if a.hsv_h is None else a.hsv_h,
         hsv_s=0.4 if a.hsv_s is None else a.hsv_s,
         hsv_v=0.4 if a.hsv_v is None else a.hsv_v,
     )
@@ -88,6 +90,7 @@ def main() -> None:
         ("close_mosaic", a.close_mosaic),
         ("erasing", a.erasing),
         ("cls", a.cls),
+        ("nbs", a.nbs),
         ("patience", a.patience),
     ):
         if opt_v is not None:
