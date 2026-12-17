@@ -225,10 +225,12 @@ def test_dashboard_api(sim_robot):
 def test_return_home_with_astar_detour(sim_robot):
     r = sim_robot
     w = r.world
+    r.ctrl.stop()
     w.bottles.clear()
     w.obstacles[:] = [(0.0, -38.0, 9.0)]
     with w.lock:
         w.x, w.y, w.psi = 0.0, -10.0, 180.0
+        w.collisions = 0
     r.nav.set_home()
     r.nav.x, r.nav.y, r.nav.heading = 0.0, 50.0, 180.0      # home = 50 cm behind the obstacle
     r.ctrl.request({"type": "mission", "op": "return_home"}, "cli")
