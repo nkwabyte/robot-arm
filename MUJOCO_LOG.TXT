@@ -1,0 +1,2 @@
+ERROR mj_copyDataVisual (engine_io.c:1132) Thu Dec 17 06:28:12 2026: attempting to copy mjData while stack is in use
+
