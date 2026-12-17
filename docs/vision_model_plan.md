@@ -1,6 +1,6 @@
-# FEF-AI 4SD Vision, Printed-Label Recognition & Workbench Overlay Plan (Raspberry Pi 4)
+# FEF-AI 4SD Vision, Printed-Label Recognition & Workbench Overlay Plan (Raspberry Pi 5)
 
-> **Target Platform:** Raspberry Pi 4 (4× ARM Cortex-A72, CPU-only, 64-bit OS, Python ≥ 3.11)  
+> **Target Platform:** Raspberry Pi 5 (4× ARM Cortex-A76, CPU-only, 64-bit OS, Python ≥ 3.11)  
 > **Scope:** End-to-end perception, OOD distractor rejection, 1–3 digit printed label reading, live `workbench-format.png` homography overlay onto the physical workbench, and 1-camera → 2-camera transition.  
 > **Implementation Status:** Core pipeline **implemented & benchmarked** on Apple M4 Pro (`mps`): `YOLO26n` (`vial`/`ood` `0` OOD false positives, `0.976` val / `0.919` test mAP50-95) exported to ONNX + NCNN, `96 KB` 3-layer `DigitCNN` (`61/61 = 100.0%`), `123`-node `WorkbenchOverlay` (`41` inliers / `2.39 px` RMSE), and `78` automated tests passing. See [`docs/DOCUMENTATION.md`](DOCUMENTATION.md).  
 > **Related Docs:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/DOCUMENTATION.md`](DOCUMENTATION.md) · [`docs/scratchpad.md`](scratchpad.md)
@@ -17,9 +17,9 @@ All 9 exports come from Roboflow project `nkwabyte/robotarm-mrehu` (`RobotArm v1
 |---|---|---|
 | `RobotArm.v1i.coco-segmentation` | COCO JSON: exact **polygons + `bbox`** | **Primary Master Source.** Exact polygons allow clean object cut-outs for workbench copy-paste synthesis; `bbox` exports directly to YOLO detect. |
 | `RobotArm.v1i.coco-mmdetection` | COCO JSON: polygons + `bbox` | Redundant with `coco-segmentation`. |
-| `RobotArm.v1i.yolo26` | YOLO **polygon segmentation** (`>9` cols/line) | Useful if training `-seg`, though **axis-aligned detection (`detect`)** is ~40% faster on Pi 4. |
+| `RobotArm.v1i.yolo26` | YOLO **polygon segmentation** (`>9` cols/line) | Useful if training `-seg`, though **axis-aligned detection (`detect`)** is ~40% faster on Pi 5. |
 | `RobotArm.v1i.yolov5pytorch` / `yolov7pytorch` | YOLO **polygon segmentation** (`>9` cols/line) | Same polygon labels as `yolo26` (`nc: 4`). |
-| `RobotArm.v1i.yolov8-obb` / `yolov5-obb` | Oriented bounding boxes (`9` / `10` cols/line) | Only needed for fallen/horizontal vials at arbitrary roll; adds ~15–20% Pi 4 CPU overhead. |
+| `RobotArm.v1i.yolov8-obb` / `yolov5-obb` | Oriented bounding boxes (`9` / `10` cols/line) | Only needed for fallen/horizontal vials at arbitrary roll; adds ~15–20% Pi 5 CPU overhead. |
 | `RobotArm.v1i.voc` | Pascal VOC XML (axis-aligned `bbox`) | Legacy XML; redundant with COCO `bbox`. |
 | `RobotArm.v1i.multiclass` | Image-level multi-label CSV (no coordinates) | **Unusable** for localization, tracking, or picking. |
 
@@ -46,25 +46,25 @@ Verified via OpenCV inspection of `data/assets/workbench-format.png` (`1416×696
   * **11 Outer Arc Spots (`21`–`31`):** **Light-blue circles** positioned radially outward along each inner-spot ray.
   * **4 Intermediate Collar Spots (`105`, `109`, `206`, `208`):** Small **red circles** along the collar grid intersections.
   * **98 Cartesian Grid Nodes (`100`–`714`):** Rows `1..7` × Columns `00..14` minus the central cylinder cutout (`74` **lime-green circles** + `24` **grey/etched circles** at the inner/outer margins).
-* **Live Surface Color Separability (`workbench.jpg`):** Fast HSV thresholding (`< 5 ms` on Pi 4) isolates the pink (`1–11`), light-blue (`21–31`), red (`105/109/206/208`), and lime-green (`100–714`) stickers directly on the dark mottled metal surface. Unstickered grey etched nodes (`507–510`, etc.) sit at fixed grid offsets from the colored stickers and are localized precisely once the homography is locked.
+* **Live Surface Color Separability (`workbench.jpg`):** Fast HSV thresholding (`< 5 ms` on Pi 5) isolates the pink (`1–11`), light-blue (`21–31`), red (`105/109/206/208`), and lime-green (`100–714`) stickers directly on the dark mottled metal surface. Unstickered grey etched nodes (`507–510`, etc.) sit at fixed grid offsets from the colored stickers and are localized precisely once the homography is locked.
 
 ---
 
-## 2. Raspberry Pi 4 Compute & Runtime Budget
+## 2. Raspberry Pi 5 Compute & Runtime Budget
 
-The Raspberry Pi 4 (4× Cortex-A72, no GPU/NPU) has roughly **2.5–3× lower CPU throughput** than a Pi 5. Running raw PyTorch or segmentation masks will starve Flask, serial polling, and safety monitoring.
+The Raspberry Pi 5 (4× Cortex-A76, no NPU) handles Flask, serial polling, and safety monitoring smoothly alongside NCNN, though running raw PyTorch or segmentation masks can still starve the system.
 
-| Model & Runtime (Pi 4 CPU, 3 threads) | Input Size | Est. Latency | Est. FPS | Verdict |
+| Model & Runtime (Pi 5 CPU, 3 threads) | Input Size | Est. Latency | Est. FPS | Verdict |
 |---|---:|---:|---:|---|
 | `YOLOv8n` / `YOLO11n` (PyTorch `.pt`) | `640×640` | `450–700 ms` | `1.5–2.2 FPS` | **Too slow** |
 | `YOLO11n-seg` (`NCNN` FP16) | `416×416` | `190–280 ms` | `3.5–5 FPS` | Heavy; masks unused at runtime |
 | **`YOLO11n` / `YOLO26n` Detect (`NCNN`)** | **`416×416`** | **`110–170 ms`** | **`6–9 FPS`** | **Recommended primary target** |
 | **`YOLO11n` / `YOLO26n` Detect (`NCNN`)** | **`320×320`** | **`70–110 ms`** | **`9–14 FPS`** | **Fast fallback** (if vials ≥ 25 px wide) |
 
-**Pi 4 Resource Guardrails:**
+**Pi 5 Resource Guardrails:**
 * **Export format:** Always deploy Ultralytics **NCNN** (`format="ncnn"`, FP16/INT8) — fastest ARM64 NEON runtime without external USB accelerators.
-* **Thread pinning:** Set `cv2.setNumThreads(3)` and `OMP_NUM_THREADS=3` so 1 Cortex-A72 core stays free for `ArduinoLink` (`115200` baud), `RobotController`, `Mission`, and Flask MJPEG streaming.
-* **Disable heavy optional AI on Pi 4:** Keep `llm.ollama_enabled = false` and `voice.enabled = false` (or `vosk` / offloaded Ollama URL) during autonomous runs so vision keeps RAM `< 60%` and CPU `< 75°C`.
+* **Thread pinning:** Set `cv2.setNumThreads(3)` and `OMP_NUM_THREADS=3` so 1 Cortex-A76 core stays free for `ArduinoLink` (`115200` baud), `RobotController`, `Mission`, and Flask MJPEG streaming.
+* **Disable heavy optional AI on Pi 5:** Keep `llm.ollama_enabled = false` and `voice.enabled = false` (or `vosk` / offloaded Ollama URL) during autonomous runs so vision keeps RAM `< 60%` and CPU `< 75°C`.
 
 ---
 
@@ -110,7 +110,7 @@ USB Camera (640x480 MJPG, CameraManager: front now / wrist in ALIGN+PICK+DROP la
 ### 3.2 Stage 2: Printed 1–3 Digit Label Reader (`1–11`, `21–31`, `100–714`)
 * **ROI extraction:** Inside each `vial` bounding box (middle 20%–85% height, avoiding black cap and bottom glass refraction), threshold bright low-saturation pixels to isolate the white rectangular label sticker (`bottle_source.jpg` style), then run adaptive inverse threshold for dark printed text.
 * **1–3 digit segmentation:** Use connected components + horizontal grouping (upgrading the splitting logic in `main/digits.py`) to segment `1`, `2`, or `3` digits (`"1"`, `"12"`, `"105"`, `"407"`, `"714"`), filtering noise by aspect ratio and height consistency.
-* **Classifier (`output/models/printed_digits.npz` / `.onnx`):** A compact upright `32×32` HOG+kNN or 3-layer ConvNet (`0..9` + `not_digit`, **`~1–3 ms` per ROI** on Pi 4).
+* **Classifier (`output/models/printed_digits.npz` / `.onnx`):** A compact upright `32×32` HOG+kNN or 3-layer ConvNet (`0..9` + `not_digit`, **`~1–3 ms` per ROI** on Pi 5).
 * **6 vs 9 & Whitelist Validation:** Because test vials stand upright on the workbench, limit rotation augmentation during digit training to `±30°` (fixing the `6` vs `9` ambiguity in `handwritten.py`). Reject decoded numbers not present in the valid `124`-spot workbench ID set (`{1..11, 21..31, 100..714}` minus cylinder interior).
 
 ### 3.3 Stage 3: Live `workbench-format.png` Homography Overlay Engine (`main/workbench.py`)
@@ -140,7 +140,7 @@ This directly fulfills the requirement to **overlay `workbench-format.png` onto 
 
 ## 4. Two-Camera Architecture (`CameraManager`)
 
-Do **not** decode two USB streams simultaneously or run two YOLO models in parallel on Raspberry Pi 4 — USB 2.0 host bandwidth and CPU cache contention will halve FPS. Use **State-Gated Active Camera Switching**:
+Do **not** decode two USB streams simultaneously or run two YOLO models in parallel on Raspberry Pi 5 — USB host bandwidth and CPU cache contention will halve FPS. Use **State-Gated Active Camera Switching**:
 
 ```text
 config.json -> "cameras": {
@@ -167,18 +167,18 @@ config.json -> "cameras": {
   3. Use `RobotArm.v1i.coco-segmentation` polygons (`Sample1/2/3 → vial`, `DOD → ood`) + `bottle_source.jpg` cut-outs to synthesize `600–800` workbench composites on random perspective crops of `workbench.jpg` (drop shadows, glare patches, motion blur, slight tilt).
   4. Combine **`70%` real workbench/table photos + `30%` workbench composites** into `data/dataset_vial_yolo/` (`images/train`, `images/val`, `labels/*`), keeping **`val` and `test` 100% real unaugmented photos**.
 
-### Phase 2 — Train & Export Stage 1 Detector for Pi 4
+### Phase 2 — Train & Export Stage 1 Detector for Pi 5
 * **Update tool:** `tools/train_yolo.py`
 * **Actions:**
   1. Train `YOLO11n` (and benchmark `YOLO26n`) at `imgsz=416` (`detect` task, `nc=2`: `['vial', 'ood']`) on Mac/GPU for `100–150` epochs with mosaic/HSV/scale/perspective augmentations (no vertical flip so vials stay upright).
   2. Export best weights to **NCNN** (`yolo export model=output/models/vial_detector.pt format=ncnn imgsz=416 half=True`) → `output/models/vial_detector_ncnn_model/` (and also benchmark `imgsz=320`).
-  3. Verify `ood → vial` false positives `= 0%` on the real test split before deploying to Pi 4.
+  3. Verify `ood → vial` false positives `= 0%` on the real test split before deploying to Pi 5.
 
 ### Phase 3 — Printed 1–3 Digit Label Classifier (`output/models/printed_digits.npz`)
 * **New modules/tools:** `tools/train_printed_digits.py`, `main/printed_digits.py`
 * **Actions:**
   1. Generate `~15,000` synthetic printed digit crops (`0–9` in sans-serif/bold fonts matching `bottle_source.jpg` + sticker fonts, `±30°` rotation, perspective warp, lighting/glare/blur, white-paper border variations) mixed with real cropped digits from `data/dataset/` and hard-negative glass/grid patches (`not_digit`).
-  2. Train an upright `32×32` classifier (`0..9` + `not_digit`) and save to `output/models/printed_digits.npz` (zero extra runtime dependencies on Pi 4).
+  2. Train an upright `32×32` classifier (`0..9` + `not_digit`) and save to `output/models/printed_digits.npz` (zero extra runtime dependencies on Pi 5).
   3. Integrate multi-digit horizontal grouping (`1–3` digits) + workbench whitelist validation + ByteTrack read-once voting (`3` votes, `±30°` upright `6`/`9` disambiguation).
 
 ### Phase 4 — Workbench Map & Live Overlay Engine (`main/workbench.py`)
@@ -200,8 +200,8 @@ config.json -> "cameras": {
   4. Wire `PixelToWorld` + `ArmIK` into `RobotController` and `Mission` (`PICK` and `DROP`), enforcing radial clearance around the workbench's central cylinder.
   5. Add a toggle on `main/static/index.html` (`Workbench Overlay: ON/OFF`, homography RMSE indicator, active camera indicator, and 4-point anchor tool).
 
-### Phase 6 — Raspberry Pi 4 Benchmarking & End-to-End Trials
-1. **Bench benchmark on Pi 4:** Log FPS, NCNN latency, OCR latency, overlay latency, RAM usage, and SoC temperature (`vcgencmd measure_temp`) over a 10-minute run at `416×416` vs `320×320`.
+### Phase 6 — Raspberry Pi 5 Benchmarking & End-to-End Trials
+1. **Bench benchmark on Pi 5:** Log FPS, NCNN latency, OCR latency, overlay latency, RAM usage, and SoC temperature (`vcgencmd measure_temp`) over a 10-minute run at `416×416` vs `320×320`.
 2. **OOD rejection stress test:** Place `Sample1–3` vials alongside Robb inhaler (with and without `"1"` sticker) and Vaseline lip balm across 20 runs.
 3. **Workbench overlay drop trial:** Verify visual alignment of warped `workbench-format.png` over `workbench.jpg` (`< 3 px` error) and physical vial placement accuracy across pink (`1–11`), blue (`21–31`), and grid-edge (`105`, `407`, etc.) spots.
 
@@ -211,7 +211,7 @@ config.json -> "cameras": {
 
 | Metric | Target |
 |---|---|
-| **Pi 4 End-to-End Vision FPS** (`NCNN + ByteTrack + Overlay`) | `≥ 6 FPS` (`416×416`) or `≥ 10 FPS` (`320×320`), CPU temp `< 75°C` |
+| **Pi 5 End-to-End Vision FPS** (`NCNN + ByteTrack + Overlay`) | `≥ 6 FPS` (`416×416`) or `≥ 10 FPS` (`320×320`), CPU temp `< 75°C` |
 | **Vial Detection Recall** (real workbench test split) | `≥ 95%` |
 | **OOD Distractor Rejection** (`Robb inhaler`, `Vaseline`, background) | `0%` false picks (`DOD → vial = 0`) |
 | **Printed 1–3 Digit Read Accuracy** (after 3-frame ByteTrack vote) | `≥ 98%` (with `6` vs `9` disambiguated upright) |

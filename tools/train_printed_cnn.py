@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train a lightweight 3-conv-layer grayscale digit CNN on MPS and export ONNX for Pi 4.
+"""Train a lightweight 3-conv-layer grayscale digit CNN on MPS and export ONNX for Pi 5.
 
 Targets upright 1-3 digit printed chemical vial labels (`0-9` + negative `'x'` class),
 taking `32x32` normalised glyphs produced by `main.handwritten.normalise_glyph`.

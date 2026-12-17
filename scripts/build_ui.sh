@@ -10,7 +10,7 @@ usage() {
 Usage: scripts/build_ui.sh [--watch]
 
 Compiles main/static/src/input.css -> main/static/assets/app.css using Tailwind CSS v4.
-Defaults to a minified production bundle (zero Node needed on Raspberry Pi 4).
+Defaults to a minified production bundle (zero Node needed on Raspberry Pi 5).
   --watch   Rebuild automatically when templates or JS change
 EOF
 }

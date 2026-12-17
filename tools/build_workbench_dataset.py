@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a Raspberry Pi 4-ready 2-class YOLO detection dataset (`vial`, `ood`) for the real workbench.
+"""Build a Raspberry Pi 5-ready 2-class YOLO detection dataset (`vial`, `ood`) for the real workbench.
 
 Sources combined:
   1. Real annotated photos from Roboflow COCO-Segmentation (`RobotArm.v1i.coco-segmentation`):

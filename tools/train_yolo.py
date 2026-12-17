@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Train a Raspberry Pi 4-ready YOLO detector (`vial` vs `ood`) and optionally export to NCNN/ONNX.
+"""Train a Raspberry Pi 5-ready YOLO detector (`vial` vs `ood`) and optionally export to NCNN/ONNX.
 
-  pip install ultralytics   # (recommended on a GPU PC or Apple Silicon Mac; Pi 4 only runs inference)
+  pip install ultralytics   # (recommended on a GPU PC or Apple Silicon Mac; Pi 5 only runs inference)
   python tools/build_workbench_dataset.py --synth 600
   python tools/train_yolo.py --data data/dataset_vial_yolo/data.yaml --model yolo11n.pt --imgsz 416 --epochs 100 --export ncnn
 """
@@ -21,14 +21,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", required=True, help="path to YOLO data.yaml")
     ap.add_argument("--epochs", type=int, default=100)
-    ap.add_argument("--imgsz", type=int, default=416, help="416 (balanced) or 320 (fastest) for Raspberry Pi 4")
+    ap.add_argument("--imgsz", type=int, default=416, help="416 (balanced) or 320 (fastest) for Raspberry Pi 5")
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--device", default="", help="auto (''), 'mps', 'cpu', or GPU index '0'")
     ap.add_argument("--model", default="yolo11n.pt", help="e.g. yolo11n.pt, yolo26n.pt, yolov8n.pt")
     ap.add_argument("--name", default="vial_detector", help="run name under runs/")
     ap.add_argument("--out", default="output/models/vial_detector.pt", help="output .pt path")
     ap.add_argument("--export", choices=("none", "ncnn", "onnx"), default="none",
-                    help="export best weights for Raspberry Pi 4 CPU deployment")
+                    help="export best weights for Raspberry Pi 5 CPU deployment")
     ap.add_argument("--optimizer", default=None)
     ap.add_argument("--lr0", type=float, default=None)
     ap.add_argument("--lrf", type=float, default=None)

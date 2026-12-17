@@ -25,7 +25,7 @@ from pathlib import Path
 
 import cv2
 
-cv2.setNumThreads(3)        # Raspberry Pi 4/5: leave 1 core free for Flask, serial polling & mission loop
+cv2.setNumThreads(3)        # Raspberry Pi 5: leave 1 core free for Flask, serial polling & mission loop
 import numpy as np
 
 from .digits import DigitReader
@@ -588,7 +588,7 @@ class CameraSource:
 
 
 class CameraManager:
-    """State-gated dual-camera manager for Raspberry Pi 4 (front always; wrist in ALIGN/PICK/DROP/VERIFY).
+    """State-gated dual-camera manager for Raspberry Pi 5 (front always; wrist in ALIGN/PICK/DROP/VERIFY).
 
     Only ONE stream is read at a time to preserve USB bandwidth and CPU headroom.
     When `cameras.wrist.enabled` is False, all requests seamlessly use `front`.

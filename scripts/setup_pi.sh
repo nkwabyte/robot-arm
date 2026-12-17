@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First-time Raspberry Pi 4 (64-bit OS) environment & systemd bootstrap.
+# First-time Raspberry Pi 5 (64-bit OS) environment & systemd bootstrap.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -9,7 +9,7 @@ usage() {
   cat <<'EOF'
 Usage: scripts/setup_pi.sh [--with-voice] [--install-service]
 
-Bootstraps a Raspberry Pi 4 (Debian/Raspberry Pi OS 64-bit):
+Bootstraps a Raspberry Pi 5 (Debian/Raspberry Pi OS 64-bit):
   1. Enables I2C and grants dialout/i2c/gpio/audio/video permissions
   2. Installs required OS packages via apt (OpenCV, portaudio, espeak-ng, i2c-tools)
   3. Installs uv (if missing) and syncs .venv with `--extra pi`

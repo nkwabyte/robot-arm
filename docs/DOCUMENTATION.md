@@ -12,8 +12,8 @@
 |---|---|---|
 | **Local Simulator + UI** | `./scripts/dev_sim.sh --bottles 4 --autostart --console` | Loads `.env`, opens UI at `http://localhost:8080/?t=<ROBOT_TOKEN>` (add `--watch-css` while editing UI) |
 | **Docker Simulator** | `docker compose up -d --build` | `fef4sd-robot:sim` (`837 MB`), bind-mounts `./output/models:ro` and `./config.json:ro` |
-| **Docker Hardware (Pi 4)** | `docker compose --profile pi up -d --build` | `fef4sd-robot:pi` (`938 MB`), passes `/dev` I2C/serial/camera/GPIO; optional `--profile tunnel` runs Cloudflare HTTPS |
-| **Raspberry Pi 4 Native** | `./scripts/setup_pi.sh --install-service` | Installs OS deps + `uv` `.venv`, creates `.env` with random `ROBOT_TOKEN`, enables `fef4sd-robot.service` |
+| **Docker Hardware (Pi 5)** | `docker compose --profile pi up -d --build` | `fef4sd-robot:pi` (`938 MB`), passes `/dev` I2C/serial/camera/GPIO; optional `--profile tunnel` runs Cloudflare HTTPS |
+| **Raspberry Pi 5 Native** | `./scripts/setup_pi.sh --install-service` | Installs OS deps + `uv` `.venv`, creates `.env` with random `ROBOT_TOKEN`, enables `fef4sd-robot.service` |
 | **Wokwi Virtual UNO** | [`arduino/robot/diagram.json`](../arduino/robot/diagram.json) | Models UNO + HW-130 `74HC595` + M1–M4 LEDs + `HC-SR04` + Battery Pot; bridges Python via `rfc2217://localhost:4000` |
 
 > **Important `uv` Note:** If extra tools (such as `label-studio` or PyTorch/Ultralytics) are installed via `uv pip install` outside `uv.lock`, run commands with `uv run --no-sync ...` or `.venv/bin/python ...` so `uv` does not revert local packages.
@@ -27,7 +27,7 @@ Copy `.env.example` to `.env` (gitignored). `main/settings.py` loads `.env` auto
 ```ini
 ROBOT_TOKEN=change-me-please   # Web & API auth token (overridden by --token or non-empty config.json)
 ROBOT_PORT=8080                # Flask HTTP port & start_tunnel.sh target
-OMP_NUM_THREADS=3              # Reserve 1 Raspberry Pi 4 core for serial, web & safety
+OMP_NUM_THREADS=3              # Reserve 1 Raspberry Pi 5 core for serial, web & safety
 OPENBLAS_NUM_THREADS=3
 PYTHONUNBUFFERED=1
 ```
@@ -68,8 +68,8 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
 | Script | Purpose |
 |---|---|
 | [`scripts/dev_sim.sh`](../scripts/dev_sim.sh) | Simulated robot + web UI (`--port`, `--token`, `--bottles`, `--speed`, `--autostart`, `--console`, `--watch-css`) |
-| [`scripts/start_robot.sh`](../scripts/start_robot.sh) | Production Pi 4 launcher with `.env`, thread caps, and non-fatal I2C/serial/camera/ONNX preflight |
-| [`scripts/setup_pi.sh`](../scripts/setup_pi.sh) | Pi 4 OS setup (I2C, groups, apt libs, `uv sync --extra pi`, random `ROBOT_TOKEN`, `--install-service`) |
+| [`scripts/start_robot.sh`](../scripts/start_robot.sh) | Production Pi 5 launcher with `.env`, thread caps, and non-fatal I2C/serial/camera/ONNX preflight |
+| [`scripts/setup_pi.sh`](../scripts/setup_pi.sh) | Pi 5 OS setup (I2C, groups, apt libs, `uv sync --extra pi`, random `ROBOT_TOKEN`, `--install-service`) |
 | [`scripts/deploy_to_pi.sh`](../scripts/deploy_to_pi.sh) | `rsync` code, compiled `app.css`, and exported ONNX/NCNN models to Pi (`--restart`, `--dry-run`) |
 | [`scripts/train_pipeline.sh`](../scripts/train_pipeline.sh) | Full dataset, `YOLO26n` ONNX/NCNN, 3-layer `DigitCNN`, and e2e evaluator runner |
 | [`scripts/build_ui.sh`](../scripts/build_ui.sh) | Compiles `main/static/src/input.css` → `main/static/assets/app.css` via Tailwind CSS v4 (`--watch` supported) |
