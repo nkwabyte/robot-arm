@@ -259,6 +259,9 @@ def test_webapp_static_assets_and_csp():
 
         r_js = cli.get("/assets/app.js")
         assert r_js.status_code == 200 and len(r_js.data) > 1000
+        for mod in ("state.js", "api.js", "camera.js", "map.js", "controls.js", "layout.js"):
+            r_mod = cli.get(f"/assets/js/{mod}")
+            assert r_mod.status_code == 200 and "javascript" in r_mod.content_type
     finally:
         robot.shutdown()
 

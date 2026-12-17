@@ -90,6 +90,29 @@ def test_registry_world_position_and_status():
     assert reg.history(reg.mem.run_id)[0]["status"] == "delivered"
 
 
+def test_registry_slots_project_to_workbench_edges():
+    import json, math
+    reg = ObjectRegistry(Memory(":memory:"))
+    obs = {
+        "timestamp": time.time(),
+        "bottles": [],
+        "markers": [
+            {"id": 10, "stable_number": 6, "number_conf": 0.95, "range_cm_est": 85.0, "bearing_deg": 0.0},
+            {"id": 11, "stable_number": 26, "number_conf": 0.95, "range_cm_est": 88.0, "bearing_deg": 0.0},
+            {"id": 12, "stable_number": 407, "number_conf": 0.95, "range_cm_est": 90.0, "bearing_deg": 0.0},
+        ],
+    }
+    reg.observe(obs, (0.0, 0.0, 0.0))
+    wb = json.loads((Path(__file__).resolve().parents[1] / "data" / "workbench_map.json").read_text(encoding="utf-8"))
+    by_id = {int(n["id"]): n for n in wb["nodes"]}
+    for sid in (6, 26, 407):
+        s = reg.get("slot", sid)
+        n = by_id[sid]
+        assert s["world_x"] == pytest.approx(round(n["x_cm"], 1), abs=0.1)
+        assert s["world_y"] == pytest.approx(round(80.0 - n["y_cm"], 1), abs=0.1)
+        assert math.hypot(s["world_x"], s["world_y"] - 80.0) >= 20.0
+
+
 # ---------------------------------------------------------------- A*
 def test_astar_goes_around_an_obstacle():
     nav = Navigator(load_config())

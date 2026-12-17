@@ -158,17 +158,21 @@
           <div id="floorCanvasWrap" class="relative flex-1 min-h-[260px] w-full overflow-hidden rounded-sm bg-[#0a0d12]">
             <canvas id="map" class="map-pan block h-full w-full" title="Drag to pan, scroll to zoom, double-click to reset"></canvas>
           </div>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-sans text-xs text-[#8a95a5]">
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 font-sans text-xs text-[#8a95a5]">
             <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#f2a516] align-middle"></i>Robot</span>
             <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#c0392b] align-middle"></i>Obstacle</span>
             <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-[#22c3c9] align-middle"></i>A* path</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#c400b8] align-middle"></i>1-11</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#4e97d1] align-middle"></i>21-31</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#e02424] align-middle"></i>105-208</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#6fa838] align-middle"></i>Grid</span>
-            <div class="ml-auto flex items-center gap-1.5">
-              <button type="button" id="floorWbToggle" aria-pressed="true" class="cursor-pointer rounded border border-[#f2a516] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold text-[#f2a516] transition hover:text-white" title="Toggle engraved workbench edge guide overlay on floor map">WB EDGES</button>
-              <button type="button" id="setHome" class="cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold text-[#d7dde6] transition hover:border-[#f2a516]">SET HOME</button>
+            <button type="button" data-map-layer="floor" data-layer-key="slots" aria-pressed="true" class="map-switch" title="Show/hide live camera slot reticles"><i class="inline-block h-2.5 w-2.5 border border-[#f8fafc] bg-[#f8fafc]/20"></i>Slots</button>
+            <button type="button" data-map-layer="floor" data-layer-key="pink" aria-pressed="true" class="map-switch" title="Show/hide inner arc edges 1-11"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#c400b8]"></i>1-11</button>
+            <button type="button" data-map-layer="floor" data-layer-key="blue" aria-pressed="true" class="map-switch" title="Show/hide outer arc edges 21-31"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#4e97d1]"></i>21-31</button>
+            <button type="button" data-map-layer="floor" data-layer-key="red" aria-pressed="true" class="map-switch" title="Show/hide red collar edges 105-208"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#e02424]"></i>105-208</button>
+            <button type="button" data-map-layer="floor" data-layer-key="green" aria-pressed="true" class="map-switch" title="Show/hide green cartesian edges"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#6fa838]"></i>Green</button>
+            <button type="button" data-map-layer="floor" data-layer-key="grey" aria-pressed="true" class="map-switch" title="Show/hide grey intersection nodes"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#7f858a]"></i>Grey</button>
+            <div class="ml-auto flex flex-wrap items-center gap-1.5">
+              <button type="button" data-map-layer="floor" data-layer-key="ids" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide edge ID numbers on floor map">IDS</button>
+              <button type="button" data-map-layer="floor" data-layer-key="rays" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide broken &amp; solid radial rays on floor map">RAYS</button>
+              <button type="button" id="floorWbToggle" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide engraved workbench edge guide overlay on floor map">WB EDGES</button>
+              <button type="button" id="setHome" class="cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-1.5 font-sans text-xs font-semibold text-[#d7dde6] transition hover:border-[#f2a516]">SET HOME</button>
             </div>
           </div>
         </div>
@@ -177,12 +181,14 @@
           <div id="wbCanvasWrap" class="relative flex-1 min-h-[260px] w-full overflow-hidden rounded-sm bg-[#0a0d12]">
             <canvas id="wbMap" class="map-pan block h-full w-full" title="Drag to pan, scroll to zoom, click a node ID to set drop bullseye"></canvas>
           </div>
-          <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-sans text-xs text-[#8a95a5]">
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#c400b8] align-middle"></i>Pink 1-11</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#4e97d1] align-middle"></i>Blue 21-31</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#e02424] align-middle"></i>Red 105-208</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#6fa838] align-middle"></i>Green</span>
-            <span><i class="mr-1 inline-block h-2.5 w-2.5 rounded-full bg-[#7f858a] align-middle"></i>Grey</span>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-sans text-xs text-[#8a95a5]">
+            <button type="button" data-map-layer="wb" data-layer-key="pink" aria-pressed="true" class="map-switch" title="Show/hide pink arc edges 1-11"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#c400b8]"></i>1-11</button>
+            <button type="button" data-map-layer="wb" data-layer-key="blue" aria-pressed="true" class="map-switch" title="Show/hide blue arc edges 21-31"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#4e97d1]"></i>21-31</button>
+            <button type="button" data-map-layer="wb" data-layer-key="red" aria-pressed="true" class="map-switch" title="Show/hide red collar edges 105-208"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#e02424]"></i>105-208</button>
+            <button type="button" data-map-layer="wb" data-layer-key="green" aria-pressed="true" class="map-switch" title="Show/hide green cartesian edges"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#6fa838]"></i>Green</button>
+            <button type="button" data-map-layer="wb" data-layer-key="grey" aria-pressed="true" class="map-switch" title="Show/hide grey intersection nodes"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#7f858a]"></i>Grey</button>
+            <button type="button" data-map-layer="wb" data-layer-key="ids" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide edge ID numbers on workbench">IDS</button>
+            <button type="button" data-map-layer="wb" data-layer-key="rays" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide broken &amp; solid radial rays on workbench">RAYS</button>
             <span class="ml-auto font-mono tabular-nums text-xs text-[#22c3c9]" id="wbMapHint">Click a node to target drop spot</span>
           </div>
         </div>
