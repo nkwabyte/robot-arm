@@ -29,6 +29,19 @@ def main() -> None:
     ap.add_argument("--out", default="output/models/vial_detector.pt", help="output .pt path")
     ap.add_argument("--export", choices=("none", "ncnn", "onnx"), default="none",
                     help="export best weights for Raspberry Pi 4 CPU deployment")
+    ap.add_argument("--optimizer", default=None)
+    ap.add_argument("--lr0", type=float, default=None)
+    ap.add_argument("--lrf", type=float, default=None)
+    ap.add_argument("--weight-decay", type=float, default=None)
+    ap.add_argument("--warmup-epochs", type=float, default=None)
+    ap.add_argument("--cos-lr", action="store_true")
+    ap.add_argument("--mosaic", type=float, default=None)
+    ap.add_argument("--close-mosaic", type=int, default=None)
+    ap.add_argument("--erasing", type=float, default=None)
+    ap.add_argument("--hsv-s", type=float, default=None)
+    ap.add_argument("--hsv-v", type=float, default=None)
+    ap.add_argument("--cls", type=float, default=None)
+    ap.add_argument("--patience", type=int, default=None)
     a = ap.parse_args()
 
     import matplotlib.font_manager as _fm
@@ -51,11 +64,27 @@ def main() -> None:
         degrees=8.0,
         scale=0.35,
         hsv_h=0.015,
-        hsv_s=0.4,
-        hsv_v=0.4,
+        hsv_s=0.4 if a.hsv_s is None else a.hsv_s,
+        hsv_v=0.4 if a.hsv_v is None else a.hsv_v,
     )
     if a.device:
         train_kw["device"] = a.device
+    for opt_k, opt_v in (
+        ("optimizer", a.optimizer),
+        ("lr0", a.lr0),
+        ("lrf", a.lrf),
+        ("weight_decay", a.weight_decay),
+        ("warmup_epochs", a.warmup_epochs),
+        ("mosaic", a.mosaic),
+        ("close_mosaic", a.close_mosaic),
+        ("erasing", a.erasing),
+        ("cls", a.cls),
+        ("patience", a.patience),
+    ):
+        if opt_v is not None:
+            train_kw[opt_k] = opt_v
+    if a.cos_lr:
+        train_kw["cos_lr"] = True
 
     res = YOLO(a.model).train(**train_kw)
     best = Path(res.save_dir) / "weights" / "best.pt"

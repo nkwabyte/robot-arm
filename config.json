@@ -203,7 +203,7 @@
     "hand_model": "output/models/hand_digits.npz",
     "printed_digit_model": "output/models/printed_digits.onnx",
     "vial_model": "output/models/vial_detector.onnx",
-    "yolo_imgsz": 416,
+    "yolo_imgsz": 512,
     "threads": 3,
     "valid_bottles": [
       1,

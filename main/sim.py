@@ -6,6 +6,7 @@ mission and safety layers run unchanged; only the Arduino link, PCA9685 and came
 
 Coordinates in cm: x to the right, y forward.  Heading psi in degrees, 0 = +y, a right turn increases psi.
 """
+import json
 import math
 import sys
 import threading
@@ -20,6 +21,16 @@ sys.path.insert(0, str(ROOT / "tools"))
 from generate_dataset import BottleFactory, composite  # noqa: E402
 
 from .pca9685 import NullPCA9685  # noqa: E402
+
+
+def _load_workbench_map():
+    p = ROOT / "data" / "workbench_map.json"
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
 
 
 class SimWorld:
@@ -39,7 +50,36 @@ class SimWorld:
         self.slot_pitch = 10.0
         lo, hi = cfg["vision"]["label_min"], cfg["vision"]["label_max"]
         self.slot_numbers = list(range(lo, hi + 1))
-        self.slot_x = {n: (i - (len(self.slot_numbers) - 1) / 2) * self.slot_pitch for i, n in enumerate(self.slot_numbers)}
+        wb = _load_workbench_map()
+        cyl_r = float(((wb or {}).get("cylinder") or {}).get("radius_cm", 22.09))
+        # Solid metal radiator arch sits strictly inside the workbench's outer drop-spot rim (~21.5 cm)
+        self.radiator_r = max(12.0, cyl_r - 2.5)
+        wb_nodes = {int(node["id"]): node for node in ((wb or {}).get("nodes") or [])
+                    if node.get("x_cm") is not None and node.get("y_cm") is not None}
+        self.slot_x = {}
+        self.slot_y = {}
+        self.slot_normal = {}
+        fallback_idx = 0
+        for i, n in enumerate(self.slot_numbers):
+            node = wb_nodes.get(int(n))
+            if node is not None:
+                sx = float(node["x_cm"])
+                sy = self.platform_y - float(node["y_cm"])
+                rad = max(1e-3, math.hypot(sx, sy - self.platform_y))
+                self.slot_x[n] = sx
+                self.slot_y[n] = sy
+                self.slot_normal[n] = (sx / rad, (sy - self.platform_y) / rad)
+            elif wb_nodes:
+                # Extra fallback IDs beyond workbench arc sit to the right outside the solid radiator
+                sx = cyl_r + 8.0 + fallback_idx * self.slot_pitch
+                fallback_idx += 1
+                self.slot_x[n] = sx
+                self.slot_y[n] = self.platform_y
+                self.slot_normal[n] = (0.0, -1.0)
+            else:
+                self.slot_x[n] = (i - (len(self.slot_numbers) - 1) / 2) * self.slot_pitch
+                self.slot_y[n] = self.platform_y
+                self.slot_normal[n] = (0.0, -1.0)
         nums = list(numbers) if numbers else list(self.rng.choice(self.slot_numbers, size=n_bottles, replace=False))
         self.bottles = {}
         self._layout(nums)
@@ -63,6 +103,8 @@ class SimWorld:
                 p = (r * math.sin(a), r * math.cos(a))
                 if p[1] > self.platform_y - 25:            # keep clear of the platform
                     continue
+                if math.hypot(p[0], p[1] - self.platform_y) < self.radiator_r + 14.0:
+                    continue
                 if abs(p[0]) > 105 or p[1] < -105:
                     continue
                 if all(math.hypot(p[0] - q[0], p[1] - q[1]) > 22 for q in pts):
@@ -84,7 +126,17 @@ class SimWorld:
                 f, r = self._rel(bx, by)
                 if f > 0 and abs(r) < 2.0 + 0.17 * f:
                     best = min(best, math.hypot(f, r) - 1.4)
-            if c > 0.15:                               # platform line
+            # Solid metal radiator semicircle centered at (0, platform_y)
+            dx, dy = self.x, self.y - self.platform_y
+            b = dx * s + dy * c
+            c0 = dx * dx + dy * dy - self.radiator_r * self.radiator_r
+            disc = b * b - c0
+            if disc >= 0.0:
+                sq = math.sqrt(disc)
+                for t in (-b - sq, -b + sq):
+                    if t > 0.0 and (self.y + t * c) <= self.platform_y + 1.0:
+                        best = min(best, t - 2.0)
+            if c > 0.15 and self.slot_x:                 # rear platform wing line
                 t = (self.platform_y - self.y) / c
                 px = self.x + s * t
                 if t > 0 and abs(px) <= max(abs(v) for v in self.slot_x.values()) + 8:
@@ -123,7 +175,8 @@ class SimWorld:
                 s, c = math.sin(math.radians(self.psi)), math.cos(math.radians(self.psi))
                 nx, ny = self.x + s * lin * dt, self.y + c * lin * dt
                 hit = any(math.hypot(nx - ox, ny - oy) < rad + 7.0 for ox, oy, rad in self.obstacles)
-                if hit:
+                in_radiator = ny <= self.platform_y + 1.0 and math.hypot(nx, ny - self.platform_y) < self.radiator_r + 4.0
+                if hit or in_radiator:
                     self.collisions += 1
                 elif abs(nx) < 125 and -125 < ny < self.platform_y - 3:
                     self.x, self.y = nx, ny
@@ -152,11 +205,17 @@ class SimWorld:
             rx, ry = self.x + s * self.cfg["mission"]["place_distance_cm"], self.y + c * self.cfg["mission"]["place_distance_cm"]
             n = self.held
             slot_x = self.slot_x.get(n)
-            if slot_x is not None and abs(rx - slot_x) < 4.5 and self.platform_y - ry < 8:
+            slot_y = self.slot_y.get(n, self.platform_y)
+            if slot_x is not None and math.hypot(rx - slot_x, ry - slot_y) < 6.0:
                 self.placed[n] = n
             else:                                        # not at its own slot: it falls on the floor
                 self.dropped_wrong.append(n)
-                self.bottles[n] = (rx, min(ry, self.platform_y - 6))
+                ry = min(ry, self.platform_y - 6)
+                dist = math.hypot(rx, ry - self.platform_y)
+                if dist < self.radiator_r + 3.0:
+                    scale = (self.radiator_r + 4.0) / max(dist, 1e-3)
+                    rx, ry = rx * scale, self.platform_y + (ry - self.platform_y) * scale
+                self.bottles[n] = (rx, ry)
             self.held = None
 
     # ------------------------------------------------------------------ camera
@@ -179,39 +238,57 @@ class SimWorld:
             for n, (bx, by) in self.bottles.items():
                 f, r = self._rel(bx, by)
                 if f > 4.0:
-                    items.append((f, "b", n, r))
-            # platform board (drawn as one wide strip) and cards
-            ys = self.platform_y
-            s, c = math.sin(math.radians(self.psi)), math.cos(math.radians(self.psi))
+                    items.append((f, "b", n, r, 1.0))
+            # Solid curved metallic radiator arch panels at (0, platform_y), radius self.radiator_r
+            n_seg = 24
+            for i in range(n_seg):
+                a0 = math.pi * i / n_seg
+                a1 = math.pi * (i + 1) / n_seg
+                am = 0.5 * (a0 + a1)
+                fm, _ = self._rel(self.radiator_r * math.cos(am), self.platform_y - self.radiator_r * math.sin(am))
+                if fm > 3.0:
+                    items.append((fm + 0.02, "rad", a0, a1, i))
+            # Slot cards positioned on the workbench outer drop-spot rim
             for n, sx in self.slot_x.items():
-                f, r = self._rel(sx, ys)
-                if f > 4.0:
-                    items.append((f + 0.01, "m", n, r))
+                sy = self.slot_y.get(n, self.platform_y)
+                f, r = self._rel(sx, sy)
+                if f <= 4.0:
+                    continue
+                nx, ny = self.slot_normal.get(n, (0.0, -1.0))
+                vx, vy = self.x - sx, self.y - sy
+                vd = max(1e-3, math.hypot(vx, vy))
+                facing = (nx * vx + ny * vy) / vd
+                if facing >= 0.25:
+                    items.append((f, "m", n, r, facing))
             items.sort(key=lambda t: -t[0])
-            board_drawn = False
-            for f, kind, n, r in items:
-                if kind == "m":
-                    if not board_drawn:
-                        self._draw_board(frame)
-                        board_drawn = True
-                    self._draw_card(frame, n, f, r)
+            for _, kind, a, b, c_arg in items:
+                if kind == "rad":
+                    self._draw_radiator_strip(frame, a, b, int(c_arg))
+                elif kind == "m":
+                    self._draw_card(frame, a, _, b, c_arg)
                 else:
-                    self._draw_bottle(frame, n, f, r)
-            if not board_drawn:
-                pass
+                    self._draw_bottle(frame, a, _, b)
             frame += self.rng.normal(0, 0.008, frame.shape).astype(np.float32)
             return (np.clip(frame, 0, 1) * 255).astype(np.uint8)
 
-    def _draw_board(self, frame):
-        xs = [min(self.slot_x.values()) - 6, max(self.slot_x.values()) + 6]
-        pts = []
-        for x in xs:
-            f, r = self._rel(x, self.platform_y)
-            f = max(f, 3.0)
-            pts.append((self._project(f, r, 0.0), self._project(f, r, 9.0)))
-        (a0, a1), (b0, b1) = pts
-        poly = np.array([a0, a1, b1, b0], np.int32)
-        cv2.fillPoly(frame, [poly], (0.36, 0.48, 0.60))   # light-wood board (BGR)
+    def _draw_radiator_strip(self, frame, a0, a1, idx):
+        x0, y0 = self.radiator_r * math.cos(a0), self.platform_y - self.radiator_r * math.sin(a0)
+        x1, y1 = self.radiator_r * math.cos(a1), self.platform_y - self.radiator_r * math.sin(a1)
+        f0, r0 = self._rel(x0, y0)
+        f1, r1 = self._rel(x1, y1)
+        if f0 <= 2.5 and f1 <= 2.5:
+            return
+        f0, f1 = max(f0, 2.5), max(f1, 2.5)
+        pts = [self._project(f0, r0, 0.0), self._project(f0, r0, 9.0),
+               self._project(f1, r1, 9.0), self._project(f1, r1, 0.0)]
+        poly = np.array(pts, np.int32)
+        shade = 0.26 + 0.08 * math.sin(0.5 * (a0 + a1)) + (0.03 if idx % 2 == 0 else -0.02)
+        col = (shade + 0.03, shade + 0.01, shade - 0.01)      # cool steel BGR
+        cv2.fillPoly(frame, [poly], col)
+        cv2.line(frame, (int(pts[0][0]), int(pts[0][1])), (int(pts[1][0]), int(pts[1][1])),
+                 (0.18, 0.20, 0.22), 1, cv2.LINE_AA)
+        cv2.line(frame, (int(pts[1][0]), int(pts[1][1])), (int(pts[2][0]), int(pts[2][1])),
+                 (0.45, 0.44, 0.42), 1, cv2.LINE_AA)
 
     def _hand_digit(self, n, ink, paper, size=96):
         """A handwritten-looking number (script font) on a patch - like the real labels."""
@@ -223,21 +300,25 @@ class SimWorld:
         cv2.putText(img, t, ((size - tw) // 2, (size + th) // 2), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, sc, ink, 5, cv2.LINE_AA)
         return img
 
-    def _draw_card(self, frame, n, f, r):
-        if self.cfg["vision"].get("detector") == "handwritten":          # red number on the platform
-            w_px = self.f_px * self.cfg["vision"].get("slot_digit_cm", 4.0) * 1.6 / f
-            if w_px < 6 or w_px > 2500:
+    def _draw_card(self, frame, n, f, r, facing=1.0):
+        f_scale = max(0.48, min(1.0, facing))
+        if self.cfg["vision"].get("detector") == "handwritten":          # red number on the outer rim
+            # Script font glyphs occupy ~60.5% of the square patch height, so 1.653x patch = true slot_digit_cm digit height
+            h_px = self.f_px * self.cfg["vision"].get("slot_digit_cm", 4.0) * 1.653 / f
+            w_px = h_px * 0.72 * f_scale
+            if h_px < 6 or w_px < 5 or h_px > 2500:
                 return
-            cx, cy = self._project(f, r, 4.5)
-            patch = cv2.resize(self._hand_digit(n, (40, 40, 215), (196, 198, 200)), (int(w_px), int(w_px)),
+            cx, cy = self._project(f, r, 3.8)
+            patch = cv2.resize(self._hand_digit(n, (40, 40, 215), (196, 198, 200)), (int(w_px), int(h_px)),
                                interpolation=cv2.INTER_AREA)
-            self._blit(frame, patch.astype(np.float32) / 255.0, int(cx - w_px / 2), int(cy - w_px / 2))
+            self._blit(frame, patch.astype(np.float32) / 255.0, int(cx - w_px / 2), int(cy - h_px / 2))
             return
-        w_px = self.f_px * self.card_w / f
-        h_px = w_px * 0.668
-        if w_px < 6 or w_px > 2500:
+        w_full = self.f_px * self.card_w / f
+        w_px = w_full * f_scale
+        h_px = w_full * 0.668
+        if w_px < 5 or h_px < 5 or h_px > 2500:
             return
-        cx, cy = self._project(f, r, 4.5)
+        cx, cy = self._project(f, r, 3.8)
         patch = self.factory.label_patch(n)
         patch = cv2.resize(patch, (max(4, int(w_px)), max(3, int(h_px))), interpolation=cv2.INTER_AREA)
         x0, y0 = int(cx - patch.shape[1] / 2), int(cy - patch.shape[0] / 2)

@@ -2,7 +2,8 @@
 
 > **Target Platform:** Raspberry Pi 4 (4× ARM Cortex-A72, CPU-only, 64-bit OS, Python ≥ 3.11)  
 > **Scope:** End-to-end perception, OOD distractor rejection, 1–3 digit printed label reading, live `workbench-format.png` homography overlay onto the physical workbench, and 1-camera → 2-camera transition.  
-> **Related Docs:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/scratchpad.md`](scratchpad.md)
+> **Implementation Status:** Core pipeline **implemented & benchmarked** on Apple M4 Pro (`mps`): `YOLO26n` (`vial`/`ood` `0` OOD false positives, `0.976` val / `0.919` test mAP50-95) exported to ONNX + NCNN, `96 KB` 3-layer `DigitCNN` (`61/61 = 100.0%`), `123`-node `WorkbenchOverlay` (`41` inliers / `2.39 px` RMSE), and `78` automated tests passing. See [`docs/DOCUMENTATION.md`](DOCUMENTATION.md).  
+> **Related Docs:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/DOCUMENTATION.md`](DOCUMENTATION.md) · [`docs/scratchpad.md`](scratchpad.md)
 
 ---
 

@@ -19,6 +19,7 @@
      LIM <cm>              -> forward obstacle limit (clamped 5.0..60.0 cm)
      STOP | ESTOP | CLEAR  -> halt / latch E-stop / clear latch
 */
+
 #include <AFMotor.h>
 #include <avr/wdt.h>
 #include <ctype.h>

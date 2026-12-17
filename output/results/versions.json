@@ -1,0 +1,140 @@
+[
+  {
+    "version": "v1_yolo26n_416_ood52",
+    "date": "2026-12-16",
+    "model": "yolo26n.pt",
+    "imgsz": 416,
+    "epochs": 60,
+    "duration_sec": 1139.8,
+    "dataset": "16 real (11/3/2) + 1000 synth tabletop + 52 curated OODs (50% labeled)",
+    "notes": "Baseline camera-frame Stage 1 vial vs OOD detector with zero workbench synthesis.",
+    "best_epoch": {
+      "epoch": 49,
+      "precision": 0.9807,
+      "recall": 1.0,
+      "mAP50": 0.995,
+      "mAP50_95": 0.9637
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "hard_ood": {
+        "images": 40,
+        "vial_recall": 1.0,
+        "ood_recall": 0.9881,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.11,
+      "vial_detector.onnx": 9.26,
+      "vial_detector_ncnn_model": 4.69
+    },
+    "path": "v1_yolo26n_416_ood52"
+  },
+  {
+    "version": "v2_yolo26n_416_refined",
+    "date": "2026-12-16",
+    "model": "yolo26n.pt",
+    "imgsz": 416,
+    "epochs": 80,
+    "duration_sec": 1513.0,
+    "dataset": "16 real (8x train oversample) + 1000 synth train + 120 val (3 real + 117 unseen OOD) + 40 Hard-OOD",
+    "notes": "Refined v2: 120-img val split, 8x real oversampling, AdamW+cos_lr, batch=32, mosaic=0.65, close_mosaic=20, erasing=0.15, ONNX NMS dedup.",
+    "best_epoch": {
+      "epoch": 68,
+      "precision": 0.9664,
+      "recall": 0.9596,
+      "mAP50": 0.9819,
+      "mAP50_95": 0.9161
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "hard_ood": {
+        "images": 40,
+        "vial_recall": 1.0,
+        "ood_recall": 0.9881,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.11,
+      "vial_detector.onnx": 9.26,
+      "vial_detector_ncnn_model": 4.69
+    },
+    "path": "v2_yolo26n_416_refined"
+  },
+  {
+    "version": "v3_yolo11n_512_refined",
+    "date": "2026-12-16",
+    "model": "yolo11n.pt",
+    "imgsz": 512,
+    "epochs": 80,
+    "duration_sec": 2423.4,
+    "dataset": "16 real (10x train oversample) + 1500 synth train (45% printed, vis>=45%) + 120 val + 40 Hard-OOD",
+    "notes": "v3: YOLO11n@512 (native NMS), visibility>=45% occlusion filter, 45% printed vials, cls=0.8, 1500 synth + 10x real.",
+    "best_epoch": {
+      "epoch": 70,
+      "precision": 0.9921,
+      "recall": 0.9817,
+      "mAP50": 0.9929,
+      "mAP50_95": 0.9338
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "hard_ood": {
+        "images": 40,
+        "vial_recall": 1.0,
+        "ood_recall": 0.9881,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.2,
+      "vial_detector.onnx": 10.06,
+      "vial_detector_ncnn_model": 5.09
+    },
+    "path": "v3_yolo11n_512_refined"
+  }
+]

@@ -8,10 +8,12 @@ status (seen | target | picked | delivered | verified | failed).
 World position comes from dead reckoning (Navigator.pose) + camera bearing + range estimate - ArUco floor
 markers are not used, so positions drift slowly; they are refreshed every time the object is seen again.
 """
+import json
 import math
 import sqlite3
 import threading
 import time
+from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS objects(
@@ -19,6 +21,24 @@ CREATE TABLE IF NOT EXISTS objects(
     target INTEGER, confidence REAL, last_seen REAL, status TEXT, PRIMARY KEY(run_id, key));
 """
 STATUS_ORDER = ("seen", "target", "picked", "delivered", "verified", "failed")
+
+
+def _load_workbench_edges(platform_y=80.0):
+    p = Path(__file__).resolve().parent.parent / "data" / "workbench_map.json"
+    if not p.exists():
+        return {}, 20.0
+    try:
+        wb = json.loads(p.read_text(encoding="utf-8"))
+        cyl_r = float((wb.get("cylinder") or {}).get("radius_cm", 22.09))
+        rad_r = max(12.0, cyl_r - 2.0)
+        edges = {
+            int(n["id"]): (round(float(n["x_cm"]), 1), round(platform_y - float(n["y_cm"]), 1))
+            for n in (wb.get("nodes") or [])
+            if n.get("x_cm") is not None and n.get("y_cm") is not None
+        }
+        return edges, rad_r
+    except Exception:
+        return {}, 20.0
 
 
 class ObjectRegistry:
@@ -31,6 +51,8 @@ class ObjectRegistry:
         self.stale_unread_s = stale_unread_s
         self._last_save = 0.0
         self.targets = None                     # set of numbers or None (= any)
+        self.platform_y = 80.0
+        self.workbench_edges, self.radiator_r = _load_workbench_edges(self.platform_y)
 
     # ------------------------------------------------------------------ updates
     @staticmethod
@@ -53,11 +75,18 @@ class ObjectRegistry:
                         self.objects.pop(self._key(kind, None, tid), None)
                     rng, brg = d.get("range_cm_est"), d.get("bearing_deg")
                     o = self.objects.get(key) or {"kind": kind, "number": n, "status": "seen", "first_seen": now}
-                    if rng is not None and brg is not None:
+                    if kind == "slot" and n is not None and int(n) in self.workbench_edges:
+                        o["world_x"], o["world_y"] = self.workbench_edges[int(n)]
+                    elif rng is not None and brg is not None:
                         a = math.radians(h0 + brg)
                         wx, wy = x0 + rng * math.sin(a), y0 + rng * math.cos(a)
                         if "world_x" in o and o["status"] not in ("picked",):
                             wx, wy = 0.6 * o["world_x"] + 0.4 * wx, 0.6 * o["world_y"] + 0.4 * wy   # smooth
+                        if kind == "bottle" and o["status"] != "picked" and wy <= self.platform_y + 1.0:
+                            rad = math.hypot(wx, wy - self.platform_y)
+                            if rad < self.radiator_r:
+                                scale = (self.radiator_r + 1.5) / max(rad, 1e-3)
+                                wx, wy = wx * scale, self.platform_y + (wy - self.platform_y) * scale
                         if o["status"] != "picked":
                             o["world_x"], o["world_y"] = round(wx, 1), round(wy, 1)
                     o.update(track_id=tid, number=n, last_seen=now,
@@ -77,6 +106,8 @@ class ObjectRegistry:
             o["status"] = status
             if pos is not None:
                 o["world_x"], o["world_y"] = round(pos[0], 1), round(pos[1], 1)
+            elif number is not None and int(number) in self.workbench_edges and (kind == "slot" or status in ("delivered", "verified")):
+                o["world_x"], o["world_y"] = self.workbench_edges[int(number)]
         self.save()
 
     def reset(self, targets=None):

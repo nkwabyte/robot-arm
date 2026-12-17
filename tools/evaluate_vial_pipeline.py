@@ -112,7 +112,9 @@ def evaluate_all(out_vis: Path, vial_onnx: Path, digit_onnx: Path, map_path: Pat
     wb_map = json.loads(map_path.read_text(encoding="utf-8"))
     vids = wb_map["valid_ids"]
 
-    backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
+    from main.settings import load_config
+    imgsz = int(load_config()["vision"].get("yolo_imgsz", 416))
+    backend = OnnxBoxBackend(vial_onnx, imgsz=imgsz, conf=0.35)
     reader = PrintedDigitReader(digit_onnx, valid_ids=vids, min_conf=0.55)
     overlay = WorkbenchOverlay(map_path)
 

@@ -14,6 +14,7 @@ from main.settings import load_config
 from main.vial_detector import OnnxBoxBackend, TrackedVialDetector
 from main.vision import annotate
 from main.webapp import create_app
+from tools.build_workbench_dataset import map_category
 from tools.train_printed_digits import _render_label_bgr, build_training_data
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,32 +191,34 @@ def _box_iou(a: list[int], b: list[int]) -> float:
 
 def test_onnx_vial_detector_on_real_test_images():
     vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
-    test_dir = ROOT / "data" / "dataset_vial_yolo" / "images" / "test"
-    if not vial_onnx.exists() or not test_dir.exists():
-        pytest.skip("vial_detector.onnx or test dataset not present locally")
+    coco_test = ROOT / "data" / "dataset" / "RobotArm.v1i.coco-segmentation" / "test"
+    ann_file = coco_test / "_annotations.coco.json"
+    if not vial_onnx.exists() or not ann_file.exists():
+        pytest.skip("vial_detector.onnx or Roboflow COCO test set not present locally")
 
-    backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
+    coco = json.loads(ann_file.read_text(encoding="utf-8"))
+    cats = {c["id"]: map_category(c["name"]) for c in coco.get("categories", [])}
+    imgs = {im["id"]: im for im in coco.get("images", [])}
+    gt_oods_by_img: dict[int, list[list[int]]] = {iid: [] for iid in imgs}
+    for ann in coco.get("annotations", []):
+        if cats.get(ann["category_id"]) == 1:
+            x, y, bw, bh = ann["bbox"]
+            gt_oods_by_img[ann["image_id"]].append([
+                int(round(x)), int(round(y)), int(round(x + bw)), int(round(y + bh)),
+            ])
+
+    imgsz = int(load_config()["vision"].get("yolo_imgsz", 416))
+    backend = OnnxBoxBackend(vial_onnx, imgsz=imgsz, conf=0.35)
     saw_ood = False
-    for img_path in sorted(test_dir.glob("*")):
+    for iid in sorted(imgs):
+        img_path = coco_test / imgs[iid]["file_name"]
         im = cv2.imread(str(img_path))
         preds = backend.predict(im)
         vial_preds = [d["box"] for d in preds if d["kind"] == "vial"]
         ood_preds = [d["box"] for d in preds if d["kind"] == "ood"]
         assert len(vial_preds) >= 1, f"No vials detected on {img_path.name}"
 
-        lbl_path = ROOT / "data" / "dataset_vial_yolo" / "labels" / "test" / f"{img_path.stem}.txt"
-        H, W = im.shape[:2]
-        gt_oods = []
-        for line in lbl_path.read_text(encoding="utf-8").splitlines():
-            parts = line.strip().split()
-            if len(parts) == 5 and int(parts[0]) == 1:
-                xc, yc, bw, bh = [float(x) for x in parts[1:]]
-                gt_oods.append([
-                    int(round((xc - bw / 2.0) * W)),
-                    int(round((yc - bh / 2.0) * H)),
-                    int(round((xc + bw / 2.0) * W)),
-                    int(round((yc + bh / 2.0) * H)),
-                ])
+        gt_oods = gt_oods_by_img[iid]
         if gt_oods:
             saw_ood = True
             assert len(ood_preds) >= 1, f"OOD not detected on {img_path.name}"
@@ -235,12 +238,20 @@ def test_webapp_static_assets_and_csp():
         assert r_idx.status_code == 200
         assert "/assets/app.css" in r_idx.text
         assert "/assets/app.js" in r_idx.text
+        assert "/assets/logo.svg" in r_idx.text
+        assert 'href="/classic"' in r_idx.text
         csp_idx = r_idx.headers.get("Content-Security-Policy", "")
         assert "script-src 'self'" in csp_idx and "'unsafe-inline'" not in csp_idx.split("script-src")[1]
 
         r_cls = cli.get("/classic")
         assert r_cls.status_code == 200
+        assert 'href="/"' in r_cls.text
+        assert "/assets/logo.svg" in r_cls.text
         assert "script-src 'self' 'unsafe-inline'" in r_cls.headers.get("Content-Security-Policy", "")
+
+        r_logo = cli.get("/assets/logo.svg")
+        assert r_logo.status_code == 200
+        assert "svg" in r_logo.content_type and b"<svg" in r_logo.data
 
         r_css = cli.get("/assets/app.css")
         assert r_css.status_code == 200 and len(r_css.data) > 1000
@@ -248,6 +259,9 @@ def test_webapp_static_assets_and_csp():
 
         r_js = cli.get("/assets/app.js")
         assert r_js.status_code == 200 and len(r_js.data) > 1000
+        for mod in ("state.js", "api.js", "camera.js", "map.js", "controls.js", "layout.js"):
+            r_mod = cli.get(f"/assets/js/{mod}")
+            assert r_mod.status_code == 200 and "javascript" in r_mod.content_type
     finally:
         robot.shutdown()
 
@@ -263,6 +277,8 @@ def test_webapp_sse_snapshot_and_workbench_map():
         r_map = cli.get("/api/workbench/map", headers=hdr).get_json()
         assert r_map["ok"] is True
         assert len(r_map["nodes"]) == 123
+        assert r_map["cylinder"] and "radius_cm" in r_map["cylinder"]
+        assert r_map["grid_pitch_cm"] == 10.0
 
         r_sse = cli.get("/api/events?once=1", headers=hdr)
         assert r_sse.status_code == 200
@@ -382,3 +398,41 @@ def test_config_motor_trim_and_battery_toggle():
         assert robot.ctrl._battery(600) == (None, None)
     finally:
         robot.shutdown()
+
+
+def test_wokwi_simulation_files_valid():
+    wdir = ROOT / "arduino" / "robot"
+    diag = json.loads((wdir / "diagram.json").read_text(encoding="utf-8"))
+    parts = {p["id"]: p for p in diag["parts"]}
+    assert parts["uno"]["type"] == "wokwi-arduino-uno"
+    assert parts["sonar"]["type"] == "wokwi-hc-sr04"
+    assert parts["batt_pot"]["type"] == "wokwi-potentiometer"
+    assert parts["sr1"]["type"] == "wokwi-74hc595"
+
+    pairs = set()
+    for src, dst, *_ in diag["connections"]:
+        s_id, d_id = src.split(":", 1)[0], dst.split(":", 1)[0]
+        assert s_id in parts and d_id in parts, f"Unknown endpoint in {src} -> {dst}"
+        pairs.add((src, dst))
+        pairs.add((dst, src))
+
+    # Critical robot.ino + AFMotor.h wiring invariants
+    for expected in (
+        ("sonar:TRIG", "uno:A0"),
+        ("sonar:ECHO", "uno:A1"),
+        ("batt_pot:SIG", "uno:A2"),
+        ("uno:12", "sr1:STCP"),
+        ("uno:4", "sr1:SHCP"),
+        ("uno:7", "sr1:OE"),
+        ("uno:8", "sr1:DS"),
+        ("uno:11", "m1_pwm:A"),
+        ("uno:3", "m2_pwm:A"),
+        ("uno:5", "m3_pwm:A"),
+        ("uno:6", "m4_pwm:A"),
+    ):
+        assert expected in pairs, f"Missing expected Wokwi connection {expected}"
+
+    assert "Adafruit Motor Shield library" in (wdir / "libraries.txt").read_text(encoding="utf-8")
+    toml_txt = (wdir / "wokwi.toml").read_text(encoding="utf-8")
+    assert "rfc2217ServerPort = 4000" in toml_txt
+    assert (wdir / "wokwi_test.yaml").exists()

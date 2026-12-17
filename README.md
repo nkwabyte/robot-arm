@@ -9,7 +9,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 - **Voice & Advisory AI:** Offline speech-to-text (`faster-whisper` / `openai-whisper` / `vosk`), TTS (`piper` / `espeak-ng`), deterministic command parser, and optional Ollama (`qwen2.5:1.5b`) high-level planner.
 - **Dual-Layer Safety:** `SafetyGuard` validator on the Raspberry Pi + independent firmware limits on the Arduino UNO (move timeout, `5 cm` ultrasonic obstacle floor, `3 s` comms watchdog, latched E-stop).
 
-> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full system design, [`docs/vision_model_plan.md`](docs/vision_model_plan.md) for the Raspberry Pi 4 vision & workbench-overlay plan, and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/software upgrade checklist.
+> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for system design, [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) for setup/runbooks & full changelog, [`docs/vision_model_plan.md`](docs/vision_model_plan.md) for Raspberry Pi 4 vision architecture, and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/calibration checklist.
 
 ---
 
@@ -19,7 +19,7 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 |---|---|
 | `run.py` | Main entry point (`--simulate`, `--autostart`, `--console`, `--display`, `--port`, `--token`, `--camera`) |
 | `config.json` | Runtime configuration (speeds, motor map, arm limits/poses/IK, vision, mission, monitor, web, voice, LLM) |
-| `arduino/robot/robot.ino` | Arduino UNO firmware `v1.1` (HW-130/L293D motor shield, HC-SR04, battery ADC, serial JSON protocol) |
+| `arduino/robot/` | Arduino UNO firmware `v2.0` (`robot.ino`), HW-130 pin/protocol docs (`info.md`), and Wokwi virtual simulation (`diagram.json`, `wokwi.toml`, `wokwi_test.yaml`) |
 | `arduino/info.md` | Arduino pin mapping, serial protocol reference, and flashing instructions |
 | `main/` | Python package: `app`, `arm`, `bytetrack`, `commands`, `controller`, `digits`, `handwritten`, `ik`, `local_llm`, `memory`, `mission`, `monitor`, `navigation`, `pca9685`, `planner`, `printed_digits`, `registry`, `rgb_light`, `safety`, `serial_link`, `settings`, `sim`, `speech`, `targeting`, `vial_detector`, `vision`, `voice`, `webapp`, `workbench` |
 | `main/static/` | Offline Tailwind CSS v4 dashboard (`index.html`, `src/input.css`, compiled `assets/app.css`, `assets/app.js`) + `classic.html` (`/classic`) |
@@ -27,8 +27,8 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
 | `tools/` | `extract_workbench_map.py`, `build_workbench_dataset.py`, `train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `evaluate_vial_pipeline.py`, `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
 | `scripts/` | Operational lifecycle scripts: `start_robot.sh`, `dev_sim.sh`, `setup_pi.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, and `fef4sd-robot.service` |
-| `tests/` | Pytest suite (`75` unit & integration tests) |
-| `docs/` | `ARCHITECTURE.md`, `vision_model_plan.md`, `scratchpad.md` (upgrade plan), and `CHANGES.md` |
+| `tests/` | Pytest suite (`78` unit & integration tests) |
+| `docs/` | `ARCHITECTURE.md`, `DOCUMENTATION.md` (runbook + consolidated changelog), `vision_model_plan.md`, and `scratchpad.md` |
 
 ---
 
@@ -140,6 +140,6 @@ docker compose --profile tunnel up -d
 
 ## 6. Current Limitations & Upgrade Roadmap
 
-- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`75` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
+- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`78` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
 - Ultrasonic-only obstacle sensing (`HC-SR04`) can miss thin/clear glass vials at oblique angles and has no side/rear coverage.
 - See [`docs/scratchpad.md`](docs/scratchpad.md) for the complete electrical, firmware, IK, vision, and code-structure upgrade checklist.
