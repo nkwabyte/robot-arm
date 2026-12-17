@@ -44,8 +44,12 @@ else
   info "I2C OK (/dev/i2c-1)"
 fi
 
-if ls /dev/ttyACM* /dev/ttyUSB* >/dev/null 2>&1; then
-  info "Arduino serial device(s): $(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | tr '\n' ' ')"
+SERIAL_DEVS=()
+for d in /dev/ttyACM* /dev/ttyUSB*; do
+  [[ -e "$d" ]] && SERIAL_DEVS+=("$d")
+done
+if [[ "${#SERIAL_DEVS[@]}" -gt 0 ]]; then
+  info "Arduino serial device(s): ${SERIAL_DEVS[*]}"
 else
   warn "No /dev/ttyACM* or /dev/ttyUSB* serial device detected"
 fi

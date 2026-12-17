@@ -199,8 +199,12 @@ echo ""
 echo "[5/5] Hardware Interfaces"
 if [[ "$(uname -s)" == "Linux" ]]; then
   [[ -e /dev/i2c-1 ]] && ok "I2C bus: /dev/i2c-1" || warn "I2C bus /dev/i2c-1 not found"
-  if ls /dev/ttyACM* /dev/ttyUSB* >/dev/null 2>&1; then
-    ok "Arduino serial: $(ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null | tr '\n' ' ')"
+  SERIAL_DEVS=()
+  for d in /dev/ttyACM* /dev/ttyUSB*; do
+    [[ -e "$d" ]] && SERIAL_DEVS+=("$d")
+  done
+  if [[ "${#SERIAL_DEVS[@]}" -gt 0 ]]; then
+    ok "Arduino serial: ${SERIAL_DEVS[*]}"
   else
     warn "No /dev/ttyACM* or /dev/ttyUSB* serial device detected"
   fi
