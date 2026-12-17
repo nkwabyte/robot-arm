@@ -238,12 +238,20 @@ def test_webapp_static_assets_and_csp():
         assert r_idx.status_code == 200
         assert "/assets/app.css" in r_idx.text
         assert "/assets/app.js" in r_idx.text
+        assert "/assets/logo.svg" in r_idx.text
+        assert 'href="/classic"' in r_idx.text
         csp_idx = r_idx.headers.get("Content-Security-Policy", "")
         assert "script-src 'self'" in csp_idx and "'unsafe-inline'" not in csp_idx.split("script-src")[1]
 
         r_cls = cli.get("/classic")
         assert r_cls.status_code == 200
+        assert 'href="/"' in r_cls.text
+        assert "/assets/logo.svg" in r_cls.text
         assert "script-src 'self' 'unsafe-inline'" in r_cls.headers.get("Content-Security-Policy", "")
+
+        r_logo = cli.get("/assets/logo.svg")
+        assert r_logo.status_code == 200
+        assert "svg" in r_logo.content_type and b"<svg" in r_logo.data
 
         r_css = cli.get("/assets/app.css")
         assert r_css.status_code == 200 and len(r_css.data) > 1000
@@ -266,6 +274,8 @@ def test_webapp_sse_snapshot_and_workbench_map():
         r_map = cli.get("/api/workbench/map", headers=hdr).get_json()
         assert r_map["ok"] is True
         assert len(r_map["nodes"]) == 123
+        assert r_map["cylinder"] and "radius_cm" in r_map["cylinder"]
+        assert r_map["grid_pitch_cm"] == 10.0
 
         r_sse = cli.get("/api/events?once=1", headers=hdr)
         assert r_sse.status_code == 200

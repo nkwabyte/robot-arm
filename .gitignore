@@ -65,3 +65,14 @@ output/*.png
 node_modules/
 arduino/robot/build/
 
+.claude/
+.gemini/
+.agents/
+.agent/
+.codex/
+
+CLAUDE.md
+GEMINI.md
+AGENT.md
+
+

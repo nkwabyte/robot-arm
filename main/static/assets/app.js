@@ -16,6 +16,57 @@ let sse = null;
 let pollTimer = null;
 let wbMapData = null;
 let activeMapTab = "floor";
+let floorWbOn = true;
+let hoveredWbId = null;
+const floorCam = { zoom: 1, panX: 0, panY: 0 };
+const wbCam = { zoom: 1, panX: 0, panY: 0 };
+let floorLastSpan = 120;
+let wbLastDragDist = 0;
+
+const WB_COLORS = {
+  pink: "#c400b8",   // inner arc 1-11 (magenta)
+  blue: "#4e97d1",   // outer arc 21-31 (cerulean blue)
+  red: "#e02424",    // special markers 105, 109, 206, 208
+  green: "#6fa838",  // cartesian drop grid (74 nodes)
+  grey: "#7f858a",   // cartesian intersections (23 nodes)
+};
+const WB_GROUP_NAMES = {
+  pink: "pink inner",
+  blue: "blue outer",
+  red: "red collar",
+  green: "green grid",
+  grey: "grey grid",
+};
+
+function wbGroup(n) {
+  const raw = String((n && (n.group || n.zone)) || "").toLowerCase();
+  if (raw.includes("pink")) return "pink";
+  if (raw.includes("blue")) return "blue";
+  if (raw.includes("red")) return "red";
+  if (raw.includes("green")) return "green";
+  if (raw.includes("grey") || raw.includes("gray")) return "grey";
+  const id = Number(n && n.id);
+  if (id >= 1 && id <= 11) return "pink";
+  if (id >= 21 && id <= 31) return "blue";
+  if (id === 105 || id === 109 || id === 206 || id === 208) return "red";
+  return "green";
+}
+
+function wbGroupForId(id) {
+  const num = Number(id);
+  if (wbMapData && Array.isArray(wbMapData.nodes)) {
+    const found = wbMapData.nodes.find((n) => Number(n.id) === num);
+    if (found) return wbGroup(found);
+  }
+  if (num >= 1 && num <= 11) return "pink";
+  if (num >= 21 && num <= 31) return "blue";
+  if (num === 105 || num === 109 || num === 206 || num === 208) return "red";
+  return "green";
+}
+
+function wbColorForId(id) {
+  return WB_COLORS[wbGroupForId(id)] || WB_COLORS.green;
+}
 
 const esc = (t) =>
   String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -52,7 +103,7 @@ async function api(path, body) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (r.status === 401) {
-      gate(true);
+      gate(true, TOKEN ? "Invalid access code — verify terminal token and try again." : "");
       return { ok: false, reason: "access code required" };
     }
     lastRttMs = Math.round(performance.now() - t0);
@@ -62,15 +113,21 @@ async function api(path, body) {
   }
 }
 
-function gate(on) {
+function gate(on, errMsg = "") {
   const g = $("#gate");
+  const err = $("#gateErr");
   g.classList.toggle("hidden", !on);
   g.classList.toggle("grid", on);
+  if (err) {
+    err.textContent = errMsg;
+    err.classList.toggle("hidden", !errMsg);
+  }
   if (on) $("#gateCode").focus();
 }
 
 $("#gateBtn").onclick = () => {
   TOKEN = $("#gateCode").value.trim();
+  if (!TOKEN) return gate(true, "Enter an access code to continue.");
   sessionStorage.setItem("fef4sd_tok", TOKEN);
   gate(false);
   startCam();
@@ -137,18 +194,25 @@ $("#stopBtn").onclick = () => api("/api/manual", { cmd: "stop" });
 $("#setHome").onclick = () => act("/api/home/set", {}).then((r) => r && r.ok && toast("Home origin updated", "ok"));
 
 /* ---------------- quick target vial pills */
-[1, 2, 3, 6, 26, 407].forEach((n) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-2 py-0.5 font-mono text-[10.5px] text-[#d7dde6] hover:border-[#f2a516]";
-  b.textContent = "#" + n;
-  b.onclick = () => {
-    const cur = ($("#targets").value.match(/\d+/g) || []).map(Number);
-    const next = cur.includes(n) ? cur.filter((v) => v !== n) : [...cur, n];
-    $("#targets").value = next.join(" ");
-  };
-  $("#quickTargets").appendChild(b);
-});
+function renderQuickTargetPills() {
+  const host = $("#quickTargets");
+  if (!host) return;
+  host.innerHTML = "";
+  [1, 2, 3, 6, 26, 407].forEach((n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "inline-flex items-center gap-1.5 cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-2.5 py-1.5 font-mono text-xs text-[#d7dde6] transition hover:border-[#f2a516]";
+    const dotCol = wbColorForId(n);
+    b.innerHTML = `<span class="h-2 w-2 rounded-full" style="background:${dotCol}"></span><span>#${n}</span>`;
+    b.onclick = () => {
+      const cur = ($("#targets").value.match(/\d+/g) || []).map(Number);
+      const next = cur.includes(n) ? cur.filter((v) => v !== n) : [...cur, n];
+      $("#targets").value = next.join(" ");
+    };
+    host.appendChild(b);
+  });
+}
+renderQuickTargetPills();
 
 /* ---------------- voice & AI planner */
 const sendCmd = () => {
@@ -167,7 +231,7 @@ $("#cmdIn").onkeydown = (e) => {
 ["start mission", "stop mission", "auto mode", "manual mode", "pick object", "status report", "return home"].forEach((t) => {
   const b = document.createElement("button");
   b.type = "button";
-  b.className = "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-2.5 py-1 font-mono text-[11px] hover:border-[#f2a516]";
+  b.className = "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-2.5 py-1.5 font-mono text-xs hover:border-[#f2a516]";
   b.textContent = t;
   b.onclick = () => api("/api/command", { text: t }).then((r) => r && r.reason && toast(r.reason, r.ok === false ? "warn" : "ok"));
   $("#quick").appendChild(b);
@@ -216,17 +280,24 @@ $("#wbTargetClr").onclick = () => {
   $("#wbTargetIn").value = "";
   setTargetSpot(null);
 };
-[6, 26, 105, 407].forEach((sid) => {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.className = "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-1.5 py-0.5 font-mono text-[10.5px] hover:border-[#22c3c9]";
-  b.textContent = "#" + sid;
-  b.onclick = () => {
-    $("#wbTargetIn").value = String(sid);
-    setTargetSpot(sid);
-  };
-  $("#wbQuickSpots").appendChild(b);
-});
+function renderQuickDropSpots() {
+  const host = $("#wbQuickSpots");
+  if (!host) return;
+  host.innerHTML = "";
+  [6, 26, 105, 407].forEach((sid) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const dotCol = wbColorForId(sid);
+    b.className = "inline-flex items-center gap-1.5 cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-2.5 py-1.5 font-mono text-xs text-[#d7dde6] transition hover:border-[#22c3c9]";
+    b.innerHTML = `<span class="h-2 w-2 rounded-full" style="background:${dotCol}"></span><span>#${sid}</span>`;
+    b.onclick = () => {
+      $("#wbTargetIn").value = String(sid);
+      setTargetSpot(sid);
+    };
+    host.appendChild(b);
+  });
+}
+renderQuickDropSpots();
 
 let calibMode = false;
 let calibPts = [];
@@ -303,13 +374,13 @@ $("#camBox").addEventListener("click", (e) => {
   const stage = selStage;
   setSel(null);
   api("/api/click", { stage, x, y }).then((res) => {
-    $("#clickMsg").textContent = (res.ok ? "✓ " : "⚠ ") + (res.reason || "");
+    $("#clickMsg").textContent = (res.ok ? "OK: " : "WARN: ") + (res.reason || "");
   });
 });
 
 $("#clickGo").onclick = () =>
   api("/api/mission", { op: "click" }).then((r) => {
-    $("#clickMsg").textContent = (r.ok ? "✓ " : "⚠ ") + r.reason;
+    $("#clickMsg").textContent = (r.ok ? "OK: " : "WARN: ") + r.reason;
   });
 $("#clickClear").onclick = () => {
   setSel(null);
@@ -532,6 +603,7 @@ $("#wasdToggle").onclick = () => {
   wasdOn = !wasdOn;
   if (!wasdOn) stopWasd();
   $("#wasdToggle").textContent = wasdOn ? "WASD ON" : "WASD OFF";
+  $("#wasdToggle").setAttribute("aria-pressed", String(wasdOn));
   $("#wasdToggle").classList.toggle("border-[#f2a516]", wasdOn);
   $("#wasdToggle").classList.toggle("text-[#f2a516]", wasdOn);
 };
@@ -556,23 +628,50 @@ document.addEventListener("keyup", (e) => {
 window.addEventListener("blur", stopWasd);
 
 /* ---------------- map tabs: Floor Map & 123-Node Workbench Blueprint */
-$("#tabMapFloor").onclick = () => {
-  activeMapTab = "floor";
-  $("#floorView").classList.remove("hidden");
-  $("#wbView").classList.add("hidden");
-  $("#tabMapFloor").className = "cursor-pointer bg-[#f2a516] px-2.5 py-0.5 text-[10.5px] font-bold text-[#14100a]";
-  $("#tabMapWb").className = "cursor-pointer border-l border-[#2e3746] px-2.5 py-0.5 text-[10.5px] font-bold text-[#7d8796] hover:text-white";
-  drawMap();
-};
-$("#tabMapWb").onclick = () => {
-  activeMapTab = "workbench";
-  $("#floorView").classList.add("hidden");
-  $("#wbView").classList.remove("hidden");
-  $("#tabMapWb").className = "cursor-pointer bg-[#f2a516] px-2.5 py-0.5 text-[10.5px] font-bold text-[#14100a]";
-  $("#tabMapFloor").className = "cursor-pointer px-2.5 py-0.5 text-[10.5px] font-bold text-[#7d8796] hover:text-white";
-  if (!wbMapData) fetchWorkbenchMap();
-  drawWorkbenchMap();
-};
+function syncZoomUi() {
+  const btn = $("#mapZoomReset");
+  if (!btn) return;
+  const cam = activeMapTab === "workbench" ? wbCam : floorCam;
+  btn.textContent = Math.round(cam.zoom * 100) + "%";
+}
+
+function setMapTab(tab) {
+  activeMapTab = tab;
+  const isFloor = tab === "floor";
+  $("#floorView").classList.toggle("hidden", !isFloor);
+  $("#floorView").classList.toggle("flex", isFloor);
+  $("#wbView").classList.toggle("hidden", isFloor);
+  $("#wbView").classList.toggle("flex", !isFloor);
+  $("#tabMapFloor").setAttribute("aria-selected", String(isFloor));
+  $("#tabMapWb").setAttribute("aria-selected", String(!isFloor));
+  $("#tabMapFloor").className = isFloor
+    ? "cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold text-[#14100a]"
+    : "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-bold text-[#8a95a5] hover:text-white";
+  $("#tabMapWb").className = !isFloor
+    ? "cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold text-[#14100a]"
+    : "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-bold text-[#8a95a5] hover:text-white";
+  syncZoomUi();
+  if (!isFloor && !wbMapData) fetchWorkbenchMap();
+  requestAnimationFrame(() => {
+    if (isFloor) drawMap();
+    else drawWorkbenchMap();
+  });
+}
+
+$("#tabMapFloor").onclick = () => setMapTab("floor");
+$("#tabMapWb").onclick = () => setMapTab("workbench");
+
+if ($("#floorWbToggle")) {
+  $("#floorWbToggle").onclick = () => {
+    floorWbOn = !floorWbOn;
+    $("#floorWbToggle").setAttribute("aria-pressed", String(floorWbOn));
+    $("#floorWbToggle").classList.toggle("border-[#f2a516]", floorWbOn);
+    $("#floorWbToggle").classList.toggle("text-[#f2a516]", floorWbOn);
+    $("#floorWbToggle").classList.toggle("border-[#2e3746]", !floorWbOn);
+    $("#floorWbToggle").classList.toggle("text-[#8a95a5]", !floorWbOn);
+    drawMap();
+  };
+}
 
 async function fetchWorkbenchMap() {
   if (!TOKEN) return;
@@ -580,98 +679,206 @@ async function fetchWorkbenchMap() {
   if (r && r.ok) {
     wbMapData = r;
     $("#tabMapWb").textContent = `WORKBENCH (${(r.nodes || []).length})`;
+    renderQuickTargetPills();
+    renderQuickDropSpots();
+    drawMap();
     drawWorkbenchMap();
   }
 }
 
+function syncCanvasSize(c) {
+  const k = devicePixelRatio || 1;
+  const cw = Math.max(0, Math.round(c.clientWidth));
+  const ch = Math.max(0, Math.round(c.clientHeight));
+  const bw = Math.round(cw * k);
+  const bh = Math.round(ch * k);
+  if (c.width !== bw || c.height !== bh) {
+    c.width = bw;
+    c.height = bh;
+  }
+  return k;
+}
+
+function wbTransform(rectW, rectH, k) {
+  const pad = 16 * k;
+  const sx = (rectW - 2 * pad) / wbMapData.width;
+  const sy = (rectH - 2 * pad) / wbMapData.height;
+  const baseSc = Math.max(0.01, Math.min(sx, sy));
+  const sc = baseSc * wbCam.zoom;
+  const viewCx = wbMapData.width / 2 + wbCam.panX;
+  const viewCy = wbMapData.height / 2 + wbCam.panY;
+  const ox = rectW / 2 - viewCx * sc;
+  const oy = rectH / 2 - viewCy * sc;
+  return { sc, baseSc, ox, oy };
+}
+
 function drawWorkbenchMap() {
   const c = $("#wbMap");
-  if (!c || activeMapTab !== "workbench") return;
-  const k = devicePixelRatio || 1;
-  if (c.width !== c.clientWidth * k) {
-    c.width = c.clientWidth * k;
-    c.height = 360 * k;
-    c.style.height = "360px";
-  }
+  if (!c || activeMapTab !== "workbench" || c.clientWidth < 10 || c.clientHeight < 10) return;
+  const k = syncCanvasSize(c);
   const W = c.width;
   const H = c.height;
   const g = c.getContext("2d");
   g.fillStyle = "#0a0d12";
   g.fillRect(0, 0, W, H);
   if (!wbMapData || !wbMapData.nodes) {
-    g.fillStyle = "#566070";
+    g.fillStyle = "#8a95a5";
     g.font = `${12 * k}px ui-monospace,monospace`;
     g.fillText("loading workbench map…", 16 * k, 28 * k);
     return;
   }
-  const pad = 18 * k;
-  const sx = (W - 2 * pad) / wbMapData.width;
-  const sy = (H - 2 * pad) / wbMapData.height;
-  const sc = Math.min(sx, sy);
-  const ox = (W - wbMapData.width * sc) / 2;
-  const oy = (H - wbMapData.height * sc) / 2;
+  const tf = wbTransform(W, H, k);
+  const sc = tf.sc;
+  const ox = tf.ox;
+  const oy = tf.oy;
   const px = (u) => ox + u * sc;
   const py = (v) => oy + v * sc;
+  const mapW = wbMapData.width * sc;
+  const mapH = wbMapData.height * sc;
 
-  // Cartesian grid lines
+  // Sheet border & engraved tabletop tint
+  g.fillStyle = "#0d121a";
+  g.fillRect(ox, oy, mapW, mapH);
+  g.strokeStyle = "#2b3545";
+  g.lineWidth = 1.25 * k;
+  g.strokeRect(ox, oy, mapW, mapH);
+
+  // Cartesian grid lines (15 x 7)
   const grid = wbMapData.grid || {};
-  g.strokeStyle = "#19222f";
+  g.strokeStyle = "#1d2634";
   g.lineWidth = 1 * k;
   (grid.col_xs_px || []).forEach((x) => {
     g.beginPath();
     g.moveTo(px(x), oy);
-    g.lineTo(px(x), oy + wbMapData.height * sc);
+    g.lineTo(px(x), oy + mapH);
     g.stroke();
   });
   (grid.row_ys_px || []).forEach((y) => {
     g.beginPath();
     g.moveTo(ox, py(y));
-    g.lineTo(ox + wbMapData.width * sc, py(y));
+    g.lineTo(ox + mapW, py(y));
     g.stroke();
   });
 
-  const tid = S && S.workbench ? S.workbench.target_id : null;
-  const colors = {
-    pink_inner: "#e84a9e",
-    blue_outer: "#3b9cf5",
-    red_special: "#ef4444",
-    grid_green: "#2fc76b",
-    grid_grey: "#7d8796",
-  };
+  // Vertical dashed centerline (matches workbench-format.png)
+  const orig = grid.origin_px || [wbMapData.width / 2, 0];
+  g.save();
+  g.beginPath();
+  g.rect(ox, oy, mapW, mapH);
+  g.clip();
+  g.strokeStyle = "#485468";
+  g.lineWidth = 1 * k;
+  g.setLineDash([4 * k, 4 * k]);
+  g.beginPath();
+  g.moveTo(px(orig[0]), oy);
+  g.lineTo(px(orig[0]), oy + mapH);
+  g.stroke();
+  g.setLineDash([]);
 
-  wbMapData.nodes.forEach((n) => {
-    const x = px(n.u);
-    const y = py(n.v);
-    g.fillStyle = colors[n.zone] || "#7d8796";
+  // Central top source cylinder + 3 concentric guide arcs
+  const cyl = wbMapData.cylinder || { center_px: [orig[0], 0], radius_px: 192 };
+  const cx0 = px(cyl.center_px[0]);
+  const cy0 = py(cyl.center_px[1]);
+  const cylR = cyl.radius_px * sc;
+  [0, 24, 46, 68].forEach((dr, idx) => {
+    g.strokeStyle = idx === 0 ? "#8a95a5" : "#3a4659";
+    g.lineWidth = (idx === 0 ? 1.5 : 1) * k;
     g.beginPath();
-    g.arc(x, y, (n.zone === "grid_grey" ? 3.5 : 4.5) * k, 0, 7);
-    g.fill();
-    if (tid != null && Number(n.id) === Number(tid)) {
-      g.strokeStyle = "#f2a516";
-      g.lineWidth = 2.5 * k;
+    g.arc(cx0, cy0, cylR + dr * sc, 0.05, Math.PI - 0.05);
+    g.stroke();
+  });
+
+  // Radial spoke rays from cylinder center to pink 1..11 & blue 21..31 nodes
+  const byId = new Map(wbMapData.nodes.map((n) => [Number(n.id), n]));
+  g.strokeStyle = "#2b3648";
+  g.lineWidth = 1 * k;
+  for (let i = 1; i <= 11; i++) {
+    const pNode = byId.get(i);
+    const bNode = byId.get(20 + i);
+    const endN = bNode || pNode;
+    if (endN) {
       g.beginPath();
-      g.arc(x, y, 9 * k, 0, 7);
+      g.moveTo(cx0, cy0);
+      g.lineTo(px(endN.u), py(endN.v));
       g.stroke();
     }
-    if (n.zone !== "grid_grey") {
+  }
+  g.restore();
+
+  const tid = S && S.workbench ? S.workbench.target_id : null;
+
+  // Draw Cartesian nodes first so special ring markers remain prominent on top
+  const drawOrder = [...wbMapData.nodes].sort((a, b) => {
+    const rank = { grey: 0, green: 1, blue: 2, red: 3, pink: 4 };
+    return (rank[wbGroup(a)] ?? 0) - (rank[wbGroup(b)] ?? 0);
+  });
+
+  const zScale = Math.min(1.55, Math.sqrt(wbCam.zoom));
+  drawOrder.forEach((n) => {
+    const grp = wbGroup(n);
+    const col = WB_COLORS[grp] || WB_COLORS.grey;
+    const x = px(n.u);
+    const y = py(n.v);
+    const isTarget = tid != null && Number(n.id) === Number(tid);
+    const isHover = hoveredWbId != null && Number(n.id) === Number(hoveredWbId);
+
+    const baseR = grp === "pink" ? 8.2 : grp === "blue" ? 6.6 : grp === "red" ? 6.2 : grp === "green" ? 4.4 : 3.6;
+    const r = baseR * zScale * k;
+
+    g.fillStyle = col;
+    g.beginPath();
+    g.arc(x, y, r, 0, 7);
+    g.fill();
+
+    if (grp === "pink" || grp === "blue" || grp === "red") {
+      g.strokeStyle = "#0a0d12";
+      g.lineWidth = 1 * k;
+      g.stroke();
+      g.fillStyle = "#ffffff";
+      g.font = `bold ${(grp === "pink" ? 8.5 : 7.5) * zScale * k}px ui-monospace,monospace`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(String(n.id), x, y + 0.5 * k);
+    } else if (grp === "green") {
       g.fillStyle = "#cfd6df";
-      g.font = `${9 * k}px ui-monospace,monospace`;
-      g.fillText(String(n.id), x + 5 * k, y - 4 * k);
+      g.font = `${8 * Math.min(1.3, zScale) * k}px ui-monospace,monospace`;
+      g.textAlign = "center";
+      g.textBaseline = "top";
+      g.fillText(String(n.id), x, y + r + 2 * k);
+    } else if (grp === "grey" && wbCam.zoom >= 1.45) {
+      g.fillStyle = "#9aa5b5";
+      g.font = `${7.5 * Math.min(1.25, zScale) * k}px ui-monospace,monospace`;
+      g.textAlign = "center";
+      g.textBaseline = "top";
+      g.fillText(String(n.id), x, y + r + 1.5 * k);
+    }
+
+    if (isHover) {
+      g.strokeStyle = "#ffffff";
+      g.lineWidth = 1.6 * k;
+      g.beginPath();
+      g.arc(x, y, r + 3.5 * k, 0, 7);
+      g.stroke();
+    }
+    if (isTarget) {
+      g.strokeStyle = "#f2a516";
+      g.lineWidth = 2.2 * k;
+      g.beginPath();
+      g.arc(x, y, r + 5.5 * k, 0, 7);
+      g.stroke();
     }
   });
+  g.textAlign = "left";
+  g.textBaseline = "alphabetic";
 }
 
-$("#wbMap").addEventListener("click", (e) => {
-  if (!wbMapData || !wbMapData.nodes) return;
+function wbNodeAtEvent(e) {
+  if (!wbMapData || !wbMapData.nodes) return null;
   const rect = $("#wbMap").getBoundingClientRect();
-  const pad = 18;
-  const sx = (rect.width - 2 * pad) / wbMapData.width;
-  const sy = (rect.height - 2 * pad) / wbMapData.height;
-  const sc = Math.min(sx, sy);
-  const ox = (rect.width - wbMapData.width * sc) / 2;
-  const oy = (rect.height - wbMapData.height * sc) / 2;
-  const cx = (e.clientX - rect.left - ox) / sc;
-  const cy = (e.clientY - rect.top - oy) / sc;
+  if (rect.width < 10 || rect.height < 10) return null;
+  const tf = wbTransform(rect.width, rect.height, 1);
+  const cx = (e.clientX - rect.left - tf.ox) / tf.sc;
+  const cy = (e.clientY - rect.top - tf.oy) / tf.sc;
 
   let best = null;
   let bestD = Infinity;
@@ -682,7 +889,40 @@ $("#wbMap").addEventListener("click", (e) => {
       best = n;
     }
   });
-  if (best && bestD * sc <= 24) {
+  return best && bestD * tf.sc <= 24 ? best : null;
+}
+
+$("#wbMap").addEventListener("mousemove", (e) => {
+  const best = wbNodeAtEvent(e);
+  const nextId = best ? Number(best.id) : null;
+  if (nextId !== hoveredWbId) {
+    hoveredWbId = nextId;
+    drawWorkbenchMap();
+  }
+  if ($("#wbMapHint")) {
+    if (best) {
+      const grp = wbGroup(best);
+      const xcm = best.x_cm != null ? Number(best.x_cm).toFixed(1) : "—";
+      const ycm = best.y_cm != null ? Number(best.y_cm).toFixed(1) : "—";
+      $("#wbMapHint").textContent = `Node #${best.id} · ${WB_GROUP_NAMES[grp] || grp} · (${xcm}, ${ycm}) cm`;
+    } else {
+      $("#wbMapHint").textContent = "Click a node to target drop spot";
+    }
+  }
+});
+
+$("#wbMap").addEventListener("mouseleave", () => {
+  if (hoveredWbId !== null) {
+    hoveredWbId = null;
+    drawWorkbenchMap();
+  }
+  if ($("#wbMapHint")) $("#wbMapHint").textContent = "Click a node to target drop spot";
+});
+
+$("#wbMap").addEventListener("click", (e) => {
+  if (wbLastDragDist >= 5) return;
+  const best = wbNodeAtEvent(e);
+  if (best) {
     $("#wbTargetIn").value = String(best.id);
     setTargetSpot(best.id);
   }
@@ -692,13 +932,9 @@ $("#wbMap").addEventListener("click", (e) => {
 function drawMap() {
   if (activeMapTab !== "floor") return;
   const c = $("#map");
+  if (!c || c.clientWidth < 10 || c.clientHeight < 10) return;
   const g = c.getContext("2d");
-  const k = devicePixelRatio || 1;
-  if (c.width !== c.clientWidth * k) {
-    c.width = c.clientWidth * k;
-    c.height = 360 * k;
-    c.style.height = "360px";
-  }
+  const k = syncCanvasSize(c);
   const W = c.width;
   const H = c.height;
   g.fillStyle = "#0a0d12";
@@ -716,27 +952,131 @@ function drawMap() {
     span = Math.max(span, Math.abs(p[0] - P.x) * 2.3, Math.abs(p[1] - P.y) * 2.3);
   });
   span = Math.min(span, 600);
-  const sc = Math.min(W, H) / span;
+  floorLastSpan = span;
+  const baseSc = Math.min(W, H) / span;
+  const sc = baseSc * floorCam.zoom;
+  const viewX = P.x + floorCam.panX;
+  const viewY = P.y + floorCam.panY;
   const cx = W / 2;
   const cy = H / 2;
-  const X = (x) => cx + (x - P.x) * sc;
-  const Y = (y) => cy - (y - P.y) * sc;
+  const X = (x) => cx + (x - viewX) * sc;
+  const Y = (y) => cy - (y - viewY) * sc;
 
   g.strokeStyle = "#151a22";
   g.lineWidth = 1;
-  const step = span > 300 ? 50 : 20;
-  for (let gx = Math.floor((P.x - span) / step) * step; gx < P.x + span; gx += step) {
+  const visHalfW = (W / 2) / sc;
+  const visHalfH = (H / 2) / sc;
+  const effSpan = Math.max(visHalfW, visHalfH) * 2;
+  const step = effSpan > 300 ? 50 : effSpan > 110 ? 20 : effSpan > 45 ? 10 : 5;
+  for (let gx = Math.floor((viewX - visHalfW) / step) * step; gx <= viewX + visHalfW + step; gx += step) {
     g.beginPath();
     g.moveTo(X(gx), 0);
     g.lineTo(X(gx), H);
     g.stroke();
   }
-  for (let gy = Math.floor((P.y - span) / step) * step; gy < P.y + span; gy += step) {
+  for (let gy = Math.floor((viewY - visHalfH) / step) * step; gy <= viewY + visHalfH + step; gy += step) {
     g.beginPath();
     g.moveTo(0, Y(gy));
     g.lineTo(W, Y(gy));
     g.stroke();
   }
+
+  // Engraved Workbench Edges Underlay aligned in world cm (source cylinder at platform_y = 80 cm)
+  if (floorWbOn && wbMapData && wbMapData.nodes) {
+    const PLAT_Y = 80;
+    const grid = wbMapData.grid || {};
+    const orig = grid.origin_px || [wbMapData.width / 2, 0];
+    const pitch = Number(wbMapData.grid_pitch_cm || 10.0);
+    const dxPx = Number(grid.dx_px || 87.88);
+    const dyPx = Number(grid.dy_px || 85.64);
+    const pxToWx = (u) => ((u - orig[0]) / dxPx) * pitch;
+    const pyToWy = (v) => PLAT_Y - ((v - orig[1]) / dyPx) * pitch;
+
+    g.save();
+    g.globalAlpha = 0.55;
+    g.strokeStyle = "#222c3c";
+    g.lineWidth = 1 * k;
+    const colXs = grid.col_xs_px || [];
+    const rowYs = grid.row_ys_px || [];
+    if (colXs.length && rowYs.length) {
+      const wx0 = pxToWx(colXs[0]), wx1 = pxToWx(colXs[colXs.length - 1]);
+      const wy0 = pyToWy(rowYs[0]), wy1 = pyToWy(rowYs[rowYs.length - 1]);
+      colXs.forEach((ux) => {
+        const wx = pxToWx(ux);
+        g.beginPath();
+        g.moveTo(X(wx), Y(wy0));
+        g.lineTo(X(wx), Y(wy1));
+        g.stroke();
+      });
+      rowYs.forEach((vy) => {
+        const wy = pyToWy(vy);
+        g.beginPath();
+        g.moveTo(X(wx0), Y(wy));
+        g.lineTo(X(wx1), Y(wy));
+        g.stroke();
+      });
+    }
+
+    // Semicircular cylinder & outer concentric arcs around (0, PLAT_Y)
+    const cylR = Number((wbMapData.cylinder && wbMapData.cylinder.radius_cm) || 22.09);
+    [0, 2.7, 5.2, 7.7].forEach((dr, idx) => {
+      g.strokeStyle = idx === 0 ? "#68768a" : "#2e394a";
+      g.lineWidth = (idx === 0 ? 1.5 : 1) * k;
+      g.beginPath();
+      g.arc(X(0), Y(PLAT_Y), (cylR + dr) * sc, 0.05, Math.PI - 0.05);
+      g.stroke();
+    });
+
+    // Workbench color-coded edge nodes & radial spokes
+    const byId = new Map(wbMapData.nodes.map((n) => [Number(n.id), n]));
+    g.strokeStyle = "#263244";
+    g.lineWidth = 1 * k;
+    for (let i = 1; i <= 11; i++) {
+      const endN = byId.get(20 + i) || byId.get(i);
+      if (endN && endN.x_cm != null && endN.y_cm != null) {
+        g.beginPath();
+        g.moveTo(X(0), Y(PLAT_Y));
+        g.lineTo(X(endN.x_cm), Y(PLAT_Y - endN.y_cm));
+        g.stroke();
+      }
+    }
+
+    const tid = S && S.workbench ? S.workbench.target_id : null;
+    const fz = Math.min(1.8, Math.sqrt(floorCam.zoom));
+    wbMapData.nodes.forEach((n) => {
+      if (n.x_cm == null || n.y_cm == null) return;
+      const grp = wbGroup(n);
+      const nx = X(n.x_cm);
+      const ny = Y(PLAT_Y - n.y_cm);
+      g.fillStyle = WB_COLORS[grp] || WB_COLORS.grey;
+      const nr = (grp === "pink" ? 3.8 : grp === "blue" || grp === "red" ? 3.2 : grp === "green" ? 2.4 : 1.8) * fz * k;
+      g.beginPath();
+      g.arc(nx, ny, nr, 0, 7);
+      g.fill();
+      if (floorCam.zoom >= 1.6 && (grp === "pink" || grp === "blue" || grp === "red")) {
+        g.globalAlpha = 0.9;
+        g.fillStyle = "#d7dde6";
+        g.font = `${8.5 * k}px ui-monospace,monospace`;
+        g.textAlign = "center";
+        g.textBaseline = "bottom";
+        g.fillText(String(n.id), nx, ny - nr - 1.5 * k);
+        g.globalAlpha = 0.55;
+      }
+      if (tid != null && Number(n.id) === Number(tid)) {
+        g.globalAlpha = 1;
+        g.strokeStyle = "#f2a516";
+        g.lineWidth = 2 * k;
+        g.beginPath();
+        g.arc(nx, ny, nr + 3.5 * k, 0, 7);
+        g.stroke();
+        g.globalAlpha = 0.55;
+      }
+    });
+    g.textAlign = "left";
+    g.textBaseline = "alphabetic";
+    g.restore();
+  }
+
   const cs = Math.max(2, M.cell_cm * sc);
   g.fillStyle = "rgba(192,57,43,.85)";
   M.obstacles.forEach((o) => g.fillRect(X(o[0]) - cs / 2, Y(o[1]) - cs / 2, cs, cs));
@@ -776,11 +1116,15 @@ function drawMap() {
     }
     const col =
       o.kind === "slot"
-        ? "#a27cf6"
+        ? wbColorForId(o.number)
         : { verified: "#2fc76b", delivered: "#22c3c9", failed: "#ef4444", picked: "#3b9cf5", target: "#f2a516" }[o.status] || "#2fc76b";
     g.fillStyle = col;
-    if (o.kind === "slot") g.fillRect(x - 5 * k, y - 5 * k, 10 * k, 10 * k);
-    else {
+    if (o.kind === "slot") {
+      g.fillRect(x - 5 * k, y - 5 * k, 10 * k, 10 * k);
+      g.strokeStyle = "#0a0d12";
+      g.lineWidth = 1.2 * k;
+      g.strokeRect(x - 5 * k, y - 5 * k, 10 * k, 10 * k);
+    } else {
       g.beginPath();
       g.arc(x, y, 5.5 * k, 0, 7);
       g.fill();
@@ -818,8 +1162,340 @@ function drawMap() {
   }
   g.fillStyle = "#566070";
   g.font = `${10 * k}px ui-monospace,monospace`;
-  g.fillText(step + " cm grid", 8 * k, H - 8 * k);
+  const zTxt = Math.abs(floorCam.zoom - 1) > 0.02 ? ` · ${Math.round(floorCam.zoom * 100)}%` : "";
+  g.fillText(`${step} cm grid${zTxt}`, 8 * k, H - 8 * k);
   $("#poseTxt").textContent = `x ${P.x.toFixed(0)}  y ${P.y.toFixed(0)}  θ ${P.heading.toFixed(0)}°`;
+}
+
+/* ---------------- map zoom, pan & Excel-style quadrant splitters */
+function zoomFloorAt(factor, clientX, clientY) {
+  const c = $("#map");
+  if (!c) return;
+  const k = devicePixelRatio || 1;
+  const W = c.width || Math.max(1, c.clientWidth * k);
+  const H = c.height || Math.max(1, c.clientHeight * k);
+  const baseSc = Math.min(W, H) / (floorLastSpan || 120);
+  const scOld = baseSc * floorCam.zoom;
+  const rect = c.getBoundingClientRect();
+  const rx = clientX != null ? (clientX - rect.left) * k : W / 2;
+  const ry = clientY != null ? (clientY - rect.top) * k : H / 2;
+  const u = (rx - W / 2) / scOld + floorCam.panX;
+  const v = -(ry - H / 2) / scOld + floorCam.panY;
+  floorCam.zoom = Math.max(0.5, Math.min(12, floorCam.zoom * factor));
+  const scNew = baseSc * floorCam.zoom;
+  floorCam.panX = u - (rx - W / 2) / scNew;
+  floorCam.panY = v + (ry - H / 2) / scNew;
+  syncZoomUi();
+  drawMap();
+}
+
+function zoomWbAt(factor, clientX, clientY) {
+  const c = $("#wbMap");
+  if (!c || !wbMapData) return;
+  const k = devicePixelRatio || 1;
+  const W = c.width || Math.max(1, c.clientWidth * k);
+  const H = c.height || Math.max(1, c.clientHeight * k);
+  const tfOld = wbTransform(W, H, k);
+  const rect = c.getBoundingClientRect();
+  const rx = clientX != null ? (clientX - rect.left) * k : W / 2;
+  const ry = clientY != null ? (clientY - rect.top) * k : H / 2;
+  const u = (rx - tfOld.ox) / tfOld.sc;
+  const v = (ry - tfOld.oy) / tfOld.sc;
+  wbCam.zoom = Math.max(0.6, Math.min(12, wbCam.zoom * factor));
+  const scNew = tfOld.baseSc * wbCam.zoom;
+  const oxNew = rx - u * scNew;
+  const oyNew = ry - v * scNew;
+  wbCam.panX = (W / 2 - oxNew) / scNew - wbMapData.width / 2;
+  wbCam.panY = (H / 2 - oyNew) / scNew - wbMapData.height / 2;
+  syncZoomUi();
+  drawWorkbenchMap();
+}
+
+function attachPanZoom(canvasEl, kind) {
+  if (!canvasEl) return;
+  const cam = kind === "workbench" ? wbCam : floorCam;
+  const redraw = kind === "workbench" ? drawWorkbenchMap : drawMap;
+  const zoomAt = kind === "workbench" ? zoomWbAt : zoomFloorAt;
+  const ptrs = new Map();
+  let lastPinchDist = 0;
+
+  canvasEl.addEventListener(
+    "wheel",
+    (e) => {
+      e.preventDefault();
+      const factor = Math.exp(-e.deltaY * 0.002);
+      zoomAt(factor, e.clientX, e.clientY);
+    },
+    { passive: false }
+  );
+
+  canvasEl.addEventListener("dblclick", () => {
+    cam.zoom = 1;
+    cam.panX = 0;
+    cam.panY = 0;
+    syncZoomUi();
+    redraw();
+  });
+
+  canvasEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    canvasEl.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size === 1) {
+      if (kind === "workbench") wbLastDragDist = 0;
+      canvasEl.classList.add("panning");
+    } else if (ptrs.size === 2) {
+      const [p1, p2] = [...ptrs.values()];
+      lastPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    }
+  });
+
+  canvasEl.addEventListener("pointermove", (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    const prev = ptrs.get(e.pointerId);
+    const dx = e.clientX - prev.x;
+    const dy = e.clientY - prev.y;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (ptrs.size === 1) {
+      if (kind === "workbench") wbLastDragDist += Math.hypot(dx, dy);
+      const k = devicePixelRatio || 1;
+      if (kind === "workbench") {
+        if (!wbMapData) return;
+        const sc = wbTransform(canvasEl.width || 1, canvasEl.height || 1, k).sc;
+        cam.panX -= (dx * k) / sc;
+        cam.panY -= (dy * k) / sc;
+      } else {
+        const W = canvasEl.width || Math.max(1, canvasEl.clientWidth * k);
+        const H = canvasEl.height || Math.max(1, canvasEl.clientHeight * k);
+        const sc = (Math.min(W, H) / (floorLastSpan || 120)) * cam.zoom;
+        cam.panX -= (dx * k) / sc;
+        cam.panY += (dy * k) / sc;
+      }
+      redraw();
+    } else if (ptrs.size === 2) {
+      const [p1, p2] = [...ptrs.values()];
+      const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (lastPinchDist > 4 && d > 4) {
+        zoomAt(d / lastPinchDist, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+      }
+      lastPinchDist = d;
+    }
+  });
+
+  const endPtr = (e) => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) lastPinchDist = 0;
+    if (ptrs.size === 0) canvasEl.classList.remove("panning");
+  };
+  canvasEl.addEventListener("pointerup", endPtr);
+  canvasEl.addEventListener("pointercancel", endPtr);
+}
+
+attachPanZoom($("#map"), "floor");
+attachPanZoom($("#wbMap"), "workbench");
+
+if ($("#mapZoomIn")) {
+  $("#mapZoomIn").onclick = () => (activeMapTab === "workbench" ? zoomWbAt(1.25) : zoomFloorAt(1.25));
+}
+if ($("#mapZoomOut")) {
+  $("#mapZoomOut").onclick = () => (activeMapTab === "workbench" ? zoomWbAt(0.8) : zoomFloorAt(0.8));
+}
+if ($("#mapZoomReset")) {
+  $("#mapZoomReset").onclick = () => {
+    const cam = activeMapTab === "workbench" ? wbCam : floorCam;
+    cam.zoom = 1;
+    cam.panX = 0;
+    cam.panY = 0;
+    syncZoomUi();
+    if (activeMapTab === "workbench") drawWorkbenchMap();
+    else drawMap();
+  };
+}
+
+function initSplitters() {
+  const DEFAULT_LAYOUT = { topLeft: 58, topH: 580, mid1: 33.3, mid2: 33.4, mid3: 33.3 };
+  let lay = { ...DEFAULT_LAYOUT };
+  try {
+    const saved = JSON.parse(localStorage.getItem("fef4sd_layout") || "null");
+    if (saved && typeof saved === "object") lay = { ...DEFAULT_LAYOUT, ...saved };
+  } catch {}
+
+  const topQuad = $("#topQuad");
+  const midQuad = $("#midQuad");
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  function applyLayout() {
+    lay.topLeft = clamp(Number(lay.topLeft) || 58, 26, 76);
+    lay.topH = clamp(Number(lay.topH) || 580, 430, 1100);
+    lay.mid1 = clamp(Number(lay.mid1) || 33.3, 20, 60);
+    lay.mid2 = clamp(Number(lay.mid2) || 33.4, 20, 60);
+    lay.mid3 = clamp(100 - lay.mid1 - lay.mid2, 20, 60);
+    if (topQuad) {
+      topQuad.style.setProperty("--top-left", lay.topLeft.toFixed(2) + "fr");
+      topQuad.style.setProperty("--top-right", (100 - lay.topLeft).toFixed(2) + "fr");
+      topQuad.style.setProperty("--top-h", Math.round(lay.topH) + "px");
+    }
+    if (midQuad) {
+      midQuad.style.setProperty("--mid-1", lay.mid1.toFixed(2) + "fr");
+      midQuad.style.setProperty("--mid-2", lay.mid2.toFixed(2) + "fr");
+      midQuad.style.setProperty("--mid-3", lay.mid3.toFixed(2) + "fr");
+    }
+  }
+
+  function saveLayout() {
+    try {
+      localStorage.setItem("fef4sd_layout", JSON.stringify(lay));
+    } catch {}
+  }
+
+  applyLayout();
+
+  function wireHandle(el, onDelta, onReset, axis) {
+    if (!el) return;
+    let dragging = false;
+    let lastPos = 0;
+
+    el.addEventListener("dblclick", () => {
+      onReset();
+      applyLayout();
+      saveLayout();
+    });
+
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Home") {
+        e.preventDefault();
+        onReset();
+        applyLayout();
+        saveLayout();
+        return;
+      }
+      const step = e.shiftKey ? 40 : 14;
+      if (axis === "x" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        e.preventDefault();
+        onDelta(e.key === "ArrowRight" ? step : -step);
+        applyLayout();
+        saveLayout();
+      } else if (axis === "y" && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        e.preventDefault();
+        onDelta(e.key === "ArrowDown" ? step : -step);
+        applyLayout();
+        saveLayout();
+      }
+    });
+
+    el.addEventListener("mousedown", (e) => e.preventDefault());
+    el.addEventListener("dragstart", (e) => e.preventDefault());
+
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      e.preventDefault();
+      dragging = true;
+      lastPos = axis === "x" ? e.clientX : e.clientY;
+      el.classList.add("active");
+      document.body.classList.add("is-resizing");
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const cur = axis === "x" ? e.clientX : e.clientY;
+      const delta = cur - lastPos;
+      lastPos = cur;
+      onDelta(delta);
+      applyLayout();
+    });
+
+    const stopDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove("active");
+      document.body.classList.remove("is-resizing");
+      saveLayout();
+    };
+    window.addEventListener("pointerup", stopDrag);
+    window.addEventListener("blur", stopDrag);
+  }
+
+  wireHandle(
+    $("#splitTopX"),
+    (dx) => {
+      if (!topQuad) return;
+      const usableW = Math.max(400, topQuad.clientWidth - 10);
+      lay.topLeft = clamp(lay.topLeft + (dx / usableW) * 100, 26, 76);
+    },
+    () => {
+      lay.topLeft = DEFAULT_LAYOUT.topLeft;
+    },
+    "x"
+  );
+
+  wireHandle(
+    $("#splitTopY"),
+    (dy) => {
+      lay.topH = clamp(lay.topH + dy, 430, 1100);
+    },
+    () => {
+      lay.topH = DEFAULT_LAYOUT.topH;
+    },
+    "y"
+  );
+
+  wireHandle(
+    $("#splitMid1"),
+    (dx) => {
+      if (!midQuad) return;
+      const usableW = Math.max(400, midQuad.clientWidth - 20);
+      const dPct = (dx / usableW) * 100;
+      const next1 = clamp(lay.mid1 + dPct, 20, 100 - lay.mid3 - 20);
+      const applied = next1 - lay.mid1;
+      lay.mid1 = next1;
+      lay.mid2 -= applied;
+    },
+    () => {
+      lay.mid1 = DEFAULT_LAYOUT.mid1;
+      lay.mid2 = DEFAULT_LAYOUT.mid2;
+      lay.mid3 = DEFAULT_LAYOUT.mid3;
+    },
+    "x"
+  );
+
+  wireHandle(
+    $("#splitMid2"),
+    (dx) => {
+      if (!midQuad) return;
+      const usableW = Math.max(400, midQuad.clientWidth - 20);
+      const dPct = (dx / usableW) * 100;
+      const next2 = clamp(lay.mid2 + dPct, 20, 100 - lay.mid1 - 20);
+      const applied = next2 - lay.mid2;
+      lay.mid2 = next2;
+      lay.mid3 -= applied;
+    },
+    () => {
+      lay.mid1 = DEFAULT_LAYOUT.mid1;
+      lay.mid2 = DEFAULT_LAYOUT.mid2;
+      lay.mid3 = DEFAULT_LAYOUT.mid3;
+    },
+    "x"
+  );
+}
+
+initSplitters();
+
+if (typeof ResizeObserver !== "undefined") {
+  let rafDraw = 0;
+  const ro = new ResizeObserver(() => {
+    if (rafDraw) return;
+    rafDraw = requestAnimationFrame(() => {
+      rafDraw = 0;
+      if (activeMapTab === "floor") drawMap();
+      else drawWorkbenchMap();
+      drawClick();
+    });
+  });
+  ["#floorCanvasWrap", "#wbCanvasWrap", "#camBox"].forEach((sel) => {
+    const el = $(sel);
+    if (el) ro.observe(el);
+  });
 }
 
 function drawRadar() {
@@ -865,9 +1541,10 @@ $$(".dock-tab").forEach((btn) => {
     const target = btn.dataset.dock;
     $$(".dock-tab").forEach((b) => {
       const on = b === btn;
+      b.setAttribute("aria-selected", String(on));
       b.className = on
-        ? "dock-tab cursor-pointer rounded bg-[#f2a516] px-2.5 py-1 font-bold text-[#14100a]"
-        : "dock-tab cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-2.5 py-1 font-semibold text-[#7d8796] hover:text-white";
+        ? "dock-tab cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold text-[#14100a]"
+        : "dock-tab cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold text-[#8a95a5] hover:text-white";
     });
     $$(".dock-pane").forEach((p) => p.classList.toggle("hidden", p.id !== "dock-" + target));
   };
@@ -879,6 +1556,7 @@ $("#lvl").onchange = renderLogs;
 $("#logSearch").oninput = renderLogs;
 $("#logPause").onclick = () => {
   logPaused = !logPaused;
+  $("#logPause").setAttribute("aria-pressed", String(logPaused));
   $("#logPause").textContent = logPaused ? "RESUME SCROLL" : "PAUSE SCROLL";
   $("#logPause").classList.toggle("border-[#f2a516]", logPaused);
 };
@@ -922,9 +1600,9 @@ function setChip(el, tone, txt) {
     dot.className =
       "h-2 w-2 rounded-full " +
       (tone === "ok"
-        ? "bg-[#2fc76b] shadow-[0_0_8px_#2fc76b]"
+        ? "bg-[#2fc76b]"
         : tone === "bad"
-        ? "bg-[#ef4444] shadow-[0_0_8px_#ef4444]"
+        ? "bg-[#ef4444]"
         : tone === "warn"
         ? "bg-[#f2a516]"
         : "bg-[#566070]");
@@ -952,13 +1630,17 @@ function render() {
   $("#estop").classList.toggle("estop-latched", s.estop);
   $("#banner").classList.toggle("hidden", !s.estop);
   $("#banner").classList.toggle("flex", !!s.estop);
+  $("#banner").classList.toggle("bg-[#3a1010]", !!s.estop);
+  $("#banner").classList.toggle("border-b", !!s.estop);
+  $("#banner").classList.toggle("border-[#6b1d1d]", !!s.estop);
   $("#banWhy").textContent = s.estop_reason || "";
 
   $$("#modeSeg button").forEach((x) => {
     const on = x.dataset.m === s.mode;
+    x.setAttribute("aria-pressed", String(on));
     x.className = on
-      ? "cursor-pointer bg-[#f2a516] px-3 py-1 font-mono text-[11px] font-bold tracking-[0.08em] text-[#14100a]"
-      : "cursor-pointer px-3 py-1 font-mono text-[11px] font-bold tracking-[0.08em] text-[#7d8796] hover:text-white";
+      ? "cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold tracking-[0.04em] text-[#14100a]"
+      : "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-bold tracking-[0.04em] text-[#8a95a5] hover:text-white";
   });
 
   // Mission
@@ -978,11 +1660,11 @@ function render() {
             : ci > 0 && i < ci
             ? "border-[#2e3746] text-[#9aa3b2]"
             : "border-[#232a36] text-[#566070]";
-        return `<span class="rounded border px-1.5 py-0.5 font-mono text-[9.5px] ${cls}">${x}</span>`;
+        return `<span class="rounded border px-2 py-1 font-mono text-xs ${cls}">${x}</span>`;
       })
       .join("") +
     (["PAUSED", "FAILED", "RETURN_HOME"].includes(m.state)
-      ? `<span class="rounded border border-[#f2a516] bg-[#f2a516] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#14100a]">${m.state.replace("_", " ")}</span>`
+      ? `<span class="rounded border border-[#f2a516] bg-[#f2a516] px-2 py-1 font-mono text-xs font-bold text-[#14100a]">${m.state.replace("_", " ")}</span>`
       : "");
   const tot = m.total || Math.max(m.done.length + m.failed.length, 1);
   $("#mProg").style.width = (m.progress_pct != null ? m.progress_pct : ((m.done.length + m.failed.length) / tot) * 100) + "%";
@@ -1019,12 +1701,12 @@ function render() {
     setChip($("#cCam"), "ok", "CAM " + camName.toUpperCase());
     $("#camFront").className =
       camName === "front"
-        ? "cursor-pointer bg-[#f2a516] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#14100a]"
-        : "cursor-pointer px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#7d8796] hover:text-white";
+        ? "cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold text-[#14100a]"
+        : "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold text-[#8a95a5] hover:text-white";
     $("#camWrist").className =
       camName === "wrist"
-        ? "cursor-pointer border-l border-[#2e3746] bg-[#f2a516] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#14100a]"
-        : "cursor-pointer border-l border-[#2e3746] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#7d8796] hover:text-white";
+        ? "cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold text-[#14100a]"
+        : "cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold text-[#8a95a5] hover:text-white";
     $("#wbToggle").classList.toggle("border-[#f2a516]", !!wb.overlay);
     $("#wbToggle").classList.toggle("text-[#f2a516]", !!wb.overlay);
     const lbl = wb.locked
@@ -1077,7 +1759,8 @@ function render() {
     (s.voice.history || [])
       .map((h) => {
         const c = h.dir === "in" ? "text-[#22c3c9]" : h.dir === "out" ? "text-[#2fc76b]" : "text-[#a27cf6]";
-        return `<div class="flex gap-2"><span class="text-[#566070]">${tm(h.t)}</span><span class="${c}">${h.dir === "in" ? "🎙" : h.dir === "out" ? "🔊" : "→"} ${esc(h.text)}</span></div>`;
+        const tag = h.dir === "in" ? "[IN]" : h.dir === "out" ? "[OUT]" : "[SYS]";
+        return `<div class="flex gap-2"><span class="text-[#566070]">${tm(h.t)}</span><span class="${c}">${tag} ${esc(h.text)}</span></div>`;
       })
       .join("");
   if (atB) vl.scrollTop = vl.scrollHeight;
@@ -1091,18 +1774,18 @@ function render() {
       .map(
         (e) => `<div class="my-1.5 border-l-2 border-[#2e3746] pl-2.5">
           <div><span class="text-[#566070]">${tm(e.t)}</span> <b class="text-white">${esc(e.input)}</b></div>
-          <div class="text-[#7d8796]">${esc(e.say)}</div>
+          <div class="text-[#8a95a5]">${esc(e.say)}</div>
           ${(e.plan || [])
             .map((p, i) => {
               const res = (e.results || [])[i];
-              return `<div><span class="text-[#f2a516]">▸ ${esc(p.action)}</span> ${esc(JSON.stringify(p.args))} ${res ? `<span class="${res.ok ? "text-[#2fc76b]" : "text-[#ef4444]"}">${res.ok ? "✓" : "✗ " + esc(res.reason)}</span>` : ""}</div>`;
+              return `<div><span class="text-[#f2a516]">&gt; ${esc(p.action)}</span> ${esc(JSON.stringify(p.args))} ${res ? `<span class="${res.ok ? "text-[#2fc76b]" : "text-[#ef4444]"}">${res.ok ? "OK" : "ERR: " + esc(res.reason)}</span>` : ""}</div>`;
             })
             .join("")}
-          ${(e.rejected || []).map((r) => `<div class="text-[#ef4444]">✗ rejected: ${esc(r.reason)}</div>`).join("")}
+          ${(e.rejected || []).map((r) => `<div class="text-[#ef4444]">ERR rejected: ${esc(r.reason)}</div>`).join("")}
           <div class="text-[10.5px] text-[#566070]">${esc(e.source)}</div>
         </div>`
       )
-      .join("") || '<div class="text-[#7d8796]">No plans yet.</div>';
+      .join("") || '<div class="text-[#8a95a5]">No plans yet.</div>';
 
   drawMap();
   drawWorkbenchMap();
@@ -1115,7 +1798,7 @@ function render() {
     const parts = [];
     if (p) parts.push("target: " + (p.kind === "bottle" ? "vial " + (p.number ?? "?") : "object") + (p.lost ? " (searching)" : ""));
     if (q) parts.push("place: " + (q.kind === "slot" ? "slot " + (q.number ?? "?") : "floor " + q.world.join(", ")));
-    if (parts.length) $("#clickMsg").textContent = parts.join(" · ") + (s.mission.running ? "" : "  → GO");
+    if (parts.length) $("#clickMsg").textContent = parts.join(" · ") + (s.mission.running ? "" : " -> GO");
   }
 }
 

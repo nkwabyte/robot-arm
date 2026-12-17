@@ -265,6 +265,8 @@ def create_app(robot):
             ok=True,
             width=sz.get("width", 1416),
             height=sz.get("height", 696),
+            grid_pitch_cm=data.get("grid_pitch_cm", 10.0),
+            cylinder=data.get("cylinder"),
             grid=data.get("grid"),
             nodes=data.get("nodes", []),
             valid_ids=data.get("valid_ids", []),

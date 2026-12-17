@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <path d="M9 2.5H31L37.5 9V31L31 37.5H9L2.5 31V9L9 2.5Z" fill="#12161d" stroke="#2e3746" stroke-width="1.5"/>
+  <!-- Engraved semicircular workbench arc -->
+  <path d="M9 32.5A12.5 12.5 0 0 1 31 32.5" stroke="#c400b8" stroke-width="1.35" stroke-opacity="0.7" stroke-linecap="round"/>
+  <path d="M12.2 32.5A8.8 8.8 0 0 1 27.8 32.5" stroke="#4e97d1" stroke-width="1.15" stroke-opacity="0.55" stroke-linecap="round" stroke-dasharray="2 2"/>
+  <!-- Articulated robot arm & joint -->
+  <path d="M9.5 31.5L13 21.5L22.5 13.5" stroke="#f2a516" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="13" cy="21.5" r="2.2" fill="#12161d" stroke="#f2a516" stroke-width="1.7"/>
+  <circle cx="22.5" cy="13.5" r="2" fill="#f2a516"/>
+  <!-- Gripper jaws -->
+  <path d="M22.5 13.5L27.5 10.5L29.5 12.2" stroke="#e8edf5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M22.5 13.5L25 18.2L26.2 18.8" stroke="#e8edf5" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Chemical test vial in gripper -->
+  <rect x="26.2" y="11" width="5.6" height="14.5" rx="2.6" fill="#0b0e13" stroke="#e8edf5" stroke-width="1.4"/>
+  <rect x="27" y="9" width="4" height="2.4" rx="0.8" fill="#566070"/>
+  <!-- Cyan sample meniscus -->
+  <path d="M27.3 19.2H30.7V22.7C30.7 23.6 30 24.3 29 24.3C28 24.3 27.3 23.6 27.3 22.7V19.2Z" fill="#22c3c9"/>
+  <!-- Target node dot -->
+  <circle cx="20" cy="31.5" r="1.8" fill="#6fa838"/>
+</svg>

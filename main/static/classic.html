@@ -3,35 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FEF-AI 4SD Robot Control</title>
+<title>FEF-AI 4SD Robot Control · Classic</title>
+<link rel="icon" type="image/svg+xml" href="/assets/logo.svg">
 <style>
 :root{--bg:#0e1514;--card:#16201f;--line:#26403c;--text:#e6f1ee;--mute:#8fa9a3;--accent:#2fd0a0;--warn:#f2b84b;--bad:#ff4d4d;--ok:#2fd0a0;--r:14px}
-@media (prefers-color-scheme: light){:root{--bg:#eef4f2;--card:#fff;--line:#cddcd7;--text:#13201d;--mute:#53706a;--accent:#0b8f6a;--warn:#b7791f;--bad:#d62828;--ok:#0b8f6a}}
+@media (prefers-color-scheme: light){:root{--bg:#eef4f2;--card:#fff;--line:#cddcd7;--text:#13201d;--mute:#45605a;--accent:#08694e;--warn:#9a6209;--bad:#c81e1e;--ok:#08694e}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
-header h1{font-size:16px;margin:0;flex:1;white-space:nowrap}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;margin-right:auto;white-space:nowrap}
 .pill{padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px;color:var(--mute);white-space:nowrap}
-.pill.on{color:var(--bg);background:var(--accent);border-color:var(--accent);font-weight:600}
+.pill.on{color:#fff;background:var(--accent);border-color:var(--accent);font-weight:600}
 .pill.bad{color:#fff;background:var(--bad);border-color:var(--bad);font-weight:700}
+.nav-link{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap}
+.nav-link:hover{border-color:var(--accent);color:var(--accent)}
+.nav-link:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
 main{display:grid;gap:12px;padding:12px 14px 96px;max-width:1100px;margin:auto;grid-template-columns:repeat(auto-fit,minmax(310px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px}
 .card h2{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:600}
 #cam{width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;display:block;object-fit:contain}
 button{font:inherit;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;touch-action:manipulation;user-select:none}
 button:hover{border-color:var(--accent)}button:active{background:var(--line)}
-button.primary{background:var(--accent);color:var(--bg);border-color:var(--accent);font-weight:700}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
 button:disabled{opacity:.4;cursor:not-allowed}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;border-radius:0;flex:1;font-weight:600}.seg button.act{background:var(--accent);color:var(--bg)}
+.seg button{border:0;border-radius:0;flex:1;font-weight:600}.seg button.act{background:var(--accent);color:#fff}
 #estop{position:fixed;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));z-index:9;background:var(--bad);border:3px solid #fff;color:#fff;font-size:20px;font-weight:800;letter-spacing:.06em;padding:16px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 #estop.latched{background:#7a0e0e;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.6}}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.kv dt{color:var(--mute)}.kv dd{margin:0;text-align:right;overflow-wrap:anywhere}
 .bar{height:10px;background:var(--line);border-radius:6px;overflow:hidden}.bar>i{display:block;height:100%;background:var(--accent);transition:width .4s}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.chip{padding:2px 9px;border-radius:8px;font-size:13px;background:var(--line)}
-.chip.ok{background:var(--ok);color:var(--bg);font-weight:700}.chip.bad{background:var(--bad);color:#fff}
+.chip.ok{background:var(--ok);color:#fff;font-weight:700}.chip.bad{background:var(--bad);color:#fff}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-width:270px;margin:0 auto}
 .pad button{padding:16px 0;font-size:20px}.pad .stop{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:700;font-size:14px}
 #log{max-height:210px;overflow:auto;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:0;padding:0;list-style:none}
@@ -53,16 +57,18 @@ input[type=text]{font:inherit;width:100%;padding:10px;border-radius:10px;border:
 </div></div>
 
 <header>
+  <img src="/assets/logo.svg" alt="FEF-AI4SD logo" width="28" height="28" style="flex:0 0 auto;border-radius:6px">
   <h1>FEF-AI 4SD</h1>
   <span class="pill" id="pLink">link</span>
   <span class="pill" id="pMode">MANUAL</span>
   <span class="pill" id="pState">IDLE</span>
+  <a href="/" class="nav-link" title="Switch back to Modern Dashboard">← Modern UI</a>
 </header>
 
 <main>
   <section class="card" style="grid-column:1/-1;max-width:640px;justify-self:center;width:100%">
     <h2>Camera</h2>
-    <img id="cam" alt="camera">
+    <img id="cam" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23000'/%3E%3C/svg%3E" alt="camera">
     <div class="muted" id="visInfo" style="margin-top:6px"></div>
   </section>
 
