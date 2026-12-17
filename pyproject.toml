@@ -26,8 +26,21 @@ voice = [
     "sounddevice",
     "faster-whisper",
 ]
+vosk = [
+    "vosk",
+]
+ocr = [
+    "pytesseract",
+]
 yolo = [
     "ultralytics",
+]
+train = [
+    "ultralytics",
+    "torch",
+    "matplotlib",
+    "onnx",
+    "ncnn",
 ]
 
 [dependency-groups]

@@ -67,9 +67,16 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
 
 | Script | Purpose |
 |---|---|
+| [`scripts/install.sh`](../scripts/install.sh) | Unified cross-platform installer (`--profile auto\|pi\|dev\|train\|all`, `--with-*`, `--install-service`, `--dry-run`) |
+| [`scripts/doctor.sh`](../scripts/doctor.sh) | Environment & hardware readiness check (Python/OpenCV CSRT, binaries, `.env`, models, `/dev` nodes, groups) |
+| [`scripts/setup_pi.sh`](../scripts/setup_pi.sh) | Pi 5 OS setup wrapper around `install.sh --profile pi` (`--with-voice`, `--with-arduino`, `--all`, `--install-service`) |
+| [`scripts/setup_arduino.sh`](../scripts/setup_arduino.sh) | Installs `arduino-cli`, `arduino:avr` core, `AFMotor` lib, optional `wokwi-cli`, `--compile`, `--flash` |
+| [`scripts/setup_voice.sh`](../scripts/setup_voice.sh) | Installs OS audio libs, `--extra voice`, Piper TTS binary + `en_US-lessac-medium` voice, optional `--with-vosk` |
+| [`scripts/setup_ollama.sh`](../scripts/setup_ollama.sh) | Installs Ollama and pulls `llm.ollama_model` from `config.json` (`qwen2.5:1.5b`) |
+| [`scripts/setup_tunnel.sh`](../scripts/setup_tunnel.sh) | Installs `cloudflared` (ARM64/amd64/macOS) for `start_tunnel.sh` |
+| [`scripts/setup_ui.sh`](../scripts/setup_ui.sh) | Installs Tailwind CSS v4 npm deps (`npm ci`) and builds `main/static/assets/app.css` |
 | [`scripts/dev_sim.sh`](../scripts/dev_sim.sh) | Simulated robot + web UI (`--port`, `--token`, `--bottles`, `--speed`, `--autostart`, `--console`, `--watch-css`) |
 | [`scripts/start_robot.sh`](../scripts/start_robot.sh) | Production Pi 5 launcher with `.env`, thread caps, and non-fatal I2C/serial/camera/ONNX preflight |
-| [`scripts/setup_pi.sh`](../scripts/setup_pi.sh) | Pi 5 OS setup (I2C, groups, apt libs, `uv sync --extra pi`, random `ROBOT_TOKEN`, `--install-service`) |
 | [`scripts/deploy_to_pi.sh`](../scripts/deploy_to_pi.sh) | `rsync` code, compiled `app.css`, and exported ONNX/NCNN models to Pi (`--restart`, `--dry-run`) |
 | [`scripts/train_pipeline.sh`](../scripts/train_pipeline.sh) | Full dataset, `YOLO26n` ONNX/NCNN, 3-layer `DigitCNN`, and e2e evaluator runner |
 | [`scripts/build_ui.sh`](../scripts/build_ui.sh) | Compiles `main/static/src/input.css` → `main/static/assets/app.css` via Tailwind CSS v4 (`--watch` supported) |

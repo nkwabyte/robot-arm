@@ -24,6 +24,7 @@ import math
 import threading
 import time
 from collections import defaultdict
+from typing import Any
 
 from .monitor import FailureMonitor
 
@@ -36,9 +37,9 @@ class Mission:
     def __init__(self, cfg, ctrl, feed, memory, registry=None, nav=None):
         self.full_cfg = cfg
         self.registry, self.nav = registry, nav
-        self.targeting = None                        # ClickTargeting (set by the app)
-        self.workbench = None                        # WorkbenchOverlay (set by the app)
-        self.camera = None                           # CameraManager (set by the app)
+        self.targeting: Any = None                   # ClickTargeting (set by the app)
+        self.workbench: Any = None                   # WorkbenchOverlay (set by the app)
+        self.camera: Any = None                      # CameraManager (set by the app)
         self.click_mode = False
         self.cfg = cfg["mission"]
         self.drive_cfg = cfg["drive"]

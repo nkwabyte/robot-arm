@@ -72,7 +72,7 @@
 
 ### `tools/`, `scripts/`, `tests/`, `output/`, `data/`
 * **`tools/` (`16` scripts):** Workbench dataset/map builders (`extract_workbench_map.py`, `build_workbench_dataset.py`, `generate_dataset.py`), model trainers/evaluators (`train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`, `make_yolo_dataset.py`, `evaluate_vial_pipeline.py`, `evaluate_detector.py`), and hardware utilities (`wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`).
-* **`scripts/` (`9` files):** `start_robot.sh`, `dev_sim.sh`, `setup_pi.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, `fef4sd-robot.service`.
+* **`scripts/` (`16` files):** `install.sh`, `doctor.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`, `start_robot.sh`, `dev_sim.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, `fef4sd-robot.service`.
 * **`tests/` (`8` files, `78` tests):** `test_robot.py`, `test_master_spec.py`, `test_monitor.py`, `test_click_target.py`, `test_ik.py`, `test_phase1_vision_data.py`, `test_phase3_4_vision_workbench.py`, `test_phase5_integration.py`.
 * **`output/` & `data/`:** `output/models/` & `output/weigths/` (binaries gitignored; runtime bind-mounted in Docker); `data/workbench_map.json` (`123` nodes), `data/assets/` (`workbench.jpg`, `workbench-format.png`, `bottle_source.jpg`), `data/dataset_real/`.
 

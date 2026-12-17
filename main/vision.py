@@ -21,7 +21,9 @@ import math
 import threading
 import time
 from collections import Counter, deque
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import cv2
 
@@ -399,7 +401,7 @@ class VisionSystem:
             cv2.setNumThreads(int(v["threads"]))
         self._reader = None
         self._classical = None
-        self.expect_fn = lambda: None          # set by the app: "bottle" or "slot" (what the robot looks for)
+        self.expect_fn: Callable[[], Any] = lambda: None  # set by the app: "bottle" or "slot" (what the robot looks for)
         self.slot_seen = {}                    # slot number -> time it was last seen as a card
         self.slot_memory_s = 4.0
         self.f_px = (cfg["camera"]["width"] / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
@@ -647,8 +649,8 @@ class VisionWorker:
         self.frame = None
         self._jpeg = None
         self._jpeg_t = 0.0
-        self.overlay = lambda: None          # callable returning a status string drawn on the stream
-        self.post_annotate = None            # optional (annotated_img, obs) -> annotated_img
+        self.overlay: Callable[[], str | None] = lambda: None  # callable returning a status string drawn on the stream
+        self.post_annotate: Callable[[Any, Any], Any] | None = None  # optional (annotated_img, obs) -> annotated_img
         self.on_obs = []                     # callbacks(obs) after every processed frame (object registry)
         self.stream_period = 1.0 / max(1, cfg["vision"].get("stream_fps", 8))
         self.min_period = 1.0 / max_fps

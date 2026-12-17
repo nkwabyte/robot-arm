@@ -66,13 +66,13 @@ class Robot:
         self.camera = camera
         self.ctrl = RobotController(cfg, link, self.arm, self.light, self.guard, self.memory)
         self.ctrl.arm_ok = self.arm_ok
-        if self.simulated:
+        if self.world is not None:
             self.arm.time_scale = self.ctrl.time_scale = self.world.time_scale
         self.vision = VisionSystem(cfg)
         # a label whose cap is out of view is ambiguous: while carrying a bottle the robot is looking for
         # slots, otherwise it is looking for bottles
         self.vision.expect_fn = self._vision_expectation
-        if self.simulated:
+        if self.world is not None:
             self.vision.slot_memory_s /= self.world.time_scale     # simulated time runs faster
         self.feed = VisionWorker(cfg, camera, self.vision)
         self.nav = Navigator(cfg)
@@ -156,6 +156,8 @@ class Robot:
     def _sim_floor_calibration(self):
         """Simulator only: the floor homography from the simulated camera's own projection (as calibrate_ik.py
         would measure it on the real robot with a fixed camera)."""
+        if self.world is None:
+            return
         from .ik import PixelToWorld
         world = [[-15, 15], [15, 15], [20, 60], [-20, 60], [0, 30]]
         pixels = [list(self.world._project(y, x, 0.0)) for x, y in world]
