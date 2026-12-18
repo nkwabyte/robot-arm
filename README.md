@@ -1,6 +1,10 @@
 # FEF-AI 4SD Chemical Test-Bottle Sorting Robot
 
-An autonomous mobile manipulator that finds small numbered glass chemical test bottles, picks each one up with a 4-DOF servo arm, and places it on the designated spot with the matching number.
+> An autonomous mobile manipulator built on Raspberry Pi 5 and Arduino UNO that detects numbered chemical test vials, rejects out-of-distribution distractors, locks onto the 123-node workbench schematic, and places each vial on its matching numbered slot.
+
+![Platform](https://img.shields.io/badge/PLATFORM-RASPBERRY%20PI%205-C51A4A?style=for-the-badge&logo=raspberrypi&logoColor=white) ![MCU](https://img.shields.io/badge/MCU-ARDUINO%20UNO%20v2.0-00979D?style=for-the-badge&logo=arduino&logoColor=white) ![Python](https://img.shields.io/badge/PYTHON-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white) ![Deploy](https://img.shields.io/badge/DEPLOY-DOCKER%20%7C%20UV-2496ED?style=for-the-badge&logo=docker&logoColor=white)  
+![Inference](https://img.shields.io/badge/INFERENCE-OPENCV%20DNN%20%7C%20ONNX-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white) ![Detection](https://img.shields.io/badge/DETECTION-YOLO11N%20%7C%20SSDLITE320-EA580C?style=for-the-badge&logo=pytorch&logoColor=white) ![OCR and OOD](https://img.shields.io/badge/OCR%20%26%20OOD-CRNN--CTC%20%7C%20DIGITCNN%20%7C%20MOBILENETV2-0D9488?style=for-the-badge)  
+![UI](https://img.shields.io/badge/UI-FLASK%20%7C%20TAILWIND%20CSS%20V4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white) ![Voice and AI](https://img.shields.io/badge/VOICE%20%26%20AI-WHISPER%20%7C%20PIPER%20%7C%20OLLAMA-7C3AED?style=for-the-badge) ![Simulation](https://img.shields.io/badge/SIM-WOKWI%20%7C%20SIMWORLD-D97706?style=for-the-badge) ![Tests](https://img.shields.io/badge/TESTS-83%20PASSED-16A34A?style=for-the-badge&logo=pytest&logoColor=white)
 
 **Core Capabilities**
 - **3-Stage Vision & Tracking:** `YOLO11n@640` (`v7_yolo11n_640_vial_dod_refined` `Vial` vs `DOD` distractor rejection in OpenCV DNN ONNX + `vial_detector.json`, with automatic `SSDLite320-MobileNetV3` ONNX backup failover `vial_detector_ssd.onnx` / `vial_use_backup`), `MobileNetV2` embedding verifier, ByteTrack persistent IDs, upgraded `3-layer DigitCNN` + `CRNN-CTC` ensemble OCR (`printed_digits.onnx` + `label_crnn.onnx`, all 123 workbench labels) + handwritten digit fallback (`hand_digits.npz`), 123-node `WorkbenchOverlay` planar homography projection (`data/workbench_map.json`), and click-to-target tracking (`GrabCut` + `CSRT`).
@@ -9,7 +13,15 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 - **Voice & Advisory AI:** Offline speech-to-text (`faster-whisper` / `openai-whisper` / `vosk`), TTS (`piper` / `espeak-ng`), deterministic command parser, and optional Ollama (`qwen2.5:1.5b`) high-level planner.
 - **Dual-Layer Safety:** `SafetyGuard` validator on the Raspberry Pi + independent firmware limits on the Arduino UNO (move timeout, `5 cm` ultrasonic obstacle floor, `3 s` comms watchdog, latched E-stop).
 
-> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for system design, [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) for setup/runbooks & full changelog, [`docs/vision_model_plan.md`](docs/vision_model_plan.md) for Raspberry Pi 5 vision architecture, and [`docs/scratchpad.md`](docs/scratchpad.md) for the hardware/calibration checklist.
+> See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for system design, [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) for setup/runbooks & full changelog, [`output/results/README.md`](output/results/README.md) for model training & benchmark archives, and [`arduino/info.md`](arduino/info.md) for UNO firmware `v2.0` & wiring details.
+
+---
+
+## Architecture & Perception Pipeline
+
+| System Architecture | 3-Stage Perception & Failover Pipeline |
+| :---: | :---: |
+| ![System Architecture](docs/diagrams/system_architecture.png) | ![Perception Pipeline](docs/diagrams/perception_pipeline.png) |
 
 ---
 
@@ -21,14 +33,14 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `config.json` | Runtime configuration (speeds, motor map, arm limits/poses/IK, vision, mission, monitor, web, voice, LLM) |
 | `arduino/robot/` | Arduino UNO firmware `v2.0` (`robot.ino`), HW-130 pin/protocol docs (`info.md`), and Wokwi virtual simulation (`diagram.json`, `wokwi.toml`, `wokwi_test.yaml`) |
 | `arduino/info.md` | Arduino pin mapping, serial protocol reference, and flashing instructions |
-| `main/` | Modular Python package: `app.py`, `core/` (`settings`, `memory`, `safety`, `registry`), `hardware/` (`arm`, `ik`, `pca9685`, `rgb_light`, `serial_link`, `sim`), `vision/` (`system`, `vial_detector`, `printed_digits`, `bytetrack`, `workbench`, `targeting`, `handwritten`, `digits`), `autonomy/` (`controller`, `mission`, `monitor`, `navigation`, `planner`, `commands`, `local_llm`), `interface/` (`webapp`, `speech`, `voice`) |
+| `main/` | Modular Python package: `app.py`, `core/` (`settings`, `memory`, `safety`, `registry`), `hardware/` (`arm`, `ik`, `pca9685`, `rgb_light`, `serial_link`, `sim`), `vision/` (`system`, `vial_detector`, `vial_embedder`, `printed_digits`, `seq_ocr`, `bytetrack`, `workbench`, `targeting`, `handwritten`, `digits`), `autonomy/` (`controller`, `mission`, `monitor`, `navigation`, `planner`, `commands`, `local_llm`), `interface/` (`webapp`, `speech`, `voice`) |
 | `main/static/` | Offline Tailwind CSS v4 dashboard (`index.html`, `src/input.css`, compiled `assets/app.css`, `assets/app.js` + ES modules) + `classic.html` (`/classic`) |
-| `output/` | `output/models/` (trained ONNX/CNN/digit models, binaries gitignored), `output/results/` (tracked training curves & evaluation archive `v1`–`v7`), and `output/weigths/` (raw training weights, contents gitignored) |
+| `output/` | `output/models/` (trained ONNX/CNN/digit/embedder/backup models, binaries gitignored), `output/results/` (tracked training curves & evaluation archive `v1`–`v7` + `backup_ssdlite320_mobilenetv3`), and `output/weigths/` (raw training weights, contents gitignored) |
 | `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
 | `tools/` | `tools/data/` (`extract_workbench_map.py`, `prepare_vial_dod_dataset.py`, `build_workbench_dataset.py`, `build_vial_ood_dataset.py`, `fetch_ood_dataset.py`, `generate_dataset.py`, `make_yolo_dataset.py`), `tools/train/` (`train_yolo.py`, `train_ssdlite.py`, `build_vial_embeddings.py`, `train_printed_cnn.py`, `train_seq_ocr.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`), `tools/eval/` (`evaluate_vial_pipeline.py`, `evaluate_detector.py`, `test_vial_frame.py`, `archive_results.py`), `tools/hardware/` (`wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`) |
 | `scripts/` | `scripts/setup/` (`install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`), `scripts/ops/` (`start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`), `scripts/dev/` (`check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`) |
-| `tests/` | Pytest suite (`80` unit & integration tests + 1 hardware-optional skip) |
-| `docs/` | `ARCHITECTURE.md`, `DOCUMENTATION.md` (runbook + consolidated changelog), `vision_model_plan.md`, and `scratchpad.md` |
+| `tests/` | Pytest suite (`83` unit & integration tests + `1` hardware-optional skip) |
+| `docs/` | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`DOCUMENTATION.md`](docs/DOCUMENTATION.md) (runbook + consolidated changelog), and [`diagrams/`](docs/diagrams/system_architecture.png) |
 
 ---
 
@@ -130,10 +142,17 @@ docker compose --profile tunnel up -d
 # Train Stage 1 YOLO + Stage 2 DigitCNN on Apple Silicon MPS / GPU / CPU
 ./scripts/dev/train_pipeline.sh
 
+# Train Stage 1 Backup (SSDLite320), Stage 1B Embedder bank, or Stage 2 CRNN-CTC
+.venv/bin/python tools/train/train_ssdlite.py --device mps --epochs 140
+.venv/bin/python tools/train/build_vial_embeddings.py
+.venv/bin/python tools/train/train_seq_ocr.py --device mps --epochs 45
+
 # Raspberry Pi 5 bootstrap (first install) and code/model sync from dev machine
 ./scripts/setup/setup_pi.sh --install-service
 ./scripts/ops/deploy_to_pi.sh pi@raspberrypi.local --restart
 ```
+
+> **Model Failover & OCR Mode (`config.json` -> `vision`):** `VisionSystem` automatically fails over to `vial_detector_ssd.onnx` (`SSDLite320-MobileNetV3`) if `vial_detector.onnx` is missing or fails to load, or set `"vial_use_backup": true` to run the backup detector explicitly. Select Stage 2 OCR via `"ocr_backend": "ensemble" | "crnn" | "cnn"`.
 
 ### 4.2 Real Robot Calibration & Launch
 1. **Motor wiring:** `python tools/hardware/wiring_test.py` (wheels lifted).
@@ -155,7 +174,7 @@ docker compose --profile tunnel up -d
 * **Access & Tunnel:** Configure `.env` (see `.env.example`) or pass `--token` / `ROBOT_TOKEN`. Expose over HTTPS with `scripts/ops/start_tunnel.sh` (`cloudflared`).
 * **Boot service & launcher:** `scripts/ops/fef4sd-robot.service` invokes `scripts/ops/start_robot.sh` (with `.env` support and hardware/model preflight checks); install automatically on the Pi with `./scripts/setup/setup_pi.sh --install-service`.
 * **Click-to-target:** On the dashboard, click **SELECT OBJECT** → click bottle/object → **SELECT PLACE** → click slot or floor → **GO**.
-* **Voice / Text commands (`main/commands.py`):** `start`, `pause`, `resume`, `stop`, `emergency stop`, `auto`, `manual`, `turn left/right`, `go forward 30 centimeters`, `go back`, `pick bottle <N>`, `drop on platform <N>`, `open/close gripper`, `arm up/down/home`, `scan`, `status`, `return home`.
+* **Voice / Text commands (`main/autonomy/commands.py`):** `start`, `pause`, `resume`, `stop`, `emergency stop`, `auto`, `manual`, `turn left/right`, `go forward 30 centimeters`, `go back`, `pick bottle <N>`, `drop on platform <N>`, `open/close gripper`, `arm up/down/home`, `scan`, `status`, `return home`.
 * **Automated checks & tests:**
   ```bash
   ./scripts/dev/check.sh
@@ -165,6 +184,6 @@ docker compose --profile tunnel up -d
 
 ## 6. Current Limitations & Upgrade Roadmap
 
-- Autonomous mission accuracy, 3-stage ONNX perception, closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`78` automated tests + offline workbench composite evaluation); full physical chassis & hardware calibration on the target workbench is pending.
+- Autonomous mission accuracy, 3-stage ONNX perception (with `MobileNetV2` embedding gate, `CRNN-CTC` + `DigitCNN` OCR, and `SSDLite320` failover), closed-loop `ArmIK`, and dashboard SSE controls have been verified in simulation and local unit/integration tests (`83` passing tests + `1` hardware-optional skip); full physical chassis & hardware calibration on the target workbench is pending.
 - Ultrasonic-only obstacle sensing (`HC-SR04`) can miss thin/clear glass vials at oblique angles and has no side/rear coverage.
-- See [`docs/scratchpad.md`](docs/scratchpad.md) for the complete electrical, firmware, IK, vision, and code-structure upgrade checklist.
+- See [`docs/DOCUMENTATION.md`](docs/DOCUMENTATION.md) for runbooks and [`output/results/README.md`](output/results/README.md) for the complete versioned model archive.
