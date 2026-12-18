@@ -2,7 +2,7 @@
 """Train a lightweight 3-conv-layer grayscale digit CNN on MPS and export ONNX for Pi 5.
 
 Targets upright 1-3 digit printed chemical vial labels (`0-9` + negative `'x'` class),
-taking `32x32` normalised glyphs produced by `main.handwritten.normalise_glyph`.
+taking `32x32` normalised glyphs produced by `main.vision.handwritten.normalise_glyph`.
 
 Usage:
     uv run --no-sync python tools/train_printed_cnn.py --device mps --epochs 25 --evaluate
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -25,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from main.handwritten import GLYPH, normalise_glyph, rotate_mask  # noqa: E402
+from main.vision.handwritten import GLYPH, normalise_glyph, rotate_mask  # noqa: E402
+from main.vision.printed_digits import extract_label_crop, segment_digits  # noqa: E402
 from tools.train_printed_digits import (  # noqa: E402
     FONTS,
     _bottle_source_digits,
@@ -160,6 +162,56 @@ def _negative_mask(rng: np.random.Generator) -> np.ndarray:
     return m
 
 
+def _real_vial_digits(roboflow_train_dir: Path, real_bottles_dir: Path) -> list[tuple[np.ndarray, str]]:
+    """Extract upright digit masks from Roboflow train vials and real bottle photos."""
+    samples: list[tuple[np.ndarray, str]] = []
+    if (roboflow_train_dir / "images").is_dir() and (roboflow_train_dir / "labels").is_dir():
+        for img_p in sorted((roboflow_train_dir / "images").iterdir()):
+            if not img_p.is_file():
+                continue
+            im = cv2.imread(str(img_p))
+            if im is None:
+                continue
+            H, W = im.shape[:2]
+            lbl_p = roboflow_train_dir / "labels" / f"{img_p.stem}.txt"
+            if not lbl_p.is_file():
+                continue
+            for line in lbl_p.read_text(encoding="utf-8").splitlines():
+                parts = line.strip().split()
+                if not parts:
+                    continue
+                cid = int(parts[0])
+                if cid not in (1, 2, 3):
+                    continue
+                xs = [float(x) * W for x in parts[1::2]]
+                ys = [float(y) * H for y in parts[2::2]]
+                x1, y1 = max(0, int(min(xs))), max(0, int(min(ys)))
+                x2, y2 = min(W, int(max(xs))), min(H, int(max(ys)))
+                crop = im[y1:y2, x1:x2]
+                if crop.size == 0:
+                    continue
+                lbl = extract_label_crop(crop)
+                masks = segment_digits(lbl)
+                if len(masks) == 1:
+                    samples.append((masks[0], str(cid)))
+
+    if real_bottles_dir.is_dir():
+        for img_p in sorted(real_bottles_dir.glob("*.jpg")):
+            m = re.search(r"_n(\d+)", img_p.name)
+            if not m:
+                continue
+            num_str = m.group(1)
+            im = cv2.imread(str(img_p))
+            if im is None:
+                continue
+            lbl = extract_label_crop(im)
+            masks = segment_digits(lbl)
+            if len(masks) == len(num_str):
+                for mask, ch in zip(masks, num_str):
+                    samples.append((mask, ch))
+    return samples
+
+
 def build_cnn_dataset(
     bottle_path: Path, n_per_digit: int = 1800, seed: int = 7
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -182,13 +234,19 @@ def build_cnn_dataset(
         for patch, lab in _bottle_source_digits(bottle_path):
             if lab.isdigit():
                 real_crops[int(lab)].append((patch > 90).astype(np.uint8) * 255)
+    for patch, lab in _real_vial_digits(
+        ROOT / "data" / "dataset" / "RobotArm.v1i.yolo26" / "train",
+        ROOT / "data" / "dataset_real" / "bottles",
+    ):
+        if lab.isdigit():
+            real_crops[int(lab)].append((patch > 90).astype(np.uint8) * 255)
 
     X_list: list[np.ndarray] = []
     y_list: list[int] = []
 
     for d in range(10):
         pool = base_masks[d]
-        n_real = min(len(real_crops[d]) * 120, n_per_digit // 6) if real_crops[d] else 0
+        n_real = min(len(real_crops[d]) * 120, n_per_digit // 4) if real_crops[d] else 0
         for _ in range(n_per_digit - n_real):
             src = pool[int(rng.integers(0, len(pool)))]
             g = normalise_glyph(_augment_glyph_mask(src, rng))
@@ -340,7 +398,7 @@ def main() -> None:
     )
 
     if a.evaluate:
-        from main.printed_digits import PrintedDigitReader
+        from main.vision.printed_digits import PrintedDigitReader
 
         mp = Path(a.map)
         vids = json.loads(mp.read_text(encoding="utf-8"))["valid_ids"] if mp.exists() else []

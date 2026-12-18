@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from main.printed_digits import PrintedDigitReader  # noqa: E402
-from main.vial_detector import OnnxBoxBackend  # noqa: E402
+from main.vision.printed_digits import PrintedDigitReader  # noqa: E402
+from main.vision.vial_detector import OnnxBoxBackend  # noqa: E402
 
 
 def _iou(a: list[int], b: list[int]) -> float:

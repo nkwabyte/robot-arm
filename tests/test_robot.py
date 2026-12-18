@@ -3,9 +3,9 @@ import sys, time, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from main.commands import parse_command
-from main.pca9685 import angle_to_count
-from main.settings import load_config
+from main.autonomy.commands import parse_command
+from main.hardware.pca9685 import angle_to_count
+from main.core.settings import load_config
 
 
 class Commands(unittest.TestCase):
@@ -47,7 +47,7 @@ class SimRobot(unittest.TestCase):
         from main.app import Robot
         cfg = load_config(overrides={"web": {"token": "tok", "port": 0}})
         cls.robot = Robot(cfg, simulate=True, sim_bottles=3, sim_seed=1, sim_speed=40.0)
-        from main.webapp import create_app
+        from main.interface.webapp import create_app
         cls.c = create_app(cls.robot).test_client()
 
     @classmethod
@@ -93,7 +93,7 @@ if __name__ == "__main__":
 # ---- fixes of 2026-12-03 -----------------------------------------------------------------------------------
 def test_motor_map_validation():
     import pytest
-    from main.settings import load_config
+    from main.core.settings import load_config
     cfg = load_config(overrides={"motors": {"map": ["L-", "R", "L", "R-"]}})
     assert cfg["motors"]["map"] == ["L-", "R", "L", "R-"]
     for bad in (["L", "L", "R"], ["L", "X", "R", "R"], "LLRR"):
@@ -102,9 +102,9 @@ def test_motor_map_validation():
 
 
 def test_gripper_open_close_follow_config():
-    from main.arm import ArmController
-    from main.pca9685 import NullPCA9685
-    from main.settings import load_config
+    from main.hardware.arm import ArmController
+    from main.hardware.pca9685 import NullPCA9685
+    from main.core.settings import load_config
     cfg = load_config()
     arm = ArmController(cfg, NullPCA9685())
     arm.step_delay = 0
@@ -116,8 +116,8 @@ def test_gripper_open_close_follow_config():
 
 def _label_scene(cap_in_view, n=7):
     """A single bottle seen up close: if cap_in_view is False the cap is above the top of the picture."""
-    from main.settings import load_config
-    from main.sim import SimWorld
+    from main.core.settings import load_config
+    from main.hardware.sim import SimWorld
     cfg = load_config(overrides={"vision": {"detector": "classical"}})   # printed-label code path
     w = SimWorld(cfg, n_bottles=1, seed=3, numbers=[n])
     w.slot_x = {}
@@ -144,8 +144,8 @@ def test_bottle_label_with_cap_out_of_view_is_not_a_slot():
 
 
 def test_slot_cards_still_detected():
-    from main.settings import load_config
-    from main.sim import SimWorld
+    from main.core.settings import load_config
+    from main.hardware.sim import SimWorld
     from main.vision import VisionSystem
     cfg = load_config(overrides={"vision": {"detector": "classical"}})
     w = SimWorld(cfg, n_bottles=1, seed=2)
@@ -168,7 +168,7 @@ def _real(folder):
 
 def test_real_bottle_photos_are_bottles_not_slots():
     import cv2, re
-    from main.settings import load_config
+    from main.core.settings import load_config
     from main.vision import VisionSystem
     vis = VisionSystem(load_config(overrides={"vision": {"detector": "handwritten"}}))
     assert vis.hand is not None, "output/models/hand_digits.npz missing - run tools/train_handwritten.py"
@@ -183,7 +183,7 @@ def test_real_bottle_photos_are_bottles_not_slots():
 
 def test_real_slot_photos_are_slots():
     import cv2
-    from main.settings import load_config
+    from main.core.settings import load_config
     from main.vision import VisionSystem
     vis = VisionSystem(load_config(overrides={"vision": {"detector": "handwritten"}}))
     seen = 0
@@ -196,9 +196,9 @@ def test_real_slot_photos_are_slots():
 
 
 def test_shoulder_can_reach_175():
-    from main.arm import ArmController
-    from main.pca9685 import NullPCA9685
-    from main.settings import load_config
+    from main.hardware.arm import ArmController
+    from main.hardware.pca9685 import NullPCA9685
+    from main.core.settings import load_config
     cfg = load_config()
     arm = ArmController(cfg, NullPCA9685())
     arm.step_delay = 0

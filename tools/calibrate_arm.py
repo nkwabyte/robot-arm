@@ -6,7 +6,7 @@ Run with the wheels lifted and the arm clear.  Commands (type, then Enter):
   a / d          selected joint -5 / +5 deg        A / D   -1 / +1 deg
   s <pose>       save the current angles as pose (home carry pick_ready pick_reach place_ready place_reach)
   g              show the angles         q   quit
-Saved poses go to config.json (create it first with: python -c "import json;from main.settings import DEFAULTS;json.dump(DEFAULTS,open('config.json','w'),indent=2)").
+Saved poses go to config.json (create it first with: python -c "import json;from main.core.settings import DEFAULTS;json.dump(DEFAULTS,open('config.json','w'),indent=2)").
 """
 import json
 import sys
@@ -15,9 +15,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from main.arm import JOINTS, ArmController  # noqa: E402
-from main.pca9685 import PCA9685  # noqa: E402
-from main.settings import CONFIG_PATH, load_config  # noqa: E402
+from main.hardware.arm import JOINTS, ArmController  # noqa: E402
+from main.hardware.pca9685 import PCA9685  # noqa: E402
+from main.core.settings import CONFIG_PATH, load_config  # noqa: E402
 
 cfg = load_config(None)
 p = cfg["pca9685"]

@@ -30,10 +30,10 @@ import cv2
 cv2.setNumThreads(3)        # Raspberry Pi 5: leave 1 core free for Flask, serial polling & mission loop
 import numpy as np
 
+from ..core.settings import resolve
 from .digits import DigitReader
 from .handwritten import HandDigitReader, TrackedHandwrittenDetector, YoloCandidates
 from .printed_digits import PrintedDigitReader
-from .settings import resolve
 from .vial_detector import TrackedVialDetector, load_box_backend
 
 try:
@@ -408,10 +408,23 @@ class VisionSystem:
         self.vial = None
         if v.get("detector") == "vial":
             vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector.onnx"))
+            pm_rel = v.get("printed_digit_model")
+            preader = None
+            if pm_rel:
+                pm = resolve(cfg, pm_rel)
+                if not pm.exists() and pm.suffix.lower() == ".onnx":
+                    alt = pm.with_suffix(".npz")
+                    if alt.exists():
+                        pm = alt
+                if pm.exists():
+                    import json as _json
+                    wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
+                    vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
+                    preader = PrintedDigitReader(pm, valid_ids=vids, min_conf=float(v.get("hand_min_conf", 0.55)))
             if vm.exists():
                 try:
-                    backend = load_box_backend(vm, int(v.get("yolo_imgsz", 512)), float(v.get("confidence_threshold", 0.35)))
-                    self.vial = TrackedVialDetector(backend, None, v, self.f_px)
+                    backend = load_box_backend(vm, int(v.get("yolo_imgsz", 640)), float(v.get("confidence_threshold", 0.35)))
+                    self.vial = TrackedVialDetector(backend, preader, v, self.f_px)
                 except Exception as exc:
                     print(f"[vision] vial detector unavailable ({exc}); no fallback models loaded")
             else:

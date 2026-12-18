@@ -27,7 +27,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from .settings import resolve
+from ..core.settings import resolve
 
 EVENT_PHRASES = {
     "mission_started": "Mission started",
@@ -134,7 +134,7 @@ class SpeechListener:
         try:                                     # fallback: Vosk
             from vosk import KaldiRecognizer, Model, SetLogLevel
 
-            from .commands import GRAMMAR_WORDS
+            from ..autonomy.commands import GRAMMAR_WORDS
             path = resolve(self.cfg, self.v.get("vosk_model_path", "output/models/vosk-model-small-en-us-0.15"))
             if not path.exists():
                 raise FileNotFoundError(path)

@@ -21,8 +21,8 @@ import time
 import cv2
 import numpy as np
 
-from .ik import PixelToWorld, ik_config
-from .settings import resolve
+from ..core.settings import resolve
+from ..hardware.ik import PixelToWorld, ik_config
 
 
 def _make_tracker():

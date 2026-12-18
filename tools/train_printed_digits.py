@@ -14,8 +14,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from main.handwritten import glyph_features, normalise_glyph, rotate_mask  # noqa: E402
-from main.printed_digits import PrintedDigitReader, segment_digits  # noqa: E402
+from main.vision.handwritten import glyph_features, normalise_glyph, rotate_mask  # noqa: E402
+from main.vision.printed_digits import PrintedDigitReader, segment_digits  # noqa: E402
 
 FONTS = (
     cv2.FONT_HERSHEY_SIMPLEX,

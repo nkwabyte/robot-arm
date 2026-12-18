@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from main.digits import DigitReader  # noqa: E402
+from main.vision.digits import DigitReader  # noqa: E402
 from main.vision import ClassicalDetector, iou  # noqa: E402
 
 

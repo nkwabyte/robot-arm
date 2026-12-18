@@ -16,7 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent.parent
+from ..core.settings import ROOT
 sys.path.insert(0, str(ROOT / "tools"))
 from generate_dataset import BottleFactory, composite  # noqa: E402
 

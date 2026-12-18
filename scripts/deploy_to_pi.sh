@@ -70,17 +70,19 @@ RSYNC_EXCLUDES=(
   --exclude='data/dataset/'
   --exclude='data/dataset_yolo/'
   --exclude='data/dataset_vial_yolo/'
+  --exclude='data/dataset_vial_dod/'
   --exclude='data/files/'
 )
 
 echo "[deploy] Syncing codebase -> ${TARGET}:${REMOTE_DIR}/"
 rsync "${RSYNC_OPTS[@]}" "${RSYNC_EXCLUDES[@]}" "$ROOT/" "${TARGET}:${REMOTE_DIR}/"
 
-# Explicitly push only the single gitignored vial ONNX model + class metadata
+# Explicitly push only the vial ONNX model + class metadata + Stage 2 printed digit reader
 MODEL_FILES=()
 for item in \
   output/models/vial_detector.onnx \
-  output/models/vial_detector.json; do
+  output/models/vial_detector.json \
+  output/models/printed_digits.onnx; do
   if [[ -e "$ROOT/$item" ]]; then
     MODEL_FILES+=("$item")
   fi

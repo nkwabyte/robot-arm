@@ -3,24 +3,24 @@ import copy
 import math
 import time
 
-from .arm import ArmController
-from .commands import parse_command
-from .controller import RobotController
-from .local_llm import LocalReasoner
-from .memory import Memory
-from .mission import Mission
-from .navigation import Navigator
-from .planner import AIPlanner, to_controller_action
-from .registry import ObjectRegistry
-from .speech import Speaker, SpeechListener
-from .targeting import ClickTargeting
-from .pca9685 import NullPCA9685, PCA9685
-from .rgb_light import StatusLight
-from .safety import SafetyGuard
-from .serial_link import ArduinoLink, LinkError
-from .settings import resolve
+from .autonomy.commands import parse_command
+from .autonomy.controller import RobotController
+from .autonomy.local_llm import LocalReasoner
+from .autonomy.mission import Mission
+from .autonomy.navigation import Navigator
+from .autonomy.planner import AIPlanner, to_controller_action
+from .core.memory import Memory
+from .core.registry import ObjectRegistry
+from .core.safety import SafetyGuard
+from .core.settings import resolve
+from .hardware.arm import ArmController
+from .hardware.pca9685 import NullPCA9685, PCA9685
+from .hardware.rgb_light import StatusLight
+from .hardware.serial_link import ArduinoLink, LinkError
+from .interface.speech import Speaker, SpeechListener
 from .vision import CameraManager, VisionSystem, VisionWorker
-from .workbench import WorkbenchOverlay
+from .vision.targeting import ClickTargeting
+from .vision.workbench import WorkbenchOverlay
 
 
 class Robot:
@@ -35,7 +35,7 @@ class Robot:
         self.arm_ok = True
 
         if self.simulated:
-            from .sim import SimCamera, SimLink, SimPCA, SimWorld
+            from .hardware.sim import SimCamera, SimLink, SimPCA, SimWorld
             cfg["mission"]["settle_s"] = 0.12
             cfg["mission"]["verify_pick_by_vision"] = True
             cfg["vision"]["valid_bottles"] = cfg["vision"]["valid_slots"] = None   # simulator uses any number
@@ -160,7 +160,7 @@ class Robot:
         would measure it on the real robot with a fixed camera)."""
         if self.world is None:
             return
-        from .ik import PixelToWorld
+        from .hardware.ik import PixelToWorld
         world = [[-15, 15], [15, 15], [20, 60], [-20, 60], [0, 30]]
         pixels = [list(self.world._project(y, x, 0.0)) for x, y in world]
         self.targeting.p2w = PixelToWorld.fit(pixels, world)

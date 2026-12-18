@@ -15,12 +15,13 @@ Versioned experiment archive for the camera-frame **Stage 1 (`vial` vs `ood`)** 
 | [`v3_yolo11n_512_refined`](v3_yolo11n_512_refined/README.md) | 2026-12-16 | `yolo11n.pt` | 512 | 80 | `0.993` / `0.934` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | `100.0%` / `98.8%` / **0** (n=40) | `10.06 MB` / `5.09 MB` | v3: YOLO11n@512 (native NMS), visibility>=45% occlusion filter, 45% printed vials, cls=0.8, 1500 synth + 10x real. |
 | [`v4_final_vials_only`](v4_final_vials_only/README.md) | 2026-12-17 | `yolo11n.pt` | 640 | 200 | `0.622` / `0.541` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.12 MB` / — | Single final model trained directly on `RobotArm.v1i.yolo26` (`DOD`, `Sample1`–`3`, `fliplr=0.0`, no offline aug/OOD); `last.pt` ONNX deployed solo to Raspberry Pi 5. |
 | [`v5_yolo11n_640_tuned`](v5_yolo11n_640_tuned/README.md) | 2026-12-17 | `yolo11n.pt` | 640 | 200 | `0.871` / `0.821` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.12 MB` / — | Tuned `nbs=4`, `lr0=0.0008`, `warmup=10`, `erasing=0.0`, `cls=1.5`, `close_mosaic=50`: +0.280 mAP50-95, 100% train & test Sample IDs, 75% val Sample IDs. |
+| [`v6_yolo11n_640_vial_dod`](v6_yolo11n_640_vial_dod/README.md) | 2026-12-18 | `yolo11n.pt` | 640 | 200 | `0.995` / `0.983` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.11 MB` / — | 2-class `Vial` vs `DOD` Stage 1 + Stage 2 `printed_digits.onnx` CNN (all 123 labels); `mAP50=0.995`, `mAP50-95=0.983`, `0` FP across all splits. |
 
 ---
 
-## Latest Run Summary (`v5_yolo11n_640_tuned`)
+## Latest Run Summary (`v6_yolo11n_640_vial_dod`)
 
-![v5_yolo11n_640_tuned Results](v5_yolo11n_640_tuned/charts/results.png)
+![v6_yolo11n_640_vial_dod Results](v6_yolo11n_640_vial_dod/charts/results.png)
 
-- Full report: [`v5_yolo11n_640_tuned/README.md`](v5_yolo11n_640_tuned/README.md)
+- Full report: [`v6_yolo11n_640_vial_dod/README.md`](v6_yolo11n_640_vial_dod/README.md)
 - Machine-readable registry: [`versions.json`](versions.json)

@@ -13,7 +13,8 @@ import math
 import sqlite3
 import threading
 import time
-from pathlib import Path
+
+from .settings import ROOT
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS objects(
@@ -24,7 +25,7 @@ STATUS_ORDER = ("seen", "target", "picked", "delivered", "verified", "failed")
 
 
 def _load_workbench_edges(platform_y=80.0):
-    p = Path(__file__).resolve().parent.parent / "data" / "workbench_map.json"
+    p = ROOT / "data" / "workbench_map.json"
     if not p.exists():
         return {}, 20.0
     try:

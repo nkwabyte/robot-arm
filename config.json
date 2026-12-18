@@ -201,7 +201,7 @@
     "slot_card_hsv": null,
     "detector": "vial",
     "hand_model": "output/models/hand_digits.npz",
-    "printed_digit_model": null,
+    "printed_digit_model": "output/models/printed_digits.onnx",
     "vial_model": "output/models/vial_detector.onnx",
     "yolo_imgsz": 640,
     "threads": 3,

@@ -11,8 +11,8 @@ import json
 import queue
 import threading
 
-from .commands import GRAMMAR_WORDS
-from .settings import resolve
+from ..autonomy.commands import GRAMMAR_WORDS
+from ..core.settings import resolve
 
 
 class VoiceListener:

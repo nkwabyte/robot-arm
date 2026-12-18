@@ -1,0 +1,59 @@
+{
+  "version": "v6_yolo11n_640_vial_dod",
+  "date": "2026-12-18",
+  "model": "output/results/yolo11n.pt",
+  "checkpoint_exported": "last.pt",
+  "imgsz": 640,
+  "epochs": 200,
+  "duration_sec": 327.3,
+  "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+  "notes": "2-class Vial vs DOD Stage 1 detector paired with Stage 2 PrintedDigitReader CNN; nbs=4, lr0=0.0008, warmup=10, erasing=0.0, fliplr=0.5, close_mosaic=50.",
+  "best_epoch": {
+    "epoch": 153,
+    "precision": 0.9725,
+    "recall": 1.0,
+    "mAP50": 0.995,
+    "mAP50_95": 0.9825
+  },
+  "final_epoch": {
+    "epoch": 200,
+    "precision": 0.9794,
+    "recall": 1.0,
+    "mAP50": 0.995,
+    "mAP50_95": 0.9732
+  },
+  "evaluation": {
+    "real_val": {
+      "images": 3,
+      "gt_vials": 4,
+      "vial_recall": 1.0,
+      "gt_ood": 1,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_test": {
+      "images": 2,
+      "gt_vials": 6,
+      "vial_recall": 1.0,
+      "gt_ood": 2,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_train": {
+      "images": 11,
+      "gt_vials": 27,
+      "vial_recall": 1.0,
+      "gt_ood": 12,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    }
+  },
+  "artifacts_mb": {
+    "vial_detector.pt": 5.22,
+    "vial_detector.onnx": 10.11
+  },
+  "path": "v6_yolo11n_640_vial_dod"
+}

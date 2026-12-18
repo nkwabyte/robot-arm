@@ -20,8 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from main.serial_link import ArduinoLink, LinkError  # noqa: E402
-from main.settings import CONFIG_PATH, load_config  # noqa: E402
+from main.hardware.serial_link import ArduinoLink, LinkError  # noqa: E402
+from main.core.settings import CONFIG_PATH, load_config  # noqa: E402
 
 WHEELS = {"fl": ("L", "front-left"), "rl": ("L", "rear-left"), "fr": ("R", "front-right"), "rr": ("R", "rear-right")}
 

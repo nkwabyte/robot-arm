@@ -19,7 +19,9 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_from_directory
 
-STATIC = Path(__file__).resolve().parent / "static"
+from ..core.settings import ROOT
+
+STATIC = Path(__file__).resolve().parents[1] / "static"
 ASSETS = STATIC / "assets"
 DRIVE_DIRS = {"forward": "forward", "back": "back", "left": "left", "right": "right"}
 ARM_BUTTONS = {
@@ -255,7 +257,7 @@ def create_app(robot):
         wb = getattr(robot, "workbench", None)
         data = getattr(wb, "data", None)
         if data is None:
-            mp = Path(__file__).resolve().parents[1] / "data" / "workbench_map.json"
+            mp = ROOT / "data" / "workbench_map.json"
             if mp.exists():
                 data = json.loads(mp.read_text(encoding="utf-8"))
         if not data:

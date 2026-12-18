@@ -24,8 +24,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from main.ik import ArmIK, PixelToWorld, Unreachable, detect_object  # noqa: E402
-from main.settings import load_config, resolve  # noqa: E402
+from main.hardware.ik import ArmIK, PixelToWorld, Unreachable, detect_object  # noqa: E402
+from main.core.settings import load_config, resolve  # noqa: E402
 
 JOINTS = ("base", "shoulder", "elbow", "gripper")
 
@@ -49,8 +49,8 @@ def main():
     cam = CameraSource(cfg)
     arm = None
     if not a.dry_run:
-        from main.arm import ArmController
-        from main.pca9685 import PCA9685
+        from main.hardware.arm import ArmController
+        from main.hardware.pca9685 import PCA9685
         p = cfg["pca9685"]
         arm = ArmController(cfg, PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"]))
         arm.start()

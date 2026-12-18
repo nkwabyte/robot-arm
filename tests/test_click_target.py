@@ -8,10 +8,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from main.ik import PixelToWorld          # noqa: E402
-from main.navigation import Navigator     # noqa: E402
-from main.settings import load_config     # noqa: E402
-from main.targeting import ClickTargeting, grabcut_box  # noqa: E402
+from main.hardware.ik import PixelToWorld          # noqa: E402
+from main.autonomy.navigation import Navigator     # noqa: E402
+from main.core.settings import load_config     # noqa: E402
+from main.vision.targeting import ClickTargeting, grabcut_box  # noqa: E402
 
 W, H = 640, 480
 FPX = (W / 2) / np.tan(np.radians(30))
@@ -95,7 +95,7 @@ def test_slot_keeps_its_number():
 
 def test_click_api_and_go(tmp_path):
     from main.app import Robot
-    from main.webapp import create_app
+    from main.interface.webapp import create_app
     cfg = load_config(None, {"web": {"enabled": False, "token": "tok"}})
     r = Robot(cfg, simulate=True, sim_bottles=1, sim_seed=4, sim_speed=40.0)
     try:

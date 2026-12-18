@@ -25,10 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from main.printed_digits import PrintedDigitReader  # noqa: E402
-from main.vial_detector import OnnxBoxBackend, TrackedVialDetector  # noqa: E402
+from main.vision.printed_digits import PrintedDigitReader  # noqa: E402
+from main.vision.vial_detector import OnnxBoxBackend, TrackedVialDetector  # noqa: E402
 from main.vision import annotate  # noqa: E402
-from main.workbench import WorkbenchOverlay  # noqa: E402
+from main.vision.workbench import WorkbenchOverlay  # noqa: E402
 from tools.build_workbench_dataset import (  # noqa: E402
     _augment_sprite,
     _extract_train_sprites,
@@ -112,7 +112,7 @@ def evaluate_all(out_vis: Path, vial_onnx: Path, digit_onnx: Path, map_path: Pat
     wb_map = json.loads(map_path.read_text(encoding="utf-8"))
     vids = wb_map["valid_ids"]
 
-    from main.settings import load_config
+    from main.core.settings import load_config
     imgsz = int(load_config()["vision"].get("yolo_imgsz", 416))
     backend = OnnxBoxBackend(vial_onnx, imgsz=imgsz, conf=0.35)
     reader = PrintedDigitReader(digit_onnx, valid_ids=vids, min_conf=0.55)

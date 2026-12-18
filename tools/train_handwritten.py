@@ -26,7 +26,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from main.handwritten import (HandDigitReader, find_candidates, glyph_features, normalise_glyph,  # noqa: E402
+from main.vision.handwritten import (HandDigitReader, find_candidates, glyph_features, normalise_glyph,  # noqa: E402
                                 rotate_mask)
 
 

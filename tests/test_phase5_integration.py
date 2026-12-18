@@ -7,13 +7,13 @@ import numpy as np
 import pytest
 
 from main.app import Robot
-from main.arm import ArmController
-from main.pca9685 import NullPCA9685
-from main.printed_digits import PrintedDigitReader
-from main.settings import load_config
-from main.vial_detector import OnnxBoxBackend, TrackedVialDetector
+from main.hardware.arm import ArmController
+from main.hardware.pca9685 import NullPCA9685
+from main.vision.printed_digits import PrintedDigitReader
+from main.core.settings import load_config
+from main.vision.vial_detector import OnnxBoxBackend, TrackedVialDetector
 from main.vision import annotate
-from main.webapp import create_app
+from main.interface.webapp import create_app
 from tools.build_workbench_dataset import map_category
 from tools.train_printed_digits import _render_label_bgr, build_training_data
 
@@ -207,8 +207,9 @@ def test_onnx_vial_detector_on_real_test_images():
                 int(round(x)), int(round(y)), int(round(x + bw)), int(round(y + bh)),
             ])
 
-    imgsz = int(load_config()["vision"].get("yolo_imgsz", 416))
+    imgsz = int(load_config()["vision"].get("yolo_imgsz", 640))
     backend = OnnxBoxBackend(vial_onnx, imgsz=imgsz, conf=0.35)
+    assert set(backend.names) == {"DOD", "Vial"}
     saw_ood = False
     for iid in sorted(imgs):
         img_path = coco_test / imgs[iid]["file_name"]
@@ -218,7 +219,6 @@ def test_onnx_vial_detector_on_real_test_images():
         vial_preds = [d["box"] for d in vial_items]
         ood_preds = [d["box"] for d in preds if d["kind"] == "ood"]
         assert len(vial_preds) >= 1, f"No vials detected on {img_path.name}"
-        assert all(d.get("number") in (1, 2, 3) for d in vial_items), f"Missing Sample1..3 class number on {img_path.name}: {vial_items}"
 
         gt_oods = gt_oods_by_img[iid]
         if gt_oods:
@@ -304,7 +304,7 @@ def test_webapp_sse_snapshot_and_workbench_map():
 
 
 def test_settings_reads_robot_token_env(monkeypatch, tmp_path):
-    from main.settings import _load_dotenv
+    from main.core.settings import _load_dotenv
 
     env_file = tmp_path / ".env"
     env_file.write_text('ROBOT_TOKEN="env_tok_123"\nROBOT_PORT=9191\n', encoding="utf-8")
@@ -320,7 +320,7 @@ def test_settings_reads_robot_token_env(monkeypatch, tmp_path):
 def test_arduino_link_protocol_trim_and_boot_resync():
     import queue
     import threading
-    from main.serial_link import ArduinoLink
+    from main.hardware.serial_link import ArduinoLink
 
     class MockSerial:
         def __init__(self):
@@ -440,19 +440,20 @@ def test_wokwi_simulation_files_valid():
     assert (wdir / "wokwi_test.yaml").exists()
 
 
-def test_hardware_vial_detector_connects_only_single_model():
+def test_hardware_vial_detector_connects_vial_and_digit_reader():
     from main.vision import VisionSystem
 
     vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
+    printed_onnx = ROOT / "output" / "models" / "printed_digits.onnx"
     test_imgs = sorted((ROOT / "data" / "dataset" / "RobotArm.v1i.yolo26" / "test" / "images").glob("*"))
-    if not vial_onnx.exists() or not test_imgs:
-        pytest.skip("vial_detector.onnx or Roboflow test images not present locally")
+    if not vial_onnx.exists() or not printed_onnx.exists() or not test_imgs:
+        pytest.skip("vial_detector.onnx, printed_digits.onnx, or Roboflow test images not present locally")
 
     cfg = load_config()
     assert cfg["vision"]["detector"] == "vial"
     vis = VisionSystem(cfg)
     assert vis.vial is not None
-    assert vis.vial.reader is None
+    assert vis.vial.reader is not None and vis.vial.reader.ready is True
     assert vis.hand is None
     assert vis.yolo is None
     assert vis._reader is None
@@ -462,13 +463,14 @@ def test_hardware_vial_detector_connects_only_single_model():
     assert obs["detector"] == "vial"
     assert obs["markers"] == []
     assert len(obs["bottles"]) >= 1
-    assert all(b.get("number") in (1, 2, 3) for b in obs["bottles"])
-    assert vis.vial.reads == 0
+    assert vis.vial.reads >= 1
+    assert vis.vial.reader.read_label(_render_label_bgr("26"))[0] == 26
+    assert vis.vial.reader.read_label(_render_label_bgr("407"))[0] == 407
 
 
 def test_registry_slots_only_in_simulation():
-    from main.memory import Memory
-    from main.registry import ObjectRegistry
+    from main.core.memory import Memory
+    from main.core.registry import ObjectRegistry
 
     obs = {
         "bottles": [{"id": 1, "stable_number": 1, "range_cm_est": 20.0, "bearing_deg": 0.0, "score": 0.9}],

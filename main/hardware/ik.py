@@ -163,7 +163,7 @@ class PixelToWorld:
 
 def detect_object(frame, min_px=8):
     """Biggest bottle label in the frame (black ink on white) -> its centre pixel, or None."""
-    from .handwritten import find_candidates
+    from ..vision.handwritten import find_candidates
     c = [x for x in find_candidates(frame, min_px) if x["kind"] == "bottle"]
     if not c:
         return None

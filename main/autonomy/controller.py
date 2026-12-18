@@ -11,8 +11,8 @@ from typing import Any
 
 LOG = logging.getLogger("fef4sd")
 
-from .ik import ArmIK, Unreachable
-from .safety import SafetyGuard
+from ..hardware.ik import ArmIK, Unreachable
+from ..core.safety import SafetyGuard
 
 
 class RobotController:
