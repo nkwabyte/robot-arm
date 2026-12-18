@@ -232,6 +232,8 @@ class Robot:
         oods = latest.get("ood", [])
         snap["vision"] = {"fps": round(self.feed.fps, 1), "detector": self._detector_name(),
             "model_version": getattr(self.vision.vial.backend, "version", None) if self.vision.vial is not None else None,
+            "backend_role": getattr(self.vision, "vial_backend_role", None),
+            "backup_model_ready": bool(getattr(self.vision, "vial_backup_ready", False)),
             "embedder_ready": bool(self.vision.vial and getattr(self.vision.vial, "embedder", None) and self.vision.vial.embedder.ready),
             "digit_reader_ready": bool(self.vision.vial and self.vision.vial.reader and self.vision.vial.reader.ready),
             "ocr_backend": getattr(self.vision.vial.reader, "backend_name", None) if (self.vision.vial and self.vision.vial.reader) else None,

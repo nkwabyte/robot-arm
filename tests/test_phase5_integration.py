@@ -583,3 +583,52 @@ def test_registry_slots_only_in_simulation():
         assert robot.cfg["vision"]["detector"] != "vial"
     finally:
         robot.shutdown()
+
+
+def test_backup_ssdlite_detector_and_failover():
+    import copy
+    from main.vision import VisionSystem
+    from tools.train.train_ssdlite import _eval_onnx_backend, load_yolo_split
+
+    ssd_onnx = ROOT / "output" / "models" / "vial_detector_ssd.onnx"
+    test_dir = ROOT / "data" / "dataset_vial_dod"
+    if not ssd_onnx.exists() or not (test_dir / "test" / "images").exists():
+        pytest.skip("vial_detector_ssd.onnx or dataset_vial_dod test images not present locally")
+
+    backend = OnnxBoxBackend(ssd_onnx, imgsz=640, conf=0.35)
+    assert backend.version == "backup_ssdlite320_mobilenetv3_vial_dod"
+    assert backend.imgsz == 320
+    assert backend.names == ["DOD", "Vial"]
+
+    test_samples = load_yolo_split(test_dir, "test")
+    assert len(test_samples) >= 2
+    metrics, _ = _eval_onnx_backend(backend, test_samples)
+    assert metrics["vial_recall"] == 1.0
+    assert metrics["ood_recall"] == 1.0
+    assert metrics["dod_to_vial_fp"] == 0
+
+    cfg_default = load_config()
+    vis_primary = VisionSystem(cfg_default)
+    assert vis_primary.vial is not None
+    assert vis_primary.vial_backend_role == "primary"
+    assert vis_primary.vial_backup_ready is True
+
+    # Failover when primary weights are absent
+    cfg_failover = copy.deepcopy(cfg_default)
+    cfg_failover["vision"]["vial_model"] = "output/models/nonexistent_primary.onnx"
+    vis_failover = VisionSystem(cfg_failover)
+    assert vis_failover.vial is not None
+    assert vis_failover.vial_backend_role == "backup"
+    assert vis_failover.vial.backend.version == "backup_ssdlite320_mobilenetv3_vial_dod"
+    assert vis_failover.vial.backend.imgsz == 320
+    obs = vis_failover.inspect(test_samples[0]["orig_bgr"])
+    assert obs["detector"] == "vial"
+    assert len(obs["bottles"]) >= 1
+
+    # Explicit override selects backup even when primary exists
+    cfg_override = copy.deepcopy(cfg_default)
+    cfg_override["vision"]["vial_use_backup"] = True
+    vis_override = VisionSystem(cfg_override)
+    assert vis_override.vial is not None
+    assert vis_override.vial_backend_role == "backup"
+    assert vis_override.vial.backend.version == "backup_ssdlite320_mobilenetv3_vial_dod"

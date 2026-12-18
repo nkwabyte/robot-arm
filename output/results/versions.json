@@ -301,5 +301,50 @@
       "vial_detector.onnx": 10.11
     },
     "path": "v7_yolo11n_640_vial_dod_refined"
+  },
+  {
+    "version": "backup_ssdlite320_mobilenetv3_vial_dod",
+    "date": "2026-12-18",
+    "model": "ssdlite320_mobilenet_v3_large",
+    "checkpoint_exported": "best.pt (ep 70)",
+    "imgsz": 320,
+    "epochs": 140,
+    "duration_sec": 189.71,
+    "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+    "notes": "Backup Stage 1 non-YOLO detector: SSDLite320-MobileNetV3-Large with custom vial anchors [0.10..1.0], SSDMatcher(0.40), baked normalization/anchor-decode/softmax ONNX in YOLO Layout B (1, 6, 3234). CPU latency 16.15 ms.",
+    "best_epoch": {
+      "epoch": 70,
+      "precision": 1.0,
+      "recall": 1.0,
+      "mAP50": 0.995
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "onnx_calibration": {
+      "mean_conf": 0.9969,
+      "mean_iou": 0.8754,
+      "prob_max_diff": 7.7e-07,
+      "box_max_diff_px": 0.000244,
+      "cpu_latency_ms": 16.15
+    },
+    "artifacts_mb": {
+      "vial_detector_ssd.pt": 8.74,
+      "vial_detector_ssd.onnx": 8.55
+    },
+    "path": "backup_ssdlite320_mobilenetv3"
   }
 ]

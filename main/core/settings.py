@@ -106,6 +106,8 @@ DEFAULTS = {
         "seq_ocr_model": "output/models/label_crnn.onnx",
         "ocr_backend": "ensemble",
         "vial_model": "output/models/vial_detector.onnx",
+        "vial_backup_model": "output/models/vial_detector_ssd.onnx",
+        "vial_use_backup": False,
         "vial_embedder_enabled": True,
         "vial_embedder_model": "output/models/vial_embedder.onnx",
         "vial_embedder_bank": "output/models/vial_embeddings.npz",

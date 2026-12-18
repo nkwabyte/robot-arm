@@ -173,6 +173,8 @@ echo "[4/5] Vision & Voice Models (output/models/)"
 for m in \
   output/models/vial_detector.onnx \
   output/models/vial_detector.json \
+  output/models/vial_detector_ssd.onnx \
+  output/models/vial_detector_ssd.json \
   output/models/vial_embedder.onnx \
   output/models/vial_embeddings.npz \
   output/models/printed_digits.onnx \
@@ -188,6 +190,13 @@ if [[ -f "$ROOT/output/models/vial_detector.json" ]]; then
   META_INFO="$(python3 -c "import json; d=json.load(open('$ROOT/output/models/vial_detector.json')); print(f\"version={d.get('version','unknown')} imgsz={d.get('imgsz','?')} classes={d.get('names',[])}\")" 2>/dev/null || true)"
   if [[ -n "$META_INFO" ]]; then
     ok "Stage 1 metadata: $META_INFO"
+  fi
+fi
+
+if [[ -f "$ROOT/output/models/vial_detector_ssd.json" ]]; then
+  BACKUP_META="$(python3 -c "import json; d=json.load(open('$ROOT/output/models/vial_detector_ssd.json')); print(f\"version={d.get('version','unknown')} imgsz={d.get('imgsz','?')} classes={d.get('names',[])}\")" 2>/dev/null || true)"
+  if [[ -n "$BACKUP_META" ]]; then
+    ok "Stage 1 backup metadata: $BACKUP_META"
   fi
 fi
 

@@ -63,6 +63,8 @@ fi
 for req in \
   "$ROOT/output/models/vial_detector.onnx" \
   "$ROOT/output/models/vial_detector.json" \
+  "$ROOT/output/models/vial_detector_ssd.onnx" \
+  "$ROOT/output/models/vial_detector_ssd.json" \
   "$ROOT/output/models/vial_embedder.onnx" \
   "$ROOT/output/models/vial_embeddings.npz" \
   "$ROOT/output/models/printed_digits.onnx" \
@@ -78,6 +80,13 @@ if [[ -f "$ROOT/output/models/vial_detector.json" ]]; then
   META_INFO="$(python3 -c "import json; d=json.load(open('$ROOT/output/models/vial_detector.json')); print(f\"Stage 1 {d.get('version','unknown')} ({d.get('imgsz','?')}px, classes={d.get('names',[])})\")" 2>/dev/null || true)"
   if [[ -n "$META_INFO" ]]; then
     info "Active vision metadata: $META_INFO"
+  fi
+fi
+
+if [[ -f "$ROOT/output/models/vial_detector_ssd.json" ]]; then
+  BACKUP_META="$(python3 -c "import json; d=json.load(open('$ROOT/output/models/vial_detector_ssd.json')); print(f\"Backup {d.get('version','unknown')} ({d.get('imgsz','?')}px, classes={d.get('names',[])})\")" 2>/dev/null || true)"
+  if [[ -n "$BACKUP_META" ]]; then
+    info "Backup vision metadata: $BACKUP_META"
   fi
 fi
 

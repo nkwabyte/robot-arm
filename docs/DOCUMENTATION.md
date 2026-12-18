@@ -61,6 +61,10 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
    - On `data/assets/workbench.jpg` + stamped vials (`6`, `26`, `407`) + inhaler `ood` cutout: **`3/3` vials read accurately**, `ood` rejected (`0.893`), `WorkbenchOverlay` locked with **`41` inliers** and **`2.39 px` RMSE**.
    - Host CPU latencies (`cv2.dnn`): Stage 1 **`37.89 ms`**, Stage 2 **`0.69 ms`**, Stage 3 **`5.35 ms`**.
 
+4. **Stage 1 Backup Detector (`backup_ssdlite320_mobilenetv3_vial_dod`, `tools/train/train_ssdlite.py`):**
+   - Architecture: `SSDLite320-MobileNetV3-Large` (`8.55 MB` ONNX, **`16.15 ms`** CPU latency) with custom vial anchors (`[0.10..1.0]`, `SSDMatcher(0.40)`) and baked Layout B `(1, 6, 3234)` export (`output/models/vial_detector_ssd.onnx` + `.json`), archived in [`output/results/backup_ssdlite320_mobilenetv3/`](../output/results/backup_ssdlite320_mobilenetv3/README.md).
+   - Achieves **`mAP50 = 0.995`**, **`100%` Vial recall**, **`100%` DOD recall**, and **`0` FP** on both `valid` and unseen `test`; activates automatically via `VisionSystem` failover when `vial_detector.onnx` is missing/corrupt or explicitly via `vision.vial_use_backup = true`.
+
 ---
 
 ## 4. Operational Scripts & Testing
@@ -77,7 +81,7 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
 | [`scripts/setup/setup_ui.sh`](../scripts/setup/setup_ui.sh) | Installs Tailwind CSS v4 npm deps (`npm ci`) and builds `main/static/assets/app.css` |
 | [`scripts/ops/dev_sim.sh`](../scripts/ops/dev_sim.sh) | Simulated robot + web UI (`--port`, `--token`, `--bottles`, `--speed`, `--autostart`, `--console`, `--watch-css`) |
 | [`scripts/ops/start_robot.sh`](../scripts/ops/start_robot.sh) | Production Pi 5 launcher with `.env`, thread caps, and non-fatal I2C/serial/camera/ONNX preflight |
-| [`scripts/ops/deploy_to_pi.sh`](../scripts/ops/deploy_to_pi.sh) | `rsync` code, compiled `app.css`, and exported ONNX models (`vial_detector.onnx`, `vial_detector.json`, `printed_digits.onnx`) to Pi (`--restart`, `--dry-run`) |
+| [`scripts/ops/deploy_to_pi.sh`](../scripts/ops/deploy_to_pi.sh) | `rsync` code, compiled `app.css`, and exported ONNX/NPZ models (`vial_detector*`, `vial_detector_ssd*`, `vial_embedder*`, `printed_digits.onnx`, `label_crnn.onnx`) to Pi (`--restart`, `--dry-run`) |
 | [`scripts/dev/train_pipeline.sh`](../scripts/dev/train_pipeline.sh) | Full dataset (`tools/data/prepare_vial_dod_dataset.py`), `YOLO11n@640` ONNX (`v7`), upgraded 3-layer `DigitCNN`, and e2e evaluator runner |
 | [`scripts/dev/build_ui.sh`](../scripts/dev/build_ui.sh) | Compiles `main/static/src/input.css` → `main/static/assets/app.css` via Tailwind CSS v4 (`--watch` supported) |
 | [`scripts/ops/start_tunnel.sh`](../scripts/ops/start_tunnel.sh) | Exposes local dashboard via Cloudflare quick HTTPS tunnel (reads `ROBOT_PORT`) |

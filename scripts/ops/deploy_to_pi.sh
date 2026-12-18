@@ -82,6 +82,8 @@ MODEL_FILES=()
 for item in \
   output/models/vial_detector.onnx \
   output/models/vial_detector.json \
+  output/models/vial_detector_ssd.onnx \
+  output/models/vial_detector_ssd.json \
   output/models/vial_embedder.onnx \
   output/models/vial_embeddings.npz \
   output/models/printed_digits.onnx \

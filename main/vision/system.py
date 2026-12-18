@@ -408,9 +408,14 @@ class VisionSystem:
         self.slot_memory_s = 4.0
         self.f_px = (cfg["camera"]["width"] / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
         self.vial = None
+        self.vial_backend_role = None
+        self.vial_backup_ready = False
         if v.get("detector") == "vial":
             import json as _json
-            vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector.onnx"))
+            vm_primary = resolve(cfg, v.get("vial_model", "output/models/vial_detector.onnx"))
+            vm_backup_rel = v.get("vial_backup_model", "output/models/vial_detector_ssd.onnx")
+            vm_backup = resolve(cfg, vm_backup_rel) if vm_backup_rel else None
+            self.vial_backup_ready = bool(vm_backup is not None and vm_backup.exists())
             wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
             vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
             min_conf = float(v.get("hand_min_conf", 0.55))
@@ -448,20 +453,42 @@ class VisionSystem:
                     except Exception as exc:
                         print(f"[vision] embedder unavailable ({exc}); continuing without embedding check")
 
-            if vm.exists():
+            use_backup = bool(v.get("vial_use_backup", False))
+            candidates: list[tuple[str, Path]] = []
+            if use_backup and vm_backup is not None:
+                candidates.append(("backup", vm_backup))
+            candidates.append(("primary", vm_primary))
+            if not use_backup and vm_backup is not None and vm_backup != vm_primary:
+                candidates.append(("backup", vm_backup))
+
+            errors: list[str] = []
+            for role, cand_path in candidates:
+                if not cand_path.exists():
+                    errors.append(f"{role}:{cand_path} missing")
+                    continue
                 try:
-                    backend = load_box_backend(vm, int(v.get("yolo_imgsz", 640)), float(v.get("confidence_threshold", 0.35)))
+                    backend = load_box_backend(
+                        cand_path,
+                        int(v.get("yolo_imgsz", 640)),
+                        float(v.get("confidence_threshold", 0.35)),
+                    )
                     self.vial = TrackedVialDetector(backend, reader, v, self.f_px, embedder=embedder)
+                    self.vial_backend_role = role
+                    backup_note = "active" if role == "backup" else ("armed" if self.vial_backup_ready else "none")
                     print(
-                        f"[vision] hardware ready: Stage 1 {getattr(backend, 'version', vm.name)} "
+                        f"[vision] hardware ready ({role}): Stage 1 {getattr(backend, 'version', cand_path.name)} "
                         f"({getattr(backend, 'imgsz', v.get('yolo_imgsz', 640))}px, classes={getattr(backend, 'names', [])}) "
+                        f"| Backup {backup_note} "
                         f"| Embedder {'MobileNetV2-ONNX' if embedder and embedder.ready else 'disabled'} "
                         f"| Stage 2 {reader.backend_name if reader and reader.ready else 'disabled'}"
                     )
+                    break
                 except Exception as exc:
-                    print(f"[vision] vial detector unavailable ({exc}); no fallback models loaded")
-            else:
-                print(f"[vision] {vm} not found - vial detector unavailable (no fallback models loaded)")
+                    errors.append(f"{role}:{cand_path.name} ({exc})")
+
+            if self.vial is None:
+                detail = "; ".join(errors) if errors else "no candidates configured"
+                print(f"[vision] vial detector unavailable ({detail}); no fallback models loaded")
         self.hand = None
         if self.vial is None and v.get("detector", "handwritten") in ("handwritten", "yolo"):
             mp = resolve(cfg, v.get("hand_model", "output/models/hand_digits.npz"))
