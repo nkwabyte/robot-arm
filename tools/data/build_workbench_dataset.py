@@ -24,7 +24,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_COCO = ROOT / "data" / "dataset" / "RobotArm.v1i.coco-segmentation"
 DEFAULT_WORKBENCH = ROOT / "data" / "assets" / "workbench.jpg"
 DEFAULT_BOTTLE_SRC = ROOT / "data" / "assets" / "bottle_source.jpg"

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Install cloudflared binary for HTTPS remote dashboard access (scripts/start_tunnel.sh).
+# Install cloudflared binary for HTTPS remote dashboard access (scripts/ops/start_tunnel.sh).
 set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup_tunnel.sh [--skip-os] [--dry-run]
+Usage: scripts/setup/setup_tunnel.sh [--skip-os] [--dry-run]
 
 Installs `cloudflared` on Raspberry Pi 5 (ARM64), Linux x86_64, or macOS so
-`scripts/start_tunnel.sh` can expose the FEF-AI 4SD dashboard over HTTPS.
+`scripts/ops/start_tunnel.sh` can expose the FEF-AI 4SD dashboard over HTTPS.
 EOF
 }
 
@@ -67,4 +67,4 @@ else
   exit 1
 fi
 
-echo "[tunnel] Done. Run ./scripts/start_tunnel.sh to start an HTTPS quick tunnel."
+echo "[tunnel] Done. Run ./scripts/ops/start_tunnel.sh to start an HTTPS quick tunnel."

@@ -25,8 +25,8 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 | `main/static/` | Offline Tailwind CSS v4 dashboard (`index.html`, `src/input.css`, compiled `assets/app.css`, `assets/app.js` + ES modules) + `classic.html` (`/classic`) |
 | `output/` | `output/models/` (trained ONNX/CNN/digit models, binaries gitignored), `output/results/` (tracked training curves & evaluation archive `v1`–`v7`), and `output/weigths/` (raw training weights, contents gitignored) |
 | `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
-| `tools/` | `extract_workbench_map.py`, `prepare_vial_dod_dataset.py`, `build_workbench_dataset.py`, `train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `evaluate_vial_pipeline.py`, `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `train_handwritten.py`, `make_yolo_dataset.py`, `generate_dataset.py`, `train_digit_model.py`, `evaluate_detector.py`, `ros2_observer.py` |
-| `scripts/` | Install, diagnostic & operational scripts: `install.sh`, `doctor.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`, `start_robot.sh`, `dev_sim.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, and `fef4sd-robot.service` |
+| `tools/` | `tools/data/` (`extract_workbench_map.py`, `prepare_vial_dod_dataset.py`, `build_workbench_dataset.py`, `build_vial_ood_dataset.py`, `fetch_ood_dataset.py`, `generate_dataset.py`, `make_yolo_dataset.py`), `tools/train/` (`train_yolo.py`, `build_vial_embeddings.py`, `train_printed_cnn.py`, `train_seq_ocr.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`), `tools/eval/` (`evaluate_vial_pipeline.py`, `evaluate_detector.py`, `test_vial_frame.py`, `archive_results.py`), `tools/hardware/` (`wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`) |
+| `scripts/` | `scripts/setup/` (`install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`), `scripts/ops/` (`start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`), `scripts/dev/` (`check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`) |
 | `tests/` | Pytest suite (`80` unit & integration tests + 1 hardware-optional skip) |
 | `docs/` | `ARCHITECTURE.md`, `DOCUMENTATION.md` (runbook + consolidated changelog), `vision_model_plan.md`, and `scratchpad.md` |
 
@@ -50,38 +50,38 @@ An autonomous mobile manipulator that finds small numbered glass chemical test b
 
 ## 3. Installation
 
-### 3.1 One-Command Automated Setup (`scripts/install.sh`)
+### 3.1 One-Command Automated Setup (`scripts/setup/install.sh`)
 Python `>=3.11` is required. Use the unified installer to provision OS libraries, `uv` `.venv`, `.env`, and optional toolchains automatically (auto-detects Raspberry Pi 5 vs. dev workstation):
 
 ```bash
 # Auto-detect platform (Raspberry Pi 5 -> pi profile; Linux/macOS -> dev profile)
-./scripts/install.sh
+./scripts/setup/install.sh
 
 # Full Raspberry Pi 5 production setup + systemd service
-./scripts/install.sh --profile pi --install-service
+./scripts/setup/install.sh --profile pi --install-service
 
 # Dev workstation + Arduino CLI + ML training stack + Tailwind UI
-./scripts/install.sh --profile dev --with-arduino --with-train
+./scripts/setup/install.sh --profile dev --with-arduino --with-train
 
 # Install everything (core, hardware/dev, UI, voice, OCR, Arduino, Ollama, cloudflared)
-./scripts/install.sh --profile all --install-service
+./scripts/setup/install.sh --profile all --install-service
 
 # Verify dependencies, models, binaries, and Pi hardware interfaces
-./scripts/doctor.sh
+./scripts/dev/doctor.sh
 ```
 
 Individual modular installers can also be run standalone:
-* **Raspberry Pi 5 bootstrap:** `./scripts/setup_pi.sh [--with-voice] [--with-arduino] [--with-ollama] [--with-tunnel] [--install-service]`
-* **Arduino UNO + Wokwi CLI:** `./scripts/setup_arduino.sh [--with-wokwi] [--compile] [--flash [PORT]]`
-* **Voice STT & Piper TTS:** `./scripts/setup_voice.sh [--with-vosk] [--prefetch-whisper]`
-* **Local AI Planner (Ollama):** `./scripts/setup_ollama.sh [--model qwen2.5:1.5b]`
-* **Cloudflare HTTPS tunnel:** `./scripts/setup_tunnel.sh`
-* **Tailwind CSS v4 UI toolchain:** `./scripts/setup_ui.sh`
+* **Raspberry Pi 5 bootstrap:** `./scripts/setup/setup_pi.sh [--with-voice] [--with-arduino] [--with-ollama] [--with-tunnel] [--install-service]`
+* **Arduino UNO + Wokwi CLI:** `./scripts/setup/setup_arduino.sh [--with-wokwi] [--compile] [--flash [PORT]]`
+* **Voice STT & Piper TTS:** `./scripts/setup/setup_voice.sh [--with-vosk] [--prefetch-whisper]`
+* **Local AI Planner (Ollama):** `./scripts/setup/setup_ollama.sh [--model qwen2.5:1.5b]`
+* **Cloudflare HTTPS tunnel:** `./scripts/setup/setup_tunnel.sh`
+* **Tailwind CSS v4 UI toolchain:** `./scripts/setup/setup_ui.sh`
 
 ### 3.2 Manual Installation (Arduino / `uv` / `pip`)
 **Arduino UNO:**
-1. Run `./scripts/setup_arduino.sh --flash` (or install **Adafruit Motor Shield V1** (`AFMotor.h`) in the Arduino IDE and upload `arduino/robot/robot.ino`).
-2. With wheels off the ground, run `.venv/bin/python tools/wiring_test.py` to map `M1`–`M4` into `config.json` -> `motors.map`.
+1. Run `./scripts/setup/setup_arduino.sh --flash` (or install **Adafruit Motor Shield V1** (`AFMotor.h`) in the Arduino IDE and upload `arduino/robot/robot.ino`).
+2. With wheels off the ground, run `.venv/bin/python tools/hardware/wiring_test.py` to map `M1`–`M4` into `config.json` -> `motors.map`.
 
 **Python with `uv`** (uses `pyproject.toml` and `uv.lock`):
 ```bash
@@ -119,28 +119,28 @@ docker compose --profile tunnel up -d
 ### 4.1 Hardware-Free Simulation & Script Workflow
 ```bash
 # Quick local simulation + web dashboard (or add --watch-css while editing UI)
-./scripts/dev_sim.sh --bottles 4 --autostart --console
+./scripts/ops/dev_sim.sh --bottles 4 --autostart --console
 
 # Or invoke run.py directly
 .venv/bin/python run.py --simulate --bottles 4 --autostart --console
 
 # Compile Tailwind CSS v4 offline bundle
-./scripts/build_ui.sh
+./scripts/dev/build_ui.sh
 
 # Train Stage 1 YOLO + Stage 2 DigitCNN on Apple Silicon MPS / GPU / CPU
-./scripts/train_pipeline.sh
+./scripts/dev/train_pipeline.sh
 
 # Raspberry Pi 5 bootstrap (first install) and code/model sync from dev machine
-./scripts/setup_pi.sh --install-service
-./scripts/deploy_to_pi.sh pi@raspberrypi.local --restart
+./scripts/setup/setup_pi.sh --install-service
+./scripts/ops/deploy_to_pi.sh pi@raspberrypi.local --restart
 ```
 
 ### 4.2 Real Robot Calibration & Launch
-1. **Motor wiring:** `python tools/wiring_test.py` (wheels lifted).
+1. **Motor wiring:** `python tools/hardware/wiring_test.py` (wheels lifted).
 2. **Drive speeds:** Measure real floor speed and pivot rate into `drive.forward_cm_per_s` and `drive.turn_deg_per_s`.
-3. **Arm poses:** `python tools/calibrate_arm.py` (calibrate `home`, `carry`, `pick_ready`, `pick_reach`, `place_ready`, `place_reach`).
-4. **Camera / IK floor homography:** `python tools/calibrate_ik.py` (after rigidly mounting the webcam), then verify with `python tools/calibrate_ik.py --check 0 20 3`.
-5. **Real handwritten labels:** Add webcam photos to `data/dataset_real/bottles/` (`*_n<number>.jpg`) and `data/dataset_real/slots/` (`labels.csv`), then run `python tools/train_handwritten.py --evaluate`.
+3. **Arm poses:** `python tools/hardware/calibrate_arm.py` (calibrate `home`, `carry`, `pick_ready`, `pick_reach`, `place_ready`, `place_reach`).
+4. **Camera / IK floor homography:** `python tools/hardware/calibrate_ik.py` (after rigidly mounting the webcam), then verify with `python tools/hardware/calibrate_ik.py --check 0 20 3`.
+5. **Real handwritten labels:** Add webcam photos to `data/dataset_real/bottles/` (`*_n<number>.jpg`) and `data/dataset_real/slots/` (`labels.csv`), then run `python tools/train/train_handwritten.py --evaluate`.
 6. **Launch:** `python run.py` starts in **MANUAL** mode and prints the dashboard URL and access code (`?t=<code>` or `X-Token`).
 
 ### 4.3 First-Test Checklist
@@ -152,13 +152,13 @@ docker compose --profile tunnel up -d
 
 ## 5. Web App, Commands & Tests
 
-* **Access & Tunnel:** Configure `.env` (see `.env.example`) or pass `--token` / `ROBOT_TOKEN`. Expose over HTTPS with `scripts/start_tunnel.sh` (`cloudflared`).
-* **Boot service & launcher:** `scripts/fef4sd-robot.service` invokes `scripts/start_robot.sh` (with `.env` support and hardware/model preflight checks); install automatically on the Pi with `./scripts/setup_pi.sh --install-service`.
+* **Access & Tunnel:** Configure `.env` (see `.env.example`) or pass `--token` / `ROBOT_TOKEN`. Expose over HTTPS with `scripts/ops/start_tunnel.sh` (`cloudflared`).
+* **Boot service & launcher:** `scripts/ops/fef4sd-robot.service` invokes `scripts/ops/start_robot.sh` (with `.env` support and hardware/model preflight checks); install automatically on the Pi with `./scripts/setup/setup_pi.sh --install-service`.
 * **Click-to-target:** On the dashboard, click **SELECT OBJECT** → click bottle/object → **SELECT PLACE** → click slot or floor → **GO**.
 * **Voice / Text commands (`main/commands.py`):** `start`, `pause`, `resume`, `stop`, `emergency stop`, `auto`, `manual`, `turn left/right`, `go forward 30 centimeters`, `go back`, `pick bottle <N>`, `drop on platform <N>`, `open/close gripper`, `arm up/down/home`, `scan`, `status`, `return home`.
 * **Automated checks & tests:**
   ```bash
-  ./scripts/check.sh
+  ./scripts/dev/check.sh
   ```
 
 ---

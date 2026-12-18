@@ -2,12 +2,12 @@
 # Install Voice STT (faster-whisper / optional Vosk) and TTS (Piper + espeak-ng) for FEF-AI 4SD.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup_voice.sh [options]
+Usage: scripts/setup/setup_voice.sh [options]
 
 Installs offline speech-to-text and text-to-speech dependencies referenced by main/speech.py:
   1. OS audio packages (`espeak-ng`, `alsa-utils`, `libportaudio2`) on Linux/macOS
@@ -17,7 +17,7 @@ Installs offline speech-to-text and text-to-speech dependencies referenced by ma
        --with-vosk        Also install `vosk` Python package + small English model
        --prefetch-whisper Pre-download configured Whisper model (`tiny.en`) into local cache
        --skip-piper       Skip downloading Piper binary & ONNX voice model (use espeak-ng only)
-       --skip-py          Skip `uv sync` step (when called from scripts/install.sh)
+       --skip-py          Skip `uv sync` step (when called from scripts/setup/install.sh)
        --skip-os          Skip apt/brew package installation
        --dry-run          Print actions without modifying the system
        -h, --help         Show this help message

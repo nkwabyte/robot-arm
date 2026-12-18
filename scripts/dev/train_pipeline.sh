@@ -2,19 +2,19 @@
 # End-to-end local ML training & evaluation pipeline (Apple Silicon MPS / GPU / CPU).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/train_pipeline.sh [options]
+Usage: scripts/dev/train_pipeline.sh [options]
 
 Runs the full 3-stage perception build pipeline using `.venv/bin/python`:
-  1. Extract workbench map (tools/extract_workbench_map.py)
-  2. Prepare 2-class Vial vs DOD dataset from Roboflow export (tools/prepare_vial_dod_dataset.py)
-  3. Train Stage 1 YOLO11n Vial vs DOD detector -> ONNX + JSON (tools/train_yolo.py)
-  4. Train Stage 2 3-layer DigitCNN -> ONNX (tools/train_printed_cnn.py)
-  5. Evaluate end-to-end 3-stage pipeline (tools/evaluate_vial_pipeline.py)
+  1. Extract workbench map (tools/data/extract_workbench_map.py)
+  2. Prepare 2-class Vial vs DOD dataset from Roboflow export (tools/data/prepare_vial_dod_dataset.py)
+  3. Train Stage 1 YOLO11n Vial vs DOD detector -> ONNX + JSON (tools/train/train_yolo.py)
+  4. Train Stage 2 3-layer DigitCNN -> ONNX (tools/train/train_printed_cnn.py)
+  5. Evaluate end-to-end 3-stage pipeline (tools/eval/evaluate_vial_pipeline.py)
 
 Options:
   --device DEV        PyTorch device: mps, cpu, 0 (default: auto-detect mps on Apple Silicon)
@@ -67,12 +67,12 @@ export PYTORCH_ENABLE_MPS_FALLBACK=1
 echo "[train] Device=$DEVICE Model=$MODEL YOLO_epochs=$EPOCHS CNN_epochs=$CNN_EPOCHS"
 
 if [[ "$SKIP_DATASET" -eq 0 ]]; then
-  "$PY" tools/extract_workbench_map.py
-  "$PY" tools/prepare_vial_dod_dataset.py
+  "$PY" tools/data/extract_workbench_map.py
+  "$PY" tools/data/prepare_vial_dod_dataset.py
 fi
 
 if [[ "$SKIP_YOLO" -eq 0 ]]; then
-  "$PY" tools/train_yolo.py \
+  "$PY" tools/train/train_yolo.py \
     --data data/dataset_vial_dod/data.yaml \
     --model "$MODEL" \
     --imgsz 640 \
@@ -104,11 +104,11 @@ if [[ "$SKIP_YOLO" -eq 0 ]]; then
 fi
 
 if [[ "$SKIP_CNN" -eq 0 ]]; then
-  "$PY" tools/train_printed_cnn.py --device "$DEVICE" --epochs "$CNN_EPOCHS" --evaluate
+  "$PY" tools/train/train_printed_cnn.py --device "$DEVICE" --epochs "$CNN_EPOCHS" --evaluate
 fi
 
 if [[ "$SKIP_EVAL" -eq 0 ]]; then
-  "$PY" tools/evaluate_vial_pipeline.py --out output/e2e_vial_pipeline.jpg
+  "$PY" tools/eval/evaluate_vial_pipeline.py --out output/e2e_vial_pipeline.jpg
 fi
 
 echo "[train] Complete."

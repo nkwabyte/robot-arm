@@ -15,9 +15,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_dataset import BottleFactory  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.data.generate_dataset import BottleFactory  # noqa: E402
 from main.vision.digits import DigitReader, extract_glyphs, glyph_features, train_model  # noqa: E402
 
 

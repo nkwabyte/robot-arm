@@ -71,8 +71,15 @@
 | **Interface & Web** | [`main/interface/webapp.py`](../main/interface/webapp.py), [`main/interface/speech.py`](../main/interface/speech.py), [`main/interface/voice.py`](../main/interface/voice.py) | Flask SSE/REST/MJPEG app + ES-modular Tailwind v4 UI (`main/static/`), Whisper/Vosk STT, Piper/espeak-ng TTS |
 
 ### `tools/`, `scripts/`, `tests/`, `output/`, `data/`
-* **`tools/` (`16` scripts):** Workbench dataset/map builders (`extract_workbench_map.py`, `build_workbench_dataset.py`, `generate_dataset.py`), model trainers/evaluators (`train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`, `make_yolo_dataset.py`, `evaluate_vial_pipeline.py`, `evaluate_detector.py`), and hardware utilities (`wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`).
-* **`scripts/` (`16` files):** `install.sh`, `doctor.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`, `start_robot.sh`, `dev_sim.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, `fef4sd-robot.service`.
+* **`tools/` (`4` subpackages, `23` scripts):**
+  * `tools/data/` (`7`): `extract_workbench_map.py`, `prepare_vial_dod_dataset.py`, `build_workbench_dataset.py`, `build_vial_ood_dataset.py`, `fetch_ood_dataset.py`, `generate_dataset.py`, `make_yolo_dataset.py`.
+  * `tools/train/` (`7`): `train_yolo.py`, `build_vial_embeddings.py`, `train_printed_cnn.py`, `train_seq_ocr.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`.
+  * `tools/eval/` (`4`): `evaluate_vial_pipeline.py`, `evaluate_detector.py`, `test_vial_frame.py`, `archive_results.py`.
+  * `tools/hardware/` (`5`): `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`.
+* **`scripts/` (`3` subdirs, `16` files):**
+  * `scripts/setup/` (`7`): `install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`.
+  * `scripts/ops/` (`5`): `start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`.
+  * `scripts/dev/` (`4`): `check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`.
 * **`tests/` (`8` files, `78` tests):** `test_robot.py`, `test_master_spec.py`, `test_monitor.py`, `test_click_target.py`, `test_ik.py`, `test_phase1_vision_data.py`, `test_phase3_4_vision_workbench.py`, `test_phase5_integration.py`.
 * **`output/` & `data/`:** `output/models/` & `output/weigths/` (binaries gitignored; runtime bind-mounted in Docker); `data/workbench_map.json` (`123` nodes), `data/assets/` (`workbench.jpg`, `workbench-format.png`, `bottle_source.jpg`), `data/dataset_real/`.
 

@@ -14,7 +14,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_IMAGE = ROOT / "data" / "assets" / "workbench-format.png"
 DEFAULT_OUT = ROOT / "data" / "workbench_map.json"
 

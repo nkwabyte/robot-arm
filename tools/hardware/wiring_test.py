@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from main.hardware.serial_link import ArduinoLink, LinkError  # noqa: E402
 from main.core.settings import CONFIG_PATH, load_config  # noqa: E402

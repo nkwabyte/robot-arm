@@ -2,12 +2,12 @@
 # Local simulated robot + Tailwind web dashboard launcher for development.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/dev_sim.sh [options] [-- extra run.py flags]
+Usage: scripts/ops/dev_sim.sh [options] [-- extra run.py flags]
 
 Options:
   --port PORT         Web dashboard port (default: 8080)
@@ -51,8 +51,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ! -f "$ROOT/main/static/assets/app.css" ]]; then
-  echo "Compiled CSS missing; running scripts/build_ui.sh..."
-  "$ROOT/scripts/build_ui.sh"
+  echo "Compiled CSS missing; running scripts/dev/build_ui.sh..."
+  "$ROOT/scripts/dev/build_ui.sh"
 fi
 
 WATCH_PID=""
@@ -64,7 +64,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [[ "$WATCH_CSS" -eq 1 ]]; then
-  "$ROOT/scripts/build_ui.sh" --watch &
+  "$ROOT/scripts/dev/build_ui.sh" --watch &
   WATCH_PID=$!
 fi
 

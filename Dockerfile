@@ -39,7 +39,7 @@ COPY data/workbench_map.json ./data/workbench_map.json
 COPY data/assets ./data/assets
 
 RUN mkdir -p /app/output/models /app/data/logs \
-    && chmod +x /app/scripts/*.sh
+    && find /app/scripts -name '*.sh' -exec chmod +x {} +
 
 EXPOSE 8080
 

@@ -2,18 +2,18 @@
 # Install Node.js Tailwind CSS v4 dev dependencies and build the offline CSS bundle.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup_ui.sh [--no-build] [--skip-os] [--dry-run]
+Usage: scripts/setup/setup_ui.sh [--no-build] [--skip-os] [--dry-run]
 
 Installs Tailwind CSS v4 (`package-lock.json`) via `npm ci` and compiles
 `main/static/src/input.css` -> `main/static/assets/app.css` for offline serving.
 
 Options:
-  --no-build    Install npm packages only; skip running scripts/build_ui.sh
+  --no-build    Install npm packages only; skip running scripts/dev/build_ui.sh
   --skip-os     Ignored (kept for installer flag compatibility)
   --dry-run     Print actions without modifying the system
   -h, --help    Show this help message
@@ -60,7 +60,7 @@ fi
 
 if [[ "$DO_BUILD" -eq 1 ]]; then
   echo "[ui] Building offline Tailwind stylesheet..."
-  run "$ROOT/scripts/build_ui.sh"
+  run "$ROOT/scripts/dev/build_ui.sh"
 fi
 
 echo "[ui] Done."

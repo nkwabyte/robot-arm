@@ -22,7 +22,7 @@ import shutil
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -242,7 +242,7 @@ def archive_run(
     conf: float = 0.35,
     overwrite: bool = False,
 ) -> Path:
-    from tools.test_vial_frame import evaluate_source
+    from tools.eval.test_vial_frame import evaluate_source
 
     dest = RESULTS_ROOT / version
     if dest.exists():

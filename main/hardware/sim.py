@@ -17,8 +17,9 @@ import cv2
 import numpy as np
 
 from ..core.settings import ROOT
-sys.path.insert(0, str(ROOT / "tools"))
-from generate_dataset import BottleFactory, composite  # noqa: E402
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.data.generate_dataset import BottleFactory, composite  # noqa: E402
 
 from .pca9685 import NullPCA9685  # noqa: E402
 

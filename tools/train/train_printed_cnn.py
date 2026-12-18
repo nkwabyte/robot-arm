@@ -22,13 +22,13 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from main.vision.handwritten import GLYPH, normalise_glyph, rotate_mask  # noqa: E402
 from main.vision.printed_digits import extract_label_crop, segment_digits  # noqa: E402
-from tools.train_printed_digits import (  # noqa: E402
+from tools.train.train_printed_digits import (  # noqa: E402
     FONTS,
     _bottle_source_digits,
     _render_digit_mask,

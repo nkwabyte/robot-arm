@@ -21,7 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -29,7 +29,7 @@ from main.vision.printed_digits import PrintedDigitReader  # noqa: E402
 from main.vision.vial_detector import OnnxBoxBackend, TrackedVialDetector  # noqa: E402
 from main.vision import annotate  # noqa: E402
 from main.vision.workbench import WorkbenchOverlay  # noqa: E402
-from tools.build_workbench_dataset import (  # noqa: E402
+from tools.data.build_workbench_dataset import (  # noqa: E402
     _augment_sprite,
     _extract_train_sprites,
     _load_bottle_source_template,

@@ -2,12 +2,12 @@
 # Diagnostic check of Python dependencies, system tools, models, config, and Pi hardware.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/doctor.sh [--strict]
+Usage: scripts/dev/doctor.sh [--strict]
 
 Inspects the local environment for FEF-AI 4SD readiness:
   - Python >= 3.11 & .venv core, Pi hardware, dev, voice, and training packages
@@ -55,7 +55,7 @@ if [[ -x "$ROOT/.venv/bin/python" ]]; then
   fi
 else
   PY="$(command -v python3 || true)"
-  fail ".venv/bin/python not found (run: ./scripts/install.sh)"
+  fail ".venv/bin/python not found (run: ./scripts/setup/install.sh)"
 fi
 
 if [[ -n "${PY:-}" ]]; then
@@ -134,12 +134,12 @@ for entry in \
 done
 
 for entry in \
-  "piper:Piper neural TTS (./scripts/setup_voice.sh)" \
-  "arduino-cli:Arduino UNO CLI (./scripts/setup_arduino.sh)" \
-  "wokwi-cli:Wokwi UNO virtual test (./scripts/setup_arduino.sh --with-wokwi)" \
-  "cloudflared:Cloudflare HTTPS tunnel (./scripts/setup_tunnel.sh)" \
-  "ollama:Local LLM planner (./scripts/setup_ollama.sh)" \
-  "npm:Tailwind CSS v4 UI build (./scripts/setup_ui.sh)" \
+  "piper:Piper neural TTS (./scripts/setup/setup_voice.sh)" \
+  "arduino-cli:Arduino UNO CLI (./scripts/setup/setup_arduino.sh)" \
+  "wokwi-cli:Wokwi UNO virtual test (./scripts/setup/setup_arduino.sh --with-wokwi)" \
+  "cloudflared:Cloudflare HTTPS tunnel (./scripts/setup/setup_tunnel.sh)" \
+  "ollama:Local LLM planner (./scripts/setup/setup_ollama.sh)" \
+  "npm:Tailwind CSS v4 UI build (./scripts/setup/setup_ui.sh)" \
   "tesseract:Classic OCR fallback (apt install tesseract-ocr)"; do
   bin="${entry%%:*}"
   desc="${entry#*:}"
@@ -164,7 +164,7 @@ done
 if [[ -f "$ROOT/.env" ]]; then
   ok "present: .env"
 else
-  warn "missing .env (copy from .env.example or run ./scripts/install.sh)"
+  warn "missing .env (copy from .env.example or run ./scripts/setup/install.sh)"
 fi
 echo ""
 
@@ -232,7 +232,7 @@ if [[ "$(uname -s)" == "Linux" ]]; then
   if [[ "${#MISSING_GRPS[@]}" -eq 0 ]]; then
     ok "Hardware groups OK ($(id -Gn 2>/dev/null | tr ' ' ','))"
   else
-    warn "User '$USER' missing hardware groups: ${MISSING_GRPS[*]} (run ./scripts/setup_pi.sh and re-login)"
+    warn "User '$USER' missing hardware groups: ${MISSING_GRPS[*]} (run ./scripts/setup/setup_pi.sh and re-login)"
   fi
 else
   printf "  [INFO] Non-Linux host (%s); skipping Pi /dev hardware checks.\n" "$(uname -s)"
@@ -241,7 +241,7 @@ fi
 echo ""
 echo "=== Summary: ${FAILS} failed, ${WARNS} warnings ==="
 if [[ "$FAILS" -gt 0 ]]; then
-  echo "Suggested fix: ./scripts/install.sh"
+  echo "Suggested fix: ./scripts/setup/install.sh"
   exit 1
 fi
 if [[ "$STRICT" -eq 1 && "$WARNS" -gt 0 ]]; then

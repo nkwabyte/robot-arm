@@ -4,7 +4,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/start_tunnel.sh [PORT]
+Usage: scripts/ops/start_tunnel.sh [PORT]
 
 Creates a public Cloudflare quick tunnel (https://<random>.trycloudflare.com) to
 the local FEF-AI4SD web dashboard. Defaults to $ROBOT_PORT or 8080.
@@ -25,7 +25,7 @@ command -v cloudflared >/dev/null || {
 
 if command -v curl >/dev/null && ! curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then
   echo "Warning: local robot dashboard on http://127.0.0.1:${PORT}/healthz is not responding yet." >&2
-  echo "         Start the robot first with scripts/start_robot.sh or scripts/dev_sim.sh." >&2
+  echo "         Start the robot first with scripts/ops/start_robot.sh or scripts/ops/dev_sim.sh." >&2
 fi
 
 exec cloudflared tunnel --url "http://127.0.0.1:${PORT}"

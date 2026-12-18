@@ -20,13 +20,13 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, TensorDataset
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from main.vision.printed_digits import PrintedDigitReader, extract_label_crop  # noqa: E402
 from main.vision.seq_ocr import CTC_CHARS, CompositeDigitReader, SeqLabelOCR, preprocess_seq_label  # noqa: E402
-from tools.train_printed_digits import FONTS, _render_label_bgr, evaluate  # noqa: E402
+from tools.train.train_printed_digits import FONTS, _render_label_bgr, evaluate  # noqa: E402
 
 IMG_H = 32
 IMG_W = 96

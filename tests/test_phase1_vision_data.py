@@ -5,8 +5,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from tools.build_workbench_dataset import build_dataset, map_category
-from tools.extract_workbench_map import DEFAULT_IMAGE, DEFAULT_OUT, extract_map
+from tools.data.build_workbench_dataset import build_dataset, map_category
+from tools.data.extract_workbench_map import DEFAULT_IMAGE, DEFAULT_OUT, extract_map
 
 ROOT = Path(__file__).resolve().parents[1]
 

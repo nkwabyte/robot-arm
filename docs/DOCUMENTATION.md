@@ -54,10 +54,10 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
    - Trained strictly on the 16 real Roboflow images (`data/dataset_vial_dod/`: `11` train, `3` val, `2` test; balanced `batch=6/nbs=6`, `lr0=0.0005`, `warmup=15`, `close_mosaic=70`).
    - Achieved **`mAP50 = 0.995`**, **`mAP50-95 = 0.995`** (`100%` `Vial` recall, `100%` `DOD` recall, `0` `DOD -> Vial` FP, ONNX `mean_iou = 0.9712`, `mean_conf = 0.9606` across all `52` objects).
    - Exported to `output/models/vial_detector.onnx` (`10.11 MB`, OpenCV `cv2.dnn`) + `output/models/vial_detector.json`.
-2. **Stage 2 (Upgraded 3-Layer `DigitCNN` ONNX, `tools/train_printed_cnn.py`):**
+2. **Stage 2 (Upgraded 3-Layer `DigitCNN` ONNX, `tools/train/train_printed_cnn.py`):**
    - Architecture: `Conv(1->16)->BN->ReLU->Pool -> Conv(16->32)->BN->ReLU->Pool -> Conv(32->64)->BN->ReLU->AvgPool -> Dropout(0.15) -> Linear(64, 11)` (`0..9` + `'x'`), trained on printed fonts + real Roboflow train vial crops & `data/dataset_real/bottles/`.
    - Validation accuracy: **`0.9747`**; ONNX size: **`96 KB`** (`24,123` params, PyTorch/`cv2.dnn` max diff `8.82e-06`); `PrintedDigitReader` end-to-end eval: **`61/61 (100.0%)`**, `bottle_source.jpg -> 12 (conf=0.972)`, and **`6/6 (100.0%)`** on unseen Roboflow `test` vials.
-3. **Stage 3 (`WorkbenchOverlay`) & End-to-End Evaluation (`tools/evaluate_vial_pipeline.py`):**
+3. **Stage 3 (`WorkbenchOverlay`) & End-to-End Evaluation (`tools/eval/evaluate_vial_pipeline.py`):**
    - On `data/assets/workbench.jpg` + stamped vials (`6`, `26`, `407`) + inhaler `ood` cutout: **`3/3` vials read accurately**, `ood` rejected (`0.893`), `WorkbenchOverlay` locked with **`41` inliers** and **`2.39 px` RMSE**.
    - Host CPU latencies (`cv2.dnn`): Stage 1 **`37.89 ms`**, Stage 2 **`0.69 ms`**, Stage 3 **`5.35 ms`**.
 
@@ -67,21 +67,22 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
 
 | Script | Purpose |
 |---|---|
-| [`scripts/install.sh`](../scripts/install.sh) | Unified cross-platform installer (`--profile auto\|pi\|dev\|train\|all`, `--with-*`, `--install-service`, `--dry-run`) |
-| [`scripts/doctor.sh`](../scripts/doctor.sh) | Environment & hardware readiness check (Python/OpenCV CSRT, binaries, `.env`, models, `/dev` nodes, groups) |
-| [`scripts/setup_pi.sh`](../scripts/setup_pi.sh) | Pi 5 OS setup wrapper around `install.sh --profile pi` (`--with-voice`, `--with-arduino`, `--all`, `--install-service`) |
-| [`scripts/setup_arduino.sh`](../scripts/setup_arduino.sh) | Installs `arduino-cli`, `arduino:avr` core, `AFMotor` lib, optional `wokwi-cli`, `--compile`, `--flash` |
-| [`scripts/setup_voice.sh`](../scripts/setup_voice.sh) | Installs OS audio libs, `--extra voice`, Piper TTS binary + `en_US-lessac-medium` voice, optional `--with-vosk` |
-| [`scripts/setup_ollama.sh`](../scripts/setup_ollama.sh) | Installs Ollama and pulls `llm.ollama_model` from `config.json` (`qwen2.5:1.5b`) |
-| [`scripts/setup_tunnel.sh`](../scripts/setup_tunnel.sh) | Installs `cloudflared` (ARM64/amd64/macOS) for `start_tunnel.sh` |
-| [`scripts/setup_ui.sh`](../scripts/setup_ui.sh) | Installs Tailwind CSS v4 npm deps (`npm ci`) and builds `main/static/assets/app.css` |
-| [`scripts/dev_sim.sh`](../scripts/dev_sim.sh) | Simulated robot + web UI (`--port`, `--token`, `--bottles`, `--speed`, `--autostart`, `--console`, `--watch-css`) |
-| [`scripts/start_robot.sh`](../scripts/start_robot.sh) | Production Pi 5 launcher with `.env`, thread caps, and non-fatal I2C/serial/camera/ONNX preflight |
-| [`scripts/deploy_to_pi.sh`](../scripts/deploy_to_pi.sh) | `rsync` code, compiled `app.css`, and exported ONNX models (`vial_detector.onnx`, `vial_detector.json`, `printed_digits.onnx`) to Pi (`--restart`, `--dry-run`) |
-| [`scripts/train_pipeline.sh`](../scripts/train_pipeline.sh) | Full dataset (`prepare_vial_dod_dataset.py`), `YOLO11n@640` ONNX (`v7`), upgraded 3-layer `DigitCNN`, and e2e evaluator runner |
-| [`scripts/build_ui.sh`](../scripts/build_ui.sh) | Compiles `main/static/src/input.css` → `main/static/assets/app.css` via Tailwind CSS v4 (`--watch` supported) |
-| [`scripts/start_tunnel.sh`](../scripts/start_tunnel.sh) | Exposes local dashboard via Cloudflare quick HTTPS tunnel (reads `ROBOT_PORT`) |
-| [`scripts/check.sh`](../scripts/check.sh) | Pre-push check: `bash -n scripts/*.sh`, `+x` bits, compiled `app.css`, and full `pytest` (`78` tests) |
+| [`scripts/setup/install.sh`](../scripts/setup/install.sh) | Unified cross-platform installer (`--profile auto\|pi\|dev\|train\|all`, `--with-*`, `--install-service`, `--dry-run`) |
+| [`scripts/dev/doctor.sh`](../scripts/dev/doctor.sh) | Environment & hardware readiness check (Python/OpenCV CSRT, binaries, `.env`, models, `/dev` nodes, groups) |
+| [`scripts/setup/setup_pi.sh`](../scripts/setup/setup_pi.sh) | Pi 5 OS setup wrapper around `install.sh --profile pi` (`--with-voice`, `--with-arduino`, `--all`, `--install-service`) |
+| [`scripts/setup/setup_arduino.sh`](../scripts/setup/setup_arduino.sh) | Installs `arduino-cli`, `arduino:avr` core, `AFMotor` lib, optional `wokwi-cli`, `--compile`, `--flash` |
+| [`scripts/setup/setup_voice.sh`](../scripts/setup/setup_voice.sh) | Installs OS audio libs, `--extra voice`, Piper TTS binary + `en_US-lessac-medium` voice, optional `--with-vosk` |
+| [`scripts/setup/setup_ollama.sh`](../scripts/setup/setup_ollama.sh) | Installs Ollama and pulls `llm.ollama_model` from `config.json` (`qwen2.5:1.5b`) |
+| [`scripts/setup/setup_tunnel.sh`](../scripts/setup/setup_tunnel.sh) | Installs `cloudflared` (ARM64/amd64/macOS) for `scripts/ops/start_tunnel.sh` |
+| [`scripts/setup/setup_ui.sh`](../scripts/setup/setup_ui.sh) | Installs Tailwind CSS v4 npm deps (`npm ci`) and builds `main/static/assets/app.css` |
+| [`scripts/ops/dev_sim.sh`](../scripts/ops/dev_sim.sh) | Simulated robot + web UI (`--port`, `--token`, `--bottles`, `--speed`, `--autostart`, `--console`, `--watch-css`) |
+| [`scripts/ops/start_robot.sh`](../scripts/ops/start_robot.sh) | Production Pi 5 launcher with `.env`, thread caps, and non-fatal I2C/serial/camera/ONNX preflight |
+| [`scripts/ops/deploy_to_pi.sh`](../scripts/ops/deploy_to_pi.sh) | `rsync` code, compiled `app.css`, and exported ONNX models (`vial_detector.onnx`, `vial_detector.json`, `printed_digits.onnx`) to Pi (`--restart`, `--dry-run`) |
+| [`scripts/dev/train_pipeline.sh`](../scripts/dev/train_pipeline.sh) | Full dataset (`tools/data/prepare_vial_dod_dataset.py`), `YOLO11n@640` ONNX (`v7`), upgraded 3-layer `DigitCNN`, and e2e evaluator runner |
+| [`scripts/dev/build_ui.sh`](../scripts/dev/build_ui.sh) | Compiles `main/static/src/input.css` → `main/static/assets/app.css` via Tailwind CSS v4 (`--watch` supported) |
+| [`scripts/ops/start_tunnel.sh`](../scripts/ops/start_tunnel.sh) | Exposes local dashboard via Cloudflare quick HTTPS tunnel (reads `ROBOT_PORT`) |
+| [`scripts/dev/check.sh`](../scripts/dev/check.sh) | Pre-push check: `bash -n scripts/**/*.sh`, `+x` bits, compiled `app.css`, and full `pytest` suite |
+| [`scripts/ops/fef4sd-robot.service`](../scripts/ops/fef4sd-robot.service) | Systemd service unit launching `scripts/ops/start_robot.sh` on Raspberry Pi 5 |
 
 ---
 

@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # First-time Raspberry Pi 5 (64-bit OS) environment & systemd bootstrap.
-# Thin wrapper around scripts/install.sh --profile pi for backward compatibility.
+# Thin wrapper around scripts/setup/install.sh --profile pi for backward compatibility.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup_pi.sh [options]
+Usage: scripts/setup/setup_pi.sh [options]
 
 Bootstraps a Raspberry Pi 5 (Debian/Raspberry Pi OS 64-bit) by invoking
-`scripts/install.sh --profile pi`:
+`scripts/setup/install.sh --profile pi`:
   1. Installs OS packages via apt (OpenCV libs, i2c-tools, v4l-utils, espeak-ng,
      alsa-utils, libopenblas-dev, liblgpio-dev, swig, fonts-dejavu-core, curl, rsync)
   2. Enables I2C and grants dialout/i2c/gpio/audio/video permissions
@@ -27,7 +27,7 @@ Bootstraps a Raspberry Pi 5 (Debian/Raspberry Pi OS 64-bit) by invoking
        --all              Enable voice, ocr, arduino, ollama, and tunnel
        --install-service  Install and enable systemd unit `fef4sd-robot.service`
        --skip-os          Skip apt/raspi-config/usermod steps
-       --skip-verify      Skip running scripts/doctor.sh at the end
+       --skip-verify      Skip running scripts/dev/doctor.sh at the end
        --dry-run          Print actions without modifying the system
        -h, --help         Show this help message
 EOF
@@ -49,4 +49,4 @@ for arg in "$@"; do
   esac
 done
 
-exec "$ROOT/scripts/install.sh" "${ARGS[@]}"
+exec "$ROOT/scripts/setup/install.sh" "${ARGS[@]}"

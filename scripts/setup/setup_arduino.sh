@@ -3,12 +3,12 @@
 # optional wokwi-cli, and optionally compile or flash arduino/robot/robot.ino.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup_arduino.sh [options]
+Usage: scripts/setup/setup_arduino.sh [options]
 
 Sets up the Arduino UNO firmware toolchain for arduino/robot/robot.ino:
   1. Installs `arduino-cli` (into ~/.local/bin or via Homebrew on macOS) if missing

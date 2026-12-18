@@ -2,12 +2,12 @@
 # Install Ollama and pull the configured local AI Planner model (default: qwen2.5:1.5b).
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/setup_ollama.sh [options]
+Usage: scripts/setup/setup_ollama.sh [options]
 
 Installs Ollama (if missing) and pulls the LLM configured in config.json -> llm.ollama_model
 (default: qwen2.5:1.5b) for the advisory AI planner (`main/planner.py`, `main/local_llm.py`).

@@ -2,12 +2,12 @@
 # Compile the offline Tailwind CSS v4 bundle for main/static/assets/app.css.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/build_ui.sh [--watch]
+Usage: scripts/dev/build_ui.sh [--watch]
 
 Compiles main/static/src/input.css -> main/static/assets/app.css using Tailwind CSS v4.
 Defaults to a minified production bundle (zero Node needed on Raspberry Pi 5).

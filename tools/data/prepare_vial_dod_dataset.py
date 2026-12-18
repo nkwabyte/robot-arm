@@ -8,7 +8,7 @@ import shutil
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SRC = ROOT / "data" / "dataset" / "RobotArm.v1i.yolo26"
 DEFAULT_DST = ROOT / "data" / "dataset_vial_dod"
 

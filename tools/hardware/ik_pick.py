@@ -22,7 +22,7 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from main.hardware.ik import ArmIK, PixelToWorld, Unreachable, detect_object  # noqa: E402
 from main.core.settings import load_config, resolve  # noqa: E402

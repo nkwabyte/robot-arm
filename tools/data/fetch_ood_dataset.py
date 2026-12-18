@@ -23,7 +23,7 @@ import cv2
 import numpy as np
 import requests
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "data" / "ood_web"
 USER_AGENT = "RobotArmOODDatasetBuilder/1.0 (https://github.com/nkwabyte/robot-arm)"
 

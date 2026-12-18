@@ -2,12 +2,12 @@
 # Deploy robot code, compiled Tailwind assets, and exported inference models to a Raspberry Pi 5.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/deploy_to_pi.sh <user@host> [remote_dir] [--restart] [--dry-run]
+Usage: scripts/ops/deploy_to_pi.sh <user@host> [remote_dir] [--restart] [--dry-run]
 
 Syncs code, compiled UI assets (main/static/assets/app.css), workbench map,
 and exported Raspberry Pi inference models via rsync while excluding .venv,
@@ -44,7 +44,7 @@ fi
 
 if [[ ! -s "$ROOT/main/static/assets/app.css" ]]; then
   echo "[deploy] Building missing app.css..."
-  "$ROOT/scripts/build_ui.sh"
+  "$ROOT/scripts/dev/build_ui.sh"
 fi
 
 RSYNC_OPTS=(-avz --delete)

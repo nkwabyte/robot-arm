@@ -2,12 +2,12 @@
 # Unified cross-platform installer for the FEF-AI 4SD robot codebase.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
 usage() {
   cat <<'EOF'
-Usage: scripts/install.sh [options]
+Usage: scripts/setup/install.sh [options]
 
 Installs system packages, Python .venv dependencies, environment config (.env),
 and optional toolchains for the FEF-AI 4SD robot on Raspberry Pi 5, Linux, or macOS.
@@ -37,16 +37,16 @@ Feature toggles (combine freely with any profile):
 
 Execution options:
   --skip-os           Skip OS package manager (apt/brew) and system group/I2C changes
-  --skip-verify       Skip running scripts/doctor.sh at the end
+  --skip-verify       Skip running scripts/dev/doctor.sh at the end
   --dry-run           Print actions without modifying the system
   -h, --help          Show this help message
 
 Examples:
-  ./scripts/install.sh                                  # Auto-detect Pi vs Dev workstation
-  ./scripts/install.sh --profile pi --install-service   # Full Raspberry Pi 5 setup
-  ./scripts/install.sh --profile dev --with-arduino     # Local sim + UI + Arduino CLI
-  ./scripts/install.sh --profile train --with-ui        # ML training + dashboard dev setup
-  ./scripts/install.sh --profile all --install-service  # Everything enabled
+  ./scripts/setup/install.sh                                  # Auto-detect Pi vs Dev workstation
+  ./scripts/setup/install.sh --profile pi --install-service   # Full Raspberry Pi 5 setup
+  ./scripts/setup/install.sh --profile dev --with-arduino     # Local sim + UI + Arduino CLI
+  ./scripts/setup/install.sh --profile train --with-ui        # ML training + dashboard dev setup
+  ./scripts/setup/install.sh --profile all --install-service  # Everything enabled
 EOF
 }
 
@@ -283,28 +283,28 @@ SUB_FLAGS=()
 [[ "$DRY_RUN" -eq 1 ]] && SUB_FLAGS+=(--dry-run)
 
 if [[ "$WITH_UI" -eq 1 ]]; then
-  "$ROOT/scripts/setup_ui.sh" "${SUB_FLAGS[@]}"
+  "$ROOT/scripts/setup/setup_ui.sh" "${SUB_FLAGS[@]}"
 fi
 
 if [[ "$WITH_VOICE" -eq 1 ]]; then
   VOICE_ARGS=(--skip-py --skip-os)
   [[ "$WITH_VOSK" -eq 1 ]] && VOICE_ARGS+=(--with-vosk)
   [[ "$DRY_RUN" -eq 1 ]] && VOICE_ARGS+=(--dry-run)
-  "$ROOT/scripts/setup_voice.sh" "${VOICE_ARGS[@]}"
+  "$ROOT/scripts/setup/setup_voice.sh" "${VOICE_ARGS[@]}"
 fi
 
 if [[ "$WITH_ARDUINO" -eq 1 ]]; then
   ARD_ARGS=()
   [[ "$WITH_WOKWI" -eq 1 ]] && ARD_ARGS+=(--with-wokwi)
-  "$ROOT/scripts/setup_arduino.sh" "${ARD_ARGS[@]}" "${SUB_FLAGS[@]}"
+  "$ROOT/scripts/setup/setup_arduino.sh" "${ARD_ARGS[@]}" "${SUB_FLAGS[@]}"
 fi
 
 if [[ "$WITH_OLLAMA" -eq 1 ]]; then
-  "$ROOT/scripts/setup_ollama.sh" "${SUB_FLAGS[@]}"
+  "$ROOT/scripts/setup/setup_ollama.sh" "${SUB_FLAGS[@]}"
 fi
 
 if [[ "$WITH_TUNNEL" -eq 1 ]]; then
-  "$ROOT/scripts/setup_tunnel.sh" "${SUB_FLAGS[@]}"
+  "$ROOT/scripts/setup/setup_tunnel.sh" "${SUB_FLAGS[@]}"
 fi
 
 # 6. Optional systemd service on Linux/Pi
@@ -321,7 +321,7 @@ if [[ "$INSTALL_SERVICE" -eq 1 ]]; then
       sed \
         -e "s|^User=.*|User=${USER}|" \
         -e "s|/home/pi/robot-arm|${ROOT}|g" \
-        "$ROOT/scripts/fef4sd-robot.service" > "$TMP_SVC"
+        "$ROOT/scripts/ops/fef4sd-robot.service" > "$TMP_SVC"
       sudo cp "$TMP_SVC" /etc/systemd/system/fef4sd-robot.service
       rm -f "$TMP_SVC"
       sudo systemctl daemon-reload
@@ -332,9 +332,9 @@ if [[ "$INSTALL_SERVICE" -eq 1 ]]; then
 fi
 
 # 7. Verification
-if [[ "$SKIP_VERIFY" -eq 0 && "$DRY_RUN" -eq 0 && -x "$ROOT/scripts/doctor.sh" ]]; then
+if [[ "$SKIP_VERIFY" -eq 0 && "$DRY_RUN" -eq 0 && -x "$ROOT/scripts/dev/doctor.sh" ]]; then
   echo ""
-  "$ROOT/scripts/doctor.sh" || true
+  "$ROOT/scripts/dev/doctor.sh" || true
 fi
 
 echo "[install] Done. Re-login if hardware group memberships were updated."

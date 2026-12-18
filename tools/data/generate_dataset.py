@@ -31,7 +31,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "data" / "assets" / "bottle_source.jpg"
 
 # ---- geometry measured on the 1046x1503 source photo (label shows "12") -------------------
