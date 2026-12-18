@@ -102,7 +102,7 @@ def to_controller_action(step):
 def rule_plan(text):
     """Offline planner: understand the same phrases as the voice commands, plus 'sort bottles 1 and 3'."""
     t = text.lower()
-    nums = [int(x) for x in re.findall(r"\b(\d{1,2})\b", t)]
+    nums = [int(x) for x in re.findall(r"\b(\d{1,3})\b", t)]
     if re.search(r"\b(home|go back|return)\b", t):
         return [{"action": "return_home", "args": {}}], "Returning to the start position."
     if re.search(r"\b(sort|deliver|arrange|pick|fetch|bring)\b", t) and nums:

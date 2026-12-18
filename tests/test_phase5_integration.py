@@ -441,6 +441,7 @@ def test_wokwi_simulation_files_valid():
 
 
 def test_hardware_vial_detector_connects_vial_and_digit_reader():
+    from main.autonomy.planner import rule_plan
     from main.vision import VisionSystem
 
     vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
@@ -451,13 +452,22 @@ def test_hardware_vial_detector_connects_vial_and_digit_reader():
 
     cfg = load_config()
     assert cfg["vision"]["detector"] == "vial"
+    assert cfg["vision"]["valid_bottles"] is None
     vis = VisionSystem(cfg)
     assert vis.vial is not None
+    assert vis.vial.backend.version == "v7_yolo11n_640_vial_dod_refined"
+    assert vis.vial.backend.imgsz == 640
+    assert vis.vial.backend.names == ["DOD", "Vial"]
     assert vis.vial.reader is not None and vis.vial.reader.ready is True
     assert vis.hand is None
     assert vis.yolo is None
     assert vis._reader is None
     assert vis._classical is None
+
+    # Metadata auto-sync guards against stale imgsz values on older configs
+    auto_backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
+    assert auto_backend.imgsz == 640
+    assert auto_backend.predict(cv2.imread(str(test_imgs[0])))
 
     obs = vis.inspect(cv2.imread(str(test_imgs[0])))
     assert obs["detector"] == "vial"
@@ -466,6 +476,9 @@ def test_hardware_vial_detector_connects_vial_and_digit_reader():
     assert vis.vial.reads >= 1
     assert vis.vial.reader.read_label(_render_label_bgr("26"))[0] == 26
     assert vis.vial.reader.read_label(_render_label_bgr("407"))[0] == 407
+
+    steps, _ = rule_plan("pick bottle 407")
+    assert steps == [{"action": "pick_object", "args": {"number": 407}}]
 
 
 def test_registry_slots_only_in_simulation():

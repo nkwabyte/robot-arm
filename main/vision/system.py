@@ -425,6 +425,11 @@ class VisionSystem:
                 try:
                     backend = load_box_backend(vm, int(v.get("yolo_imgsz", 640)), float(v.get("confidence_threshold", 0.35)))
                     self.vial = TrackedVialDetector(backend, preader, v, self.f_px)
+                    print(
+                        f"[vision] hardware ready: Stage 1 {getattr(backend, 'version', vm.name)} "
+                        f"({getattr(backend, 'imgsz', v.get('yolo_imgsz', 640))}px, classes={getattr(backend, 'names', [])}) "
+                        f"+ Stage 2 {pm.name if preader and preader.ready else 'disabled'}"
+                    )
                 except Exception as exc:
                     print(f"[vision] vial detector unavailable ({exc}); no fallback models loaded")
             else:

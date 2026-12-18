@@ -88,7 +88,7 @@ DEFAULTS = {
     "vision": {
         "detector_model": "output/models/bottle_yolo.pt",   # optional (ultralytics); classical is the fallback
         "digit_model": "output/models/digit_knn.npz",
-        "confidence_threshold": 0.45,
+        "confidence_threshold": 0.35,
         "label_min": 1, "label_max": 20,
         "bottle_height_cm": 8.0,      # measure your bottle (cap top to base)
         "marker_width_cm": 6.0,       # width of the numbered card on the platform
@@ -99,12 +99,12 @@ DEFAULTS = {
         # coloured paper and give its HSV range here, e.g. yellow: {"lower": [18, 80, 120], "upper": [38, 255, 255]}.
         # null = decide by the bottle cap (labels with no cap in view are judged by what the robot is doing).
         "slot_card_hsv": None,
-        # Real set-up: handwritten numbers. Bottles = black pen on a white label, slots = red marker on the platform.
-        "detector": "handwritten",     # "handwritten" (default) or "classical" (printed labels + black cap)
+        # Production hardware default: Stage 1 Vial/DOD ONNX + Stage 2 DigitCNN printed label reader (all 123 workbench IDs)
+        "detector": "vial",
         "hand_model": "output/models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
         "printed_digit_model": "output/models/printed_digits.onnx",
         "vial_model": "output/models/vial_detector.onnx",
-        "yolo_imgsz": 512,
+        "yolo_imgsz": 640,
         "threads": 3,
         "valid_bottles": None,         # e.g. [1, 2, 3]; None = label_min..label_max
         "valid_slots": None,           # e.g. [1, 2, 3, 4, 5, 6, 7]

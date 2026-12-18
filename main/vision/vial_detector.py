@@ -51,22 +51,29 @@ def _letterbox(frame: np.ndarray, size: int) -> tuple[np.ndarray, float, int, in
 class OnnxBoxBackend:
     """Pure OpenCV DNN YOLO-style ONNX detector (no PyTorch/onnxruntime required on Pi 5)."""
 
-    def __init__(self, model_path, imgsz: int = 416, conf: float = 0.35, iou: float = 0.45, names=None):
-        self.net = cv2.dnn.readNetFromONNX(str(model_path))
-        self.imgsz = int(imgsz)
+    def __init__(self, model_path, imgsz: int = 640, conf: float = 0.35, iou: float = 0.45, names=None):
+        self.model_path = str(model_path)
+        self.net = cv2.dnn.readNetFromONNX(self.model_path)
+        resolved_imgsz = int(imgsz)
+        resolved_names = names
+        resolved_version = Path(model_path).stem
+        meta_path = Path(model_path).with_suffix(".json")
+        if meta_path.is_file():
+            try:
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                if resolved_names is None and isinstance(meta.get("names"), list) and meta["names"]:
+                    resolved_names = [str(x) for x in meta["names"]]
+                if isinstance(meta.get("imgsz"), int) and int(meta["imgsz"]) > 0:
+                    resolved_imgsz = int(meta["imgsz"])
+                if meta.get("version"):
+                    resolved_version = str(meta["version"])
+            except Exception:
+                pass
+        self.imgsz = resolved_imgsz
         self.conf = float(conf)
         self.iou = float(iou)
-        resolved_names = names
-        if resolved_names is None:
-            meta_path = Path(model_path).with_suffix(".json")
-            if meta_path.is_file():
-                try:
-                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                    if isinstance(meta.get("names"), list) and meta["names"]:
-                        resolved_names = [str(x) for x in meta["names"]]
-                except Exception:
-                    resolved_names = None
         self.names = list(resolved_names or ["vial", "ood"])
+        self.version = resolved_version
 
     def predict(self, frame: np.ndarray) -> list[dict]:
         H, W = frame.shape[:2]

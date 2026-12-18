@@ -205,20 +205,8 @@
     "vial_model": "output/models/vial_detector.onnx",
     "yolo_imgsz": 640,
     "threads": 3,
-    "valid_bottles": [
-      1,
-      2,
-      3
-    ],
-    "valid_slots": [
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7
-    ],
+    "valid_bottles": null,
+    "valid_slots": null,
     "bottle_digit_cm": 0.9,
     "slot_digit_cm": 4.0,
     "min_digit_px": 12,

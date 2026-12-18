@@ -172,11 +172,8 @@ echo ""
 echo "[4/5] Vision & Voice Models (output/models/)"
 for m in \
   output/models/vial_detector.onnx \
-  output/models/vial_detector_ncnn_model \
-  output/models/printed_digits.onnx \
-  output/models/printed_digits.npz \
-  output/models/hand_digits.npz \
-  output/models/digit_knn.npz; do
+  output/models/vial_detector.json \
+  output/models/printed_digits.onnx; do
   if [[ -e "$ROOT/$m" ]]; then
     ok "model ready: $m"
   else
@@ -184,13 +181,22 @@ for m in \
   fi
 done
 
+if [[ -f "$ROOT/output/models/vial_detector.json" ]]; then
+  META_INFO="$(python3 -c "import json; d=json.load(open('$ROOT/output/models/vial_detector.json')); print(f\"version={d.get('version','unknown')} imgsz={d.get('imgsz','?')} classes={d.get('names',[])}\")" 2>/dev/null || true)"
+  if [[ -n "$META_INFO" ]]; then
+    ok "Stage 1 metadata: $META_INFO"
+  fi
+fi
+
 for opt_m in \
+  output/models/hand_digits.npz \
+  output/models/digit_knn.npz \
   output/models/piper/en_US-lessac-medium.onnx \
   output/models/vosk-model-small-en-us-0.15; do
   if [[ -e "$ROOT/$opt_m" ]]; then
-    ok "optional voice model ready: $opt_m"
+    ok "optional/sim model ready: $opt_m"
   else
-    printf "  [INFO] optional voice model not present: %s\n" "$opt_m"
+    printf "  [INFO] optional/sim model not present: %s\n" "$opt_m"
   fi
 done
 echo ""

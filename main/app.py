@@ -213,7 +213,10 @@ class Robot:
 
     def _detector_name(self):
         if self.vision.vial is not None:
-            return "vial-yolo + printed-ocr + ByteTrack"
+            ver = getattr(self.vision.vial.backend, "version", None) or "vial-yolo"
+            if self.vision.vial.reader and self.vision.vial.reader.ready:
+                return f"{ver} + printed-ocr + ByteTrack"
+            return f"{ver} + ByteTrack"
         h = self.vision.hand
         if h is not None:
             return ("YOLOv8n" if h.yolo is not None else "ink") + " + ByteTrack"
@@ -225,6 +228,8 @@ class Robot:
         latest = self.feed.latest() or {}
         oods = latest.get("ood", [])
         snap["vision"] = {"fps": round(self.feed.fps, 1), "detector": self._detector_name(),
+            "model_version": getattr(self.vision.vial.backend, "version", None) if self.vision.vial is not None else None,
+            "digit_reader_ready": bool(self.vision.vial and self.vision.vial.reader and self.vision.vial.reader.ready),
             "bottles": [{"id": b.get("id"), "number": b.get("stable_number") or b.get("number"),
                          "range_cm": b.get("range_cm_est"), "bearing": b.get("bearing_deg")}
                         for b in latest.get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],

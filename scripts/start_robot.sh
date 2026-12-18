@@ -71,6 +71,13 @@ for req in \
   fi
 done
 
+if [[ -f "$ROOT/output/models/vial_detector.json" ]]; then
+  META_INFO="$(python3 -c "import json; d=json.load(open('$ROOT/output/models/vial_detector.json')); print(f\"Stage 1 {d.get('version','unknown')} ({d.get('imgsz','?')}px, classes={d.get('names',[])})\")" 2>/dev/null || true)"
+  if [[ -n "$META_INFO" ]]; then
+    info "Active vision metadata: $META_INFO"
+  fi
+fi
+
 if [[ -x "$ROOT/.venv/bin/python" ]]; then
   PY="$ROOT/.venv/bin/python"
 else
