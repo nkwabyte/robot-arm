@@ -1,0 +1,132 @@
+{
+  "version": "backup_ssdlite320_mobilenetv3_vial_dod",
+  "date": "2026-12-18",
+  "architecture": "ssdlite320_mobilenet_v3_large",
+  "anchors": {
+    "scales": [
+      0.1,
+      0.16,
+      0.24,
+      0.36,
+      0.54,
+      0.76,
+      1.0
+    ],
+    "matcher_iou": 0.4
+  },
+  "imgsz": 320,
+  "epochs": 140,
+  "best_epoch": 70,
+  "duration_sec": 189.71,
+  "device": "mps",
+  "conf": 0.35,
+  "prob_max_diff": 7.7e-07,
+  "box_max_diff_px": 0.000244,
+  "cpu_latency_ms": 16.15,
+  "artifacts_mb": {
+    "vial_detector_ssd.pt": 8.74,
+    "vial_detector_ssd.onnx": 8.55
+  },
+  "evaluation": {
+    "real_train": {
+      "images": 11,
+      "ap50_dod": 0.995,
+      "ap50_vial": 0.995,
+      "mAP50": 0.995,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "vial_gt": 27,
+      "vial_tp": 27,
+      "vial_recall": 1.0,
+      "ood_gt": 12,
+      "ood_tp": 12,
+      "ood_recall": 1.0,
+      "dod_to_vial_fp": 0,
+      "bg_to_vial_fp": 0,
+      "mean_iou": 0.918,
+      "mean_conf": 0.9209
+    },
+    "real_val": {
+      "images": 3,
+      "ap50_dod": 0.995,
+      "ap50_vial": 0.995,
+      "mAP50": 0.995,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "vial_gt": 4,
+      "vial_tp": 4,
+      "vial_recall": 1.0,
+      "ood_gt": 1,
+      "ood_tp": 1,
+      "ood_recall": 1.0,
+      "dod_to_vial_fp": 0,
+      "bg_to_vial_fp": 0,
+      "mean_iou": 0.8237,
+      "mean_conf": 0.7944
+    },
+    "real_test": {
+      "images": 2,
+      "ap50_dod": 0.995,
+      "ap50_vial": 0.995,
+      "mAP50": 0.995,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "vial_gt": 6,
+      "vial_tp": 6,
+      "vial_recall": 1.0,
+      "ood_gt": 2,
+      "ood_tp": 2,
+      "ood_recall": 1.0,
+      "dod_to_vial_fp": 0,
+      "bg_to_vial_fp": 0,
+      "mean_iou": 0.8754,
+      "mean_conf": 0.9969
+    },
+    "real_test_with_embedder": {
+      "images": 2,
+      "ap50_dod": 0.995,
+      "ap50_vial": 0.995,
+      "mAP50": 0.995,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "vial_gt": 6,
+      "vial_tp": 6,
+      "vial_recall": 1.0,
+      "ood_gt": 2,
+      "ood_tp": 2,
+      "ood_recall": 1.0,
+      "dod_to_vial_fp": 0,
+      "bg_to_vial_fp": 0,
+      "mean_iou": 0.8754,
+      "mean_conf": 0.9969
+    }
+  },
+  "primary_comparison": {
+    "version": "v7_yolo11n_640_vial_dod_refined",
+    "imgsz": 640,
+    "onnx_mb": 10.11,
+    "real_val": {
+      "images": 3,
+      "vial_recall": 1.0,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_test": {
+      "images": 2,
+      "vial_recall": 1.0,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "onnx_calibration": {
+      "mean_conf": 0.9606,
+      "min_conf": 0.921,
+      "mean_iou": 0.9712
+    }
+  }
+}

@@ -41,6 +41,7 @@ data/dataset/
 data/dataset_yolo/
 data/dataset_vial_yolo/
 data/dataset_vial_ood_yolo/
+data/dataset_vial_dod/
 data/ood_web/
 data/files/
 

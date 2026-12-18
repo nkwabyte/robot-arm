@@ -54,25 +54,32 @@
 | Path | Role | Key Details |
 |---|---|---|
 | [`run.py`](../run.py) | CLI entry point | `--simulate`, `--autostart`, `--port`, `--token`, `--camera`, `--console`, `--display`, `--duration`; rotating `data/logs/robot.log` |
-| [`config.json`](../config.json) | Runtime configuration | Merged over `DEFAULTS` in `main/settings.py` + `.env` (`ROBOT_TOKEN`, `ROBOT_PORT`) |
+| [`config.json`](../config.json) | Runtime configuration | Merged over `DEFAULTS` in `main/core/settings.py` + `.env` (`ROBOT_TOKEN`, `ROBOT_PORT`) |
 | [`.env.example`](../.env.example) | Environment template | `ROBOT_TOKEN`, `ROBOT_PORT`, `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS` |
 | [`Dockerfile`](../Dockerfile) / [`docker-compose.yml`](../docker-compose.yml) | Container packaging | Multi-target ARM64/host Docker (`sim` and `pi` profiles + Cloudflare `tunnel`) |
 | [`package.json`](../package.json) | Dev CSS build deps | `tailwindcss` + `@tailwindcss/cli` (`v4.3.5`) for compiling offline `main/static/assets/app.css` |
 | `arduino/robot/` | UNO firmware & Wokwi | `robot.ino` (`v2.0`), `diagram.json`, `libraries.txt`, `wokwi.toml`, `wokwi_test.yaml`, [`arduino/info.md`](../arduino/info.md) |
 
-### `main/` Package (`30` Python files + Tailwind Dashboard)
+### `main/` Package (`5` Subpackages + `app.py` + Tailwind Dashboard)
 
 | Layer | Module | Responsibility |
 |---|---|---|
-| **Orchestration & Config** | [`main/app.py`](../main/app.py), [`main/settings.py`](../main/settings.py) | `Robot` lifecycle, `.env` loader (`ROBOT_TOKEN`/`ROBOT_PORT`), `DEFAULTS` + `validate()` (`motors.trim`, `battery.enabled`, `vision`) |
-| **Control & Safety** | [`main/safety.py`](../main/safety.py), [`main/controller.py`](../main/controller.py), [`main/serial_link.py`](../main/serial_link.py), [`main/arm.py`](../main/arm.py), [`main/ik.py`](../main/ik.py), [`main/pca9685.py`](../main/pca9685.py), [`main/rgb_light.py`](../main/rgb_light.py) | `SafetyGuard`, `RobotController` (`pick_at`/`place_at` closed-loop `ArmIK` + pose fallback, `battery.enabled`), thread-safe `ArduinoLink` (`serial_for_url` + auto-reconnect + `BOOT` replay of `MAP`/`TRIM`/`LIM`), proportional `ArmController` |
-| **Vision & Workbench** | [`main/vision.py`](../main/vision.py), [`main/vial_detector.py`](../main/vial_detector.py), [`main/printed_digits.py`](../main/printed_digits.py), [`main/workbench.py`](../main/workbench.py), [`main/bytetrack.py`](../main/bytetrack.py), [`main/handwritten.py`](../main/handwritten.py), [`main/digits.py`](../main/digits.py), [`main/targeting.py`](../main/targeting.py) | `CameraManager`, `OnnxBoxBackend` / `UltralyticsBoxBackend` / `TrackedVialDetector` (with `ood` filtering), `PrintedDigitReader` (`3`-layer CNN ONNX & `.npz` kNN + recursive wide-digit splitter), `WorkbenchOverlay` (`123`-node HSV/RANSAC homography), `ByteTracker`, `ClickTargeting` |
-| **Autonomy, Nav & Memory** | [`main/mission.py`](../main/mission.py), [`main/monitor.py`](../main/monitor.py), [`main/navigation.py`](../main/navigation.py), [`main/registry.py`](../main/registry.py), [`main/memory.py`](../main/memory.py) | 14-state autonomous + 6-state click missions, dual-camera switching (`_set`), `FailureMonitor`, `Navigator` (`5 cm` A* occupancy grid), `ObjectRegistry`, SQLite `Memory` |
-| **Voice, AI & Web** | [`main/commands.py`](../main/commands.py), [`main/speech.py`](../main/speech.py), [`main/planner.py`](../main/planner.py), [`main/voice.py`](../main/voice.py), [`main/local_llm.py`](../main/local_llm.py), [`main/webapp.py`](../main/webapp.py), [`main/sim.py`](../main/sim.py) | Command parser, Whisper/Vosk + Piper/espeak-ng, Ollama planner, Flask SSE/REST/MJPEG app, compiled Tailwind v4 UI (`main/static/`), `SimWorld` |
+| **Orchestration & Core** | [`main/app.py`](../main/app.py), [`main/core/settings.py`](../main/core/settings.py), [`main/core/memory.py`](../main/core/memory.py), [`main/core/safety.py`](../main/core/safety.py), [`main/core/registry.py`](../main/core/registry.py) | `Robot` lifecycle, `.env` loader (`ROBOT_TOKEN`/`ROBOT_PORT`), `DEFAULTS` + `validate()` (`motors.trim`, `battery.enabled`, `vision`), SQLite `Memory`, `SafetyGuard`, simulation-only slot gating (`ObjectRegistry`) |
+| **Hardware & Sim** | [`main/hardware/serial_link.py`](../main/hardware/serial_link.py), [`main/hardware/pca9685.py`](../main/hardware/pca9685.py), [`main/hardware/arm.py`](../main/hardware/arm.py), [`main/hardware/ik.py`](../main/hardware/ik.py), [`main/hardware/rgb_light.py`](../main/hardware/rgb_light.py), [`main/hardware/sim.py`](../main/hardware/sim.py) | Thread-safe `ArduinoLink` (`serial_for_url` + auto-reconnect + `BOOT` replay), proportional `ArmController`, `ArmIK`, `StatusLight`, 2D `SimWorld` |
+| **Vision & Workbench** | [`main/vision/system.py`](../main/vision/system.py), [`main/vision/vial_detector.py`](../main/vision/vial_detector.py), [`main/vision/vial_embedder.py`](../main/vision/vial_embedder.py), [`main/vision/printed_digits.py`](../main/vision/printed_digits.py), [`main/vision/seq_ocr.py`](../main/vision/seq_ocr.py), [`main/vision/workbench.py`](../main/vision/workbench.py), [`main/vision/bytetrack.py`](../main/vision/bytetrack.py), [`main/vision/handwritten.py`](../main/vision/handwritten.py), [`main/vision/digits.py`](../main/vision/digits.py), [`main/vision/targeting.py`](../main/vision/targeting.py) | `CameraManager`, `OnnxBoxBackend` (`v7_yolo11n_640_vial_dod_refined` @ `640px` + `backup_ssdlite320_mobilenetv3_vial_dod` @ `320px` failover via `vial_backup_model`/`vial_use_backup`) / `TrackedVialDetector` + `VialEmbedVerifier`, `CompositeDigitReader` (`DigitCNN` + `CRNN-CTC` ONNX), `WorkbenchOverlay`, `ByteTracker`, `ClickTargeting` |
+| **Autonomy & Nav** | [`main/autonomy/controller.py`](../main/autonomy/controller.py), [`main/autonomy/mission.py`](../main/autonomy/mission.py), [`main/autonomy/monitor.py`](../main/autonomy/monitor.py), [`main/autonomy/navigation.py`](../main/autonomy/navigation.py), [`main/autonomy/planner.py`](../main/autonomy/planner.py), [`main/autonomy/commands.py`](../main/autonomy/commands.py), [`main/autonomy/local_llm.py`](../main/autonomy/local_llm.py) | `RobotController` (`pick_at`/`place_at` + pose fallback), 14-state autonomous + 6-state click missions, `FailureMonitor`, `Navigator` (`5 cm` A* grid), 3-digit planner & Ollama reasoner |
+| **Interface & Web** | [`main/interface/webapp.py`](../main/interface/webapp.py), [`main/interface/speech.py`](../main/interface/speech.py), [`main/interface/voice.py`](../main/interface/voice.py) | Flask SSE/REST/MJPEG app + ES-modular Tailwind v4 UI (`main/static/`), Whisper/Vosk STT, Piper/espeak-ng TTS |
 
 ### `tools/`, `scripts/`, `tests/`, `output/`, `data/`
-* **`tools/` (`16` scripts):** Workbench dataset/map builders (`extract_workbench_map.py`, `build_workbench_dataset.py`, `generate_dataset.py`), model trainers/evaluators (`train_yolo.py`, `train_printed_cnn.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`, `make_yolo_dataset.py`, `evaluate_vial_pipeline.py`, `evaluate_detector.py`), and hardware utilities (`wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`).
-* **`scripts/` (`16` files):** `install.sh`, `doctor.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`, `start_robot.sh`, `dev_sim.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, `fef4sd-robot.service`.
+* **`tools/` (`4` subpackages, `23` scripts):**
+  * `tools/data/` (`7`): `extract_workbench_map.py`, `prepare_vial_dod_dataset.py`, `build_workbench_dataset.py`, `build_vial_ood_dataset.py`, `fetch_ood_dataset.py`, `generate_dataset.py`, `make_yolo_dataset.py`.
+  * `tools/train/` (`8`): `train_yolo.py`, `train_ssdlite.py`, `build_vial_embeddings.py`, `train_printed_cnn.py`, `train_seq_ocr.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`.
+  * `tools/eval/` (`4`): `evaluate_vial_pipeline.py`, `evaluate_detector.py`, `test_vial_frame.py`, `archive_results.py`.
+  * `tools/hardware/` (`5`): `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`.
+* **`scripts/` (`3` subdirs, `16` files):**
+  * `scripts/setup/` (`7`): `install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`.
+  * `scripts/ops/` (`5`): `start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`.
+  * `scripts/dev/` (`4`): `check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`.
 * **`tests/` (`8` files, `78` tests):** `test_robot.py`, `test_master_spec.py`, `test_monitor.py`, `test_click_target.py`, `test_ik.py`, `test_phase1_vision_data.py`, `test_phase3_4_vision_workbench.py`, `test_phase5_integration.py`.
 * **`output/` & `data/`:** `output/models/` & `output/weigths/` (binaries gitignored; runtime bind-mounted in Docker); `data/workbench_map.json` (`123` nodes), `data/assets/` (`workbench.jpg`, `workbench-format.png`, `bottle_source.jpg`), `data/dataset_real/`.
 
@@ -100,7 +107,7 @@ IDLE ──► SEARCH ──(unread)──► DETECT ──(confirmed)──► 
 
 ---
 
-## 5. Web Dashboard & HTTP/SSE API (`main/webapp.py`)
+## 5. Web Dashboard & HTTP/SSE API (`main/interface/webapp.py`)
 
 Frontend assets are built offline into [`main/static/assets/app.css`](../main/static/assets/app.css) (`~23 KB`) and [`main/static/assets/app.js`](../main/static/assets/app.js) (`script-src 'self'`), keeping zero runtime CDN or Node dependencies on the Pi. Protected routes require `X-Token` or `?t=<ROBOT_TOKEN>` (`10` failures / `60 s` IP rate limit).
 

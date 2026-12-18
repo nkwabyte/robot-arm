@@ -8,9 +8,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from main.memory import Memory  # noqa: E402
-from main.monitor import FailureMonitor  # noqa: E402
-from main.settings import load_config  # noqa: E402
+from main.core.memory import Memory  # noqa: E402
+from main.autonomy.monitor import FailureMonitor  # noqa: E402
+from main.core.settings import load_config  # noqa: E402
 
 
 def _mon(**over):

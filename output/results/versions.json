@@ -136,5 +136,215 @@
       "vial_detector_ncnn_model": 5.09
     },
     "path": "v3_yolo11n_512_refined"
+  },
+  {
+    "version": "v4_final_vials_only",
+    "date": "2026-12-17",
+    "model": "yolo11n.pt",
+    "checkpoint_exported": "last.pt",
+    "imgsz": 640,
+    "epochs": 200,
+    "duration_sec": 319.4,
+    "dataset": "data/dataset/RobotArm.v1i.yolo26/data.yaml (11 train / 3 valid / 2 test, nc=4: DOD, Sample1, Sample2, Sample3)",
+    "notes": "Single final model trained directly on Roboflow YOLO26 export with fliplr=0.0, zero synthetic/offline augmentation, zero extra OOD data; last.pt exported to ONNX.",
+    "best_epoch": {
+      "epoch": 131,
+      "precision": 0.6072,
+      "recall": 0.6924,
+      "mAP50": 0.6219,
+      "mAP50_95": 0.541
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "sample_id_accuracy": 0.5,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "sample_id_accuracy": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.23,
+      "vial_detector.onnx": 10.12
+    },
+    "path": "v4_final_vials_only"
+  },
+  {
+    "version": "v5_yolo11n_640_tuned",
+    "date": "2026-12-17",
+    "model": "yolo11n.pt",
+    "checkpoint_exported": "last.pt",
+    "imgsz": 640,
+    "epochs": 200,
+    "duration_sec": 326.5,
+    "dataset": "data/dataset/RobotArm.v1i.yolo26/data.yaml (11 train / 3 valid / 2 test, nc=4: DOD, Sample1, Sample2, Sample3)",
+    "notes": "Fine-tuned on RobotArm.v1i.yolo26 with nbs=4 (16x more optimizer steps), lr0=0.0008, warmup_epochs=10, erasing=0.0, fliplr=0.0, cls=1.5, close_mosaic=50.",
+    "best_epoch": {
+      "epoch": 160,
+      "precision": 0.7414,
+      "recall": 0.7499,
+      "mAP50": 0.8706,
+      "mAP50_95": 0.8209
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "sample_id_accuracy": 0.75,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "sample_id_accuracy": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.23,
+      "vial_detector.onnx": 10.12
+    },
+    "path": "v5_yolo11n_640_tuned"
+  },
+  {
+    "version": "v6_yolo11n_640_vial_dod",
+    "date": "2026-12-18",
+    "model": "yolo11n.pt",
+    "checkpoint_exported": "last.pt",
+    "imgsz": 640,
+    "epochs": 200,
+    "duration_sec": 327.3,
+    "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+    "notes": "2-class Vial vs DOD Stage 1 detector paired with Stage 2 PrintedDigitReader CNN; nbs=4, lr0=0.0008, warmup=10, erasing=0.0, fliplr=0.5, close_mosaic=50.",
+    "best_epoch": {
+      "epoch": 153,
+      "precision": 0.9725,
+      "recall": 1.0,
+      "mAP50": 0.995,
+      "mAP50_95": 0.9825
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.22,
+      "vial_detector.onnx": 10.11
+    },
+    "path": "v6_yolo11n_640_vial_dod"
+  },
+  {
+    "version": "v7_yolo11n_640_vial_dod_refined",
+    "date": "2026-12-18",
+    "model": "yolo11n.pt",
+    "checkpoint_exported": "last.pt",
+    "imgsz": 640,
+    "epochs": 220,
+    "duration_sec": 343.0,
+    "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+    "notes": "Refined 2-class Vial vs DOD model: balanced batch=6/nbs=6, lr0=0.0005, warmup=15, close_mosaic=70; eliminated v6 val spike, raised mAP50-95 to 0.995, ONNX mean IoU 0.9712.",
+    "best_epoch": {
+      "epoch": 108,
+      "precision": 0.9178,
+      "recall": 0.9944,
+      "mAP50": 0.995,
+      "mAP50_95": 0.995
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "onnx_calibration": {
+      "mean_conf": 0.9606,
+      "min_conf": 0.921,
+      "mean_iou": 0.9712
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.23,
+      "vial_detector.onnx": 10.11
+    },
+    "path": "v7_yolo11n_640_vial_dod_refined"
+  },
+  {
+    "version": "backup_ssdlite320_mobilenetv3_vial_dod",
+    "date": "2026-12-18",
+    "model": "ssdlite320_mobilenet_v3_large",
+    "checkpoint_exported": "best.pt (ep 70)",
+    "imgsz": 320,
+    "epochs": 140,
+    "duration_sec": 189.71,
+    "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+    "notes": "Backup Stage 1 non-YOLO detector: SSDLite320-MobileNetV3-Large with custom vial anchors [0.10..1.0], SSDMatcher(0.40), baked normalization/anchor-decode/softmax ONNX in YOLO Layout B (1, 6, 3234). CPU latency 16.15 ms.",
+    "best_epoch": {
+      "epoch": 70,
+      "precision": 1.0,
+      "recall": 1.0,
+      "mAP50": 0.995
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "onnx_calibration": {
+      "mean_conf": 0.9969,
+      "mean_iou": 0.8754,
+      "prob_max_diff": 7.7e-07,
+      "box_max_diff_px": 0.000244,
+      "cpu_latency_ms": 16.15
+    },
+    "artifacts_mb": {
+      "vial_detector_ssd.pt": 8.74,
+      "vial_detector_ssd.onnx": 8.55
+    },
+    "path": "backup_ssdlite320_mobilenetv3"
   }
 ]

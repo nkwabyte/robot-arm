@@ -3,24 +3,24 @@ import copy
 import math
 import time
 
-from .arm import ArmController
-from .commands import parse_command
-from .controller import RobotController
-from .local_llm import LocalReasoner
-from .memory import Memory
-from .mission import Mission
-from .navigation import Navigator
-from .planner import AIPlanner, to_controller_action
-from .registry import ObjectRegistry
-from .speech import Speaker, SpeechListener
-from .targeting import ClickTargeting
-from .pca9685 import NullPCA9685, PCA9685
-from .rgb_light import StatusLight
-from .safety import SafetyGuard
-from .serial_link import ArduinoLink, LinkError
-from .settings import resolve
+from .autonomy.commands import parse_command
+from .autonomy.controller import RobotController
+from .autonomy.local_llm import LocalReasoner
+from .autonomy.mission import Mission
+from .autonomy.navigation import Navigator
+from .autonomy.planner import AIPlanner, to_controller_action
+from .core.memory import Memory
+from .core.registry import ObjectRegistry
+from .core.safety import SafetyGuard
+from .core.settings import resolve
+from .hardware.arm import ArmController
+from .hardware.pca9685 import NullPCA9685, PCA9685
+from .hardware.rgb_light import StatusLight
+from .hardware.serial_link import ArduinoLink, LinkError
+from .interface.speech import Speaker, SpeechListener
 from .vision import CameraManager, VisionSystem, VisionWorker
-from .workbench import WorkbenchOverlay
+from .vision.targeting import ClickTargeting
+from .vision.workbench import WorkbenchOverlay
 
 
 class Robot:
@@ -35,10 +35,12 @@ class Robot:
         self.arm_ok = True
 
         if self.simulated:
-            from .sim import SimCamera, SimLink, SimPCA, SimWorld
+            from .hardware.sim import SimCamera, SimLink, SimPCA, SimWorld
             cfg["mission"]["settle_s"] = 0.12
             cfg["mission"]["verify_pick_by_vision"] = True
             cfg["vision"]["valid_bottles"] = cfg["vision"]["valid_slots"] = None   # simulator uses any number
+            if cfg["vision"].get("detector") == "vial":
+                cfg["vision"]["detector"] = "handwritten"
             self.world = SimWorld(cfg, n_bottles=sim_bottles, seed=sim_seed, numbers=sim_numbers, time_scale=sim_speed)
             link, pca, camera = SimLink(self.world, cfg), SimPCA(self.world, cfg), SimCamera(self.world)
         else:
@@ -77,7 +79,7 @@ class Robot:
         self.feed = VisionWorker(cfg, camera, self.vision)
         self.nav = Navigator(cfg)
         self.ctrl.nav = self.nav
-        self.registry = ObjectRegistry(self.memory)
+        self.registry = ObjectRegistry(self.memory, include_slots=self.simulated)
         self.feed.on_obs.append(lambda obs: self.registry.observe(obs, self.nav.pose()))
         hfov = math.radians(cfg["camera"]["hfov_deg"])
         self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))
@@ -158,7 +160,7 @@ class Robot:
         would measure it on the real robot with a fixed camera)."""
         if self.world is None:
             return
-        from .ik import PixelToWorld
+        from .hardware.ik import PixelToWorld
         world = [[-15, 15], [15, 15], [20, 60], [-20, 60], [0, 30]]
         pixels = [list(self.world._project(y, x, 0.0)) for x, y in world]
         self.targeting.p2w = PixelToWorld.fit(pixels, world)
@@ -211,7 +213,13 @@ class Robot:
 
     def _detector_name(self):
         if self.vision.vial is not None:
-            return "vial-yolo + printed-ocr + ByteTrack"
+            ver = getattr(self.vision.vial.backend, "version", None) or "vial-yolo"
+            emb = "+emb" if (getattr(self.vision.vial, "embedder", None) and self.vision.vial.embedder.ready) else ""
+            rdr = self.vision.vial.reader
+            if rdr and rdr.ready:
+                ocr = getattr(rdr, "backend_name", "printed-ocr")
+                return f"{ver}{emb} + {ocr} + ByteTrack"
+            return f"{ver}{emb} + ByteTrack"
         h = self.vision.hand
         if h is not None:
             return ("YOLOv8n" if h.yolo is not None else "ink") + " + ByteTrack"
@@ -223,6 +231,12 @@ class Robot:
         latest = self.feed.latest() or {}
         oods = latest.get("ood", [])
         snap["vision"] = {"fps": round(self.feed.fps, 1), "detector": self._detector_name(),
+            "model_version": getattr(self.vision.vial.backend, "version", None) if self.vision.vial is not None else None,
+            "backend_role": getattr(self.vision, "vial_backend_role", None),
+            "backup_model_ready": bool(getattr(self.vision, "vial_backup_ready", False)),
+            "embedder_ready": bool(self.vision.vial and getattr(self.vision.vial, "embedder", None) and self.vision.vial.embedder.ready),
+            "digit_reader_ready": bool(self.vision.vial and self.vision.vial.reader and self.vision.vial.reader.ready),
+            "ocr_backend": getattr(self.vision.vial.reader, "backend_name", None) if (self.vision.vial and self.vision.vial.reader) else None,
             "bottles": [{"id": b.get("id"), "number": b.get("stable_number") or b.get("number"),
                          "range_cm": b.get("range_cm_est"), "bearing": b.get("bearing_deg")}
                         for b in latest.get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],

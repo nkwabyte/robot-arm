@@ -18,9 +18,9 @@ import sys
 import time
 
 from main.app import Robot
-from main.settings import load_config
-from main.voice import ConsoleInput
-from main.webapp import WebServer
+from main.core.settings import load_config
+from main.interface.voice import ConsoleInput
+from main.interface.webapp import WebServer
 
 
 def lan_ip():
@@ -36,7 +36,7 @@ def lan_ip():
 
 def setup_logging(cfg):
     """Console + rotating file (data/logs/robot.log, 5 x 2 MB): the record to read after a field run."""
-    from main.settings import resolve
+    from main.core.settings import resolve
     path = resolve(cfg, "data/logs/robot.log")
     path.parent.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s")

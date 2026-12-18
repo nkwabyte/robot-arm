@@ -14,14 +14,14 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from main.bytetrack import ByteTracker, iou_matrix          # noqa: E402
-from main.commands import parse_command                       # noqa: E402
-from main.memory import Memory                                # noqa: E402
-from main.navigation import Navigator                         # noqa: E402
-from main.planner import rule_plan, to_controller_action, validate_plan   # noqa: E402
-from main.registry import ObjectRegistry                      # noqa: E402
-from main.safety import SafetyGuard                           # noqa: E402
-from main.settings import load_config                         # noqa: E402
+from main.vision.bytetrack import ByteTracker, iou_matrix          # noqa: E402
+from main.autonomy.commands import parse_command                       # noqa: E402
+from main.core.memory import Memory                                # noqa: E402
+from main.autonomy.navigation import Navigator                         # noqa: E402
+from main.autonomy.planner import rule_plan, to_controller_action, validate_plan   # noqa: E402
+from main.core.registry import ObjectRegistry                      # noqa: E402
+from main.core.safety import SafetyGuard                           # noqa: E402
+from main.core.settings import load_config                         # noqa: E402
 
 
 def _det(x, y, w=20, h=20, score=0.9):
@@ -182,7 +182,7 @@ def test_spec_voice_commands():
 
 
 def test_mission_has_spec_states():
-    from main.mission import STATES
+    from main.autonomy.mission import STATES
     for s in ("IDLE", "SEARCH", "DETECT", "TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP", "VERIFY",
               "COMPLETE"):
         assert s in STATES
@@ -199,7 +199,7 @@ def sim_robot():
 
 
 def test_dashboard_api(sim_robot):
-    from main.webapp import create_app
+    from main.interface.webapp import create_app
     c = create_app(sim_robot).test_client()
     H = {"X-Token": "test-token"}
     assert c.get("/api/state").status_code == 401

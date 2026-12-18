@@ -5,11 +5,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from main.printed_digits import PrintedDigitReader
-from main.settings import load_config
+from main.vision.printed_digits import PrintedDigitReader
+from main.core.settings import load_config
 from main.vision import CameraManager
-from main.workbench import WorkbenchOverlay
-from tools.train_printed_digits import _render_label_bgr, build_training_data
+from main.vision.workbench import WorkbenchOverlay
+from tools.train.train_printed_digits import _render_label_bgr, build_training_data
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -1,0 +1,435 @@
+"""Robot controller: the ONLY place that moves hardware, and only with actions approved by the SafetyGuard.
+
+Owns: Arduino link (wheels + ultrasonic + battery), arm, RGB light, sensor polling loop, dead-reckoned
+heading and radar samples, and high-level helpers (drive pulses, pick, place, scan).
+"""
+import logging
+import threading
+import time
+from collections import deque
+from typing import Any
+
+LOG = logging.getLogger("fef4sd")
+
+from ..hardware.ik import ArmIK, Unreachable
+from ..core.safety import SafetyGuard
+
+
+class RobotController:
+    def __init__(self, cfg, link, arm, light, guard: SafetyGuard, memory):
+        self.cfg, self.link, self.arm, self.light, self.guard, self.memory = cfg, link, arm, light, guard, memory
+        self.mode = cfg["start_mode"]
+        self.arm_ok: bool = True
+        self.mission: Any = None                     # set by app.py
+        self.holding = None                          # bottle number in the gripper, or None
+        self.sensors = {"dist_cm": None, "batt_v": None, "batt_pct": None, "link_age_s": None, "comms_ok": True}
+        self.heading_deg = 0.0                       # dead reckoning: sum of commanded turns
+        self.radar = deque(maxlen=300)               # (time, heading at sample, distance)
+        self.log = deque(maxlen=120)
+        self.last_motion_end = 0.0
+        self.moving = False
+        self._lock = threading.RLock()
+        self._run = True
+        self.time_scale = 1.0
+        self.on_estop = []                           # callbacks (e.g. mission pause)
+        self.nav: Any = None                         # Navigator (pose + occupancy grid), set by the app
+        self.ik = ArmIK(cfg)                         # 4-DOF closed-loop inverse kinematics
+        self.p2w: Any = None                         # PixelToWorld calibration (set by app)
+        self.events = []                             # callbacks(name) for spoken events / dashboard
+        self.comms_lost_since = None
+        threading.Thread(target=self._sensor_loop, daemon=True).start()
+
+    # ------------------------------------------------------------------ logging / sensors
+    def say(self, msg, level="info"):
+        entry = {"t": time.time(), "level": level, "msg": msg}
+        self.log.append(entry)
+        LOG.log({"warn": logging.WARNING, "error": logging.ERROR}.get(level, logging.INFO), msg)
+        self.memory.event("log", msg, level)
+
+    def _battery(self, adc):
+        b = self.cfg["battery"]
+        if not b.get("enabled", True) or adc is None:
+            return None, None
+        v = adc / 1023.0 * 5.0 * b["divider_ratio"]
+        per_cell = v / b["cells"]
+        pct = (per_cell - b["empty_v_per_cell"]) / (b["full_v_per_cell"] - b["empty_v_per_cell"]) * 100.0
+        return round(v, 2), max(0.0, min(100.0, pct))
+
+    def _sensor_loop(self):
+        low_warned = False
+        while self._run:
+            st = self.link.status()
+            age = st.get("age_s")
+            dist = st.get("dist_cm")
+            v, pct = self._battery(st.get("batt_adc"))
+            comms = (age is not None and age < self.cfg["safety"]["comms_watchdog_s"]) or self.link.simulated
+            self.sensors.update(dist_cm=dist, batt_v=v, batt_pct=pct, link_age_s=age, comms_ok=comms)
+            if st.get("estop") and not self.guard.estop:       # the firmware latched an e-stop on its own
+                self.emergency_stop("Arduino reported an emergency stop")
+            if not comms and not self.guard.estop:
+                if self.light.state != "estop":
+                    self.light.set("stopped")
+            self._comms_rule(comms)
+            if pct is not None and pct < self.cfg["safety"]["min_battery_pct"]:
+                if not low_warned:
+                    self.say(f"Battery low ({pct:.0f}%) - motion disabled", "warn")
+                    self.memory.event("safety", {"rule": "low_battery", "pct": pct}, "error")
+                    low_warned = True
+                    self.light.set("low_battery")
+                    self.link.stop()
+                    self.emit("low_battery")
+                    if self.mission is not None and self.mission.state not in ("IDLE", "PAUSED", "COMPLETE", "FAILED"):
+                        self.mission.pause("battery low")
+            else:
+                low_warned = False
+            time.sleep(0.2)
+
+    def emit(self, name):
+        for cb in self.events:
+            try:
+                cb(name)
+            except Exception:
+                pass
+
+    def _comms_rule(self, comms):
+        """Safety rule 'communication loss': stop and pause the mission (the Arduino's own watchdog has already
+        stopped the wheels after comms_watchdog_s; this makes the Pi side agree and tells the operator)."""
+        if comms:
+            if self.comms_lost_since is not None:
+                self.say("Arduino link restored", "warn")
+            self.comms_lost_since = None
+            return
+        if self.comms_lost_since is None:
+            self.comms_lost_since = time.time()
+            self.say("Communication with the Arduino lost - motors stopped", "error")
+            self.memory.event("safety", {"rule": "comms_loss"}, "error")
+            try:
+                self.link.stop()
+            except Exception:
+                pass
+            if self.mission is not None and self.mission.state not in ("IDLE", "PAUSED", "COMPLETE", "FAILED"):
+                self.mission.pause("communication lost")
+
+    def close(self):
+        self._run = False
+
+    # ------------------------------------------------------------------ requests
+    def ctx(self):
+        return {"mode": self.mode, **self.sensors}
+
+    def _total_ms(self, a):
+        d = self.cfg["drive"]
+        if a.get("ms") is not None:
+            return a["ms"]
+        if a.get("distance_cm") is not None and a.get("direction") in ("forward", "back"):
+            return 1000.0 * float(a["distance_cm"]) / d["forward_cm_per_s"]
+        if a.get("angle_deg") is not None and a.get("direction") in ("left", "right"):
+            return 1000.0 * float(a["angle_deg"]) / d["turn_deg_per_s"]
+        return None
+
+    def request(self, action, source="manual"):
+        """Validate then execute an action. Returns {'ok': bool, 'reason': str, ...}."""
+        if action.get("type") == "drive":
+            total = self._total_ms(action)
+            cap = self.cfg["drive"]["max_pulse_ms"]
+            if total is not None and total > cap:                 # long moves run as several short, re-validated pulses
+                remaining, res = total, {"ok": True, "reason": "done"}
+                while remaining > 0:
+                    chunk = min(cap, remaining)
+                    step = {k: v for k, v in action.items() if k not in ("distance_cm", "angle_deg")}
+                    step["ms"] = int(chunk)
+                    res = self.request(step, source)
+                    if not res["ok"] or res.get("reason") in ("obstacle", "stopped", "estop"):
+                        break
+                    remaining -= chunk
+                return res
+        v = self.guard.validate(action, source, self.ctx())
+        if not v.ok:
+            self.say(f"Refused {action.get('type')} from {source}: {v.reason}", "warn")
+            return {"ok": False, "reason": v.reason}
+        a, t = v.action, v.action["type"]
+        if t in ("arm_pose", "arm_joint", "gripper", "pick", "drop") and not self.guard.estop:
+            self.arm.resume()                  # a new, validated arm request clears an earlier STOP
+        try:
+            if t == "stop":
+                if self.mission is not None and source != "auto":
+                    self.mission.pause(f"stop from {source}")
+                return self.stop()
+            if t == "estop":
+                self.emergency_stop(f"requested by {source}")
+                return {"ok": True, "reason": "emergency stop"}
+            if t == "clear_estop":
+                return self.clear_estop()
+            if t == "drive":
+                return self.drive(a["direction"], a["ms"], a["speed"], approach=a.get("approach", False))
+            if t == "arm_pose":
+                return self._arm(lambda: self.arm.pose(a["pose"]), f"arm pose {a['pose']}")
+            if t == "arm_joint":
+                if "angle" in a:
+                    return self._arm(lambda: self.arm.set_joint(a["joint"], a["angle"]), f"{a['joint']} servo")
+                return self._arm(lambda: self.arm.nudge(a["joint"], a["delta"]), f"{a['joint']} servo")
+            if t == "gripper":
+                fn = self.arm.open_gripper if a["state"] == "open" else self.arm.close_gripper
+                return self._arm(fn, f"gripper {a['state']}")
+            if t == "pick":
+                return self.do_pick(a.get("number"), target_xy=a.get("target_xy"))
+            if t == "drop":
+                return self.do_place(a.get("platform"), target_xy=a.get("target_xy"))
+            if t == "scan":
+                return self.scan()
+            if t == "mode":
+                return self.set_mode(a["mode"])
+            if t == "mission":
+                return self.mission_op(a["op"], a.get("targets"))
+            if t == "status":
+                return {"ok": True, "status": self.snapshot()}
+        except Exception as exc:
+            self.say(f"Error executing {t}: {exc}", "error")
+            self.stop()
+            return {"ok": False, "reason": f"error: {exc}"}
+        return {"ok": False, "reason": f"unhandled action {t}"}
+
+    # ------------------------------------------------------------------ wheels
+    def drive(self, direction, ms, speed, approach=False, stop_limit_cm=None):
+        sp = int(speed)
+        sides = {"forward": (sp, sp), "back": (-sp, -sp), "left": (-sp, sp), "right": (sp, -sp)}[direction]
+        limit = stop_limit_cm if stop_limit_cm is not None else (
+            self.cfg["safety"]["approach_min_cm"] + 0.5 if approach else self.cfg["safety"]["obstacle_stop_cm"])
+        self.light.set({"forward": "forward", "back": "backward", "left": "left", "right": "right"}[direction])
+        self.moving = True
+        before = self.link.status().get("dist_cm") if direction == "forward" else None
+        try:
+            self.link.set_limit(max(limit, self.cfg["safety"]["approach_min_cm"]))
+            reason = self.link.drive(sides[0], sides[1], ms)
+        finally:
+            self.moving = False
+            self.last_motion_end = time.time()
+            self.light.set("estop" if self.guard.estop else "stopped")
+        done = 1.0 if reason in ("time", "MOVE_DONE", "done") else (0.5 if reason == "obstacle" else 0.0)
+        if reason == "obstacle" and before is not None and before < 150:
+            # stopped early by the obstacle limit: the ultrasonic tells how far we actually went
+            after = self.link.status().get("dist_cm")
+            full = self.cfg["drive"]["forward_cm_per_s"] * ms / 1000.0 * sp / self.cfg["drive"]["speed"]
+            if after is not None and full > 0:
+                done = max(0.0, min(1.0, (before - after) / full))
+        if direction in ("left", "right") and done == 1.0:
+            self.heading_deg += (1 if direction == "right" else -1) * self.cfg["drive"]["turn_deg_per_s"] * ms / 1000.0
+        if self.nav is not None and done:
+            dc = self.cfg["drive"]
+            if direction in ("left", "right"):     # calibrated rates are for turn_speed / speed: scale linearly
+                self.nav.moved(direction, deg=dc["turn_deg_per_s"] * ms / 1000.0 * done * sp / dc["turn_speed"])
+            else:
+                self.nav.moved(direction, cm=dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"])
+        if reason == "obstacle":
+            self.emit("obstacle")
+        self._radar_sample()
+        return {"ok": reason not in ("refused", "estop", "timeout"), "reason": reason}
+
+    def stop(self):
+        self.link.stop()
+        self.arm.hold()                        # cuts any arm move short; the arm keeps its position
+        self.light.set("estop" if self.guard.estop else "stopped")
+        return {"ok": True, "reason": "stopped"}
+
+    def emergency_stop(self, reason="emergency stop"):
+        self.guard.trigger_estop(reason)
+        self.link.estop()
+        self.arm.hold()                        # freeze the arm in place (keeps holding a bottle)
+        self.light.set("estop")
+        self.say(f"EMERGENCY STOP: {reason}", "error")
+        self.memory.event("safety", {"rule": "estop", "reason": reason}, "error")
+        self.emit("estop")
+        for cb in self.on_estop:
+            try:
+                cb()
+            except Exception:
+                pass
+
+    def clear_estop(self):
+        try:
+            ok = self.link.clear_estop()
+        except Exception as exc:
+            return {"ok": False, "reason": f"Arduino did not confirm: {exc}"}
+        if ok:
+            self.guard.clear_estop()
+            self.arm.resume()
+            self.light.set("stopped")
+            self.say("Emergency stop cleared by operator", "warn")
+        return {"ok": bool(ok), "reason": "cleared" if ok else "Arduino refused"}
+
+    # ------------------------------------------------------------------ arm sequences
+    def _arm(self, fn, label):
+        self.light.set("arm")
+        try:
+            ok = fn()
+        finally:
+            self.light.set("estop" if self.guard.estop else "stopped")
+        return {"ok": bool(ok), "reason": label if ok else f"{label} interrupted"}
+
+    def _sleep(self, s):
+        end = time.time() + s / self.time_scale
+        while time.time() < end and not self.arm.abort.is_set():
+            time.sleep(0.02)
+
+    def do_pick(self, number=None, target_xy=None):
+        self.say(f"Picking bottle {number if number is not None else '?'}")
+        self.light.set("arm")
+        try:
+            g_open = self.arm.gripper_open
+            g_closed = self.arm.gripper_closed
+            hover = reach = None
+            if target_xy is not None:
+                try:
+                    tx, ty = float(target_xy[0]), float(target_xy[1])
+                    z = float(self.ik.k["grasp_z_cm"])
+                    dz = float(self.ik.k["approach_dz_cm"])
+                    hover = self.ik.inverse(tx, ty, z + dz, g_open)
+                    reach = self.ik.inverse(tx, ty, z, g_open)
+                except Unreachable as exc:
+                    self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
+                    hover = reach = None
+
+            if hover is not None and reach is not None:
+                steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
+            else:
+                steps = (lambda: self.arm.pose("pick_ready"), self.arm.open_gripper,
+                         lambda: self.arm.pose("pick_reach"))
+            for step in steps:
+                if not step():
+                    return {"ok": False, "reason": "pick interrupted"}
+            self._sleep(0.3)
+            if not self.arm.close_gripper():
+                return {"ok": False, "reason": "pick interrupted"}
+            self._sleep(0.6)
+            if hover is not None:
+                if not self.arm.move_to(dict(hover, gripper=g_closed)):
+                    return {"ok": False, "reason": "pick interrupted"}
+            if not self.arm.pose("carry"):
+                return {"ok": False, "reason": "pick interrupted"}
+        finally:
+            self.light.set("estop" if self.guard.estop else "stopped")
+        self.holding = number if number is not None else -1
+        return {"ok": True, "reason": "picked"}
+
+    def do_place(self, platform=None, target_xy=None):
+        self.say(f"Placing bottle {self.holding} on platform {platform if platform is not None else '?'}")
+        self.light.set("arm")
+        try:
+            g_open = self.arm.gripper_open
+            g_closed = self.arm.gripper_closed
+            hover = reach = None
+            if target_xy is not None:
+                try:
+                    tx, ty = float(target_xy[0]), float(target_xy[1])
+                    z = float(self.ik.k["grasp_z_cm"]) + 0.5
+                    dz = float(self.ik.k["approach_dz_cm"])
+                    hover = self.ik.inverse(tx, ty, z + dz, g_closed)
+                    reach = self.ik.inverse(tx, ty, z, g_closed)
+                except Unreachable as exc:
+                    self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
+                    hover = reach = None
+
+            if hover is not None and reach is not None:
+                steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
+            else:
+                steps = (lambda: self.arm.pose("place_ready"), lambda: self.arm.pose("place_reach"))
+            for step in steps:
+                if not step():
+                    return {"ok": False, "reason": "place interrupted"}
+            self._sleep(0.3)
+            if not self.arm.open_gripper():
+                return {"ok": False, "reason": "place interrupted"}
+            self._sleep(0.5)
+            after_steps = (
+                (lambda: self.arm.move_to(dict(hover, gripper=g_open)), self.arm.close_gripper, lambda: self.arm.pose("home"))
+                if hover is not None else
+                (lambda: self.arm.pose("place_ready"), self.arm.close_gripper, lambda: self.arm.pose("home"))
+            )
+            for step in after_steps:
+                if not step():
+                    return {"ok": False, "reason": "place interrupted"}
+        finally:
+            self.light.set("estop" if self.guard.estop else "stopped")
+        self.holding = None
+        return {"ok": True, "reason": "placed"}
+
+    # ------------------------------------------------------------------ radar
+    def _radar_sample(self):
+        d = self.sensors.get("dist_cm")
+        if d is not None:
+            self.radar.append((time.time(), self.heading_deg, d))
+            if self.nav is not None:
+                self.nav.add_range(d)
+
+    def scan(self, span_deg=60, step_deg=20):
+        """Pivot in small validated steps, sampling the ultrasonic sensor, then return to the start heading."""
+        d = self.cfg["drive"]
+        offsets = list(range(-span_deg, span_deg + 1, step_deg))
+        results, cur = [], 0
+        for off in offsets:
+            delta = off - cur
+            if delta:
+                r = self.request({"type": "drive", "direction": "right" if delta > 0 else "left",
+                                  "angle_deg": abs(delta), "_override": True}, "manual" if self.mode == "manual" else "auto")
+                if not r["ok"]:
+                    break
+                cur = off
+            time.sleep(0.25 / self.time_scale)
+            self._radar_sample()
+            results.append((off, self.sensors.get("dist_cm")))
+        if cur:
+            self.request({"type": "drive", "direction": "left" if cur > 0 else "right", "angle_deg": abs(cur),
+                          "_override": True}, "manual" if self.mode == "manual" else "auto")
+        return {"ok": True, "reason": "scan complete", "samples": results}
+
+    # ------------------------------------------------------------------ mode / mission
+    def set_mode(self, mode):
+        if mode == self.mode:
+            return {"ok": True, "reason": f"already {mode}"}
+        self.mode = mode
+        self.stop()
+        if mode == "manual" and self.mission:
+            self.mission.pause("switched to manual")
+        self.say(f"Mode set to {mode.upper()}")
+        return {"ok": True, "reason": f"mode {mode}"}
+
+    def mission_op(self, op, targets=None):
+        if self.mission is None:
+            return {"ok": False, "reason": "mission not available"}
+        if op == "start":
+            if self.mode != "auto":
+                self.set_mode("auto")
+            return self.mission.start(targets)
+        if op == "pause":
+            return self.mission.pause("operator")
+        if op == "resume":
+            if self.mode != "auto":
+                self.set_mode("auto")
+            return self.mission.resume()
+        if op == "reset":
+            return self.mission.reset()
+        if op == "stop":
+            return self.mission.stop("operator")
+        if op == "click":
+            if self.mode != "auto":
+                self.set_mode("auto")
+            return self.mission.start_click()
+        if op == "return_home":
+            if self.mode != "auto":
+                self.set_mode("auto")
+            return self.mission.return_home()
+        return {"ok": False, "reason": f"unknown mission op {op}"}
+
+    # ------------------------------------------------------------------ status
+    def snapshot(self):
+        return {
+            "mode": self.mode, "estop": self.guard.estop, "estop_reason": self.guard.estop_reason,
+            "dist_cm": self.sensors["dist_cm"], "battery_pct": self.sensors["batt_pct"],
+            "battery_v": self.sensors["batt_v"], "comms_ok": self.sensors["comms_ok"],
+            "holding": self.holding, "moving": self.moving, "light": self.light.state,
+            "light_rgb": [round(c, 2) for c in self.light.rgb], "arm": self.arm.snapshot(),
+            "heading_deg": round(self.heading_deg % 360, 1),
+            "radar": [[round(h - self.heading_deg, 1), d] for _, h, d in list(self.radar)[-60:]],
+            "log": [{"t": e["t"], "level": e["level"], "msg": e["msg"]} for e in list(self.log)[-25:]],
+            "simulated": bool(self.link.simulated),
+        }

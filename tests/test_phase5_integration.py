@@ -7,15 +7,15 @@ import numpy as np
 import pytest
 
 from main.app import Robot
-from main.arm import ArmController
-from main.pca9685 import NullPCA9685
-from main.printed_digits import PrintedDigitReader
-from main.settings import load_config
-from main.vial_detector import OnnxBoxBackend, TrackedVialDetector
+from main.hardware.arm import ArmController
+from main.hardware.pca9685 import NullPCA9685
+from main.vision.printed_digits import PrintedDigitReader
+from main.core.settings import load_config
+from main.vision.vial_detector import OnnxBoxBackend, TrackedVialDetector
 from main.vision import annotate
-from main.webapp import create_app
-from tools.build_workbench_dataset import map_category
-from tools.train_printed_digits import _render_label_bgr, build_training_data
+from main.interface.webapp import create_app
+from tools.data.build_workbench_dataset import map_category
+from tools.train.train_printed_digits import _render_label_bgr, build_training_data
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -207,14 +207,16 @@ def test_onnx_vial_detector_on_real_test_images():
                 int(round(x)), int(round(y)), int(round(x + bw)), int(round(y + bh)),
             ])
 
-    imgsz = int(load_config()["vision"].get("yolo_imgsz", 416))
+    imgsz = int(load_config()["vision"].get("yolo_imgsz", 640))
     backend = OnnxBoxBackend(vial_onnx, imgsz=imgsz, conf=0.35)
+    assert set(backend.names) == {"DOD", "Vial"}
     saw_ood = False
     for iid in sorted(imgs):
         img_path = coco_test / imgs[iid]["file_name"]
         im = cv2.imread(str(img_path))
         preds = backend.predict(im)
-        vial_preds = [d["box"] for d in preds if d["kind"] == "vial"]
+        vial_items = [d for d in preds if d["kind"] == "vial"]
+        vial_preds = [d["box"] for d in vial_items]
         ood_preds = [d["box"] for d in preds if d["kind"] == "ood"]
         assert len(vial_preds) >= 1, f"No vials detected on {img_path.name}"
 
@@ -302,7 +304,7 @@ def test_webapp_sse_snapshot_and_workbench_map():
 
 
 def test_settings_reads_robot_token_env(monkeypatch, tmp_path):
-    from main.settings import _load_dotenv
+    from main.core.settings import _load_dotenv
 
     env_file = tmp_path / ".env"
     env_file.write_text('ROBOT_TOKEN="env_tok_123"\nROBOT_PORT=9191\n', encoding="utf-8")
@@ -318,7 +320,7 @@ def test_settings_reads_robot_token_env(monkeypatch, tmp_path):
 def test_arduino_link_protocol_trim_and_boot_resync():
     import queue
     import threading
-    from main.serial_link import ArduinoLink
+    from main.hardware.serial_link import ArduinoLink
 
     class MockSerial:
         def __init__(self):
@@ -436,3 +438,197 @@ def test_wokwi_simulation_files_valid():
     toml_txt = (wdir / "wokwi.toml").read_text(encoding="utf-8")
     assert "rfc2217ServerPort = 4000" in toml_txt
     assert (wdir / "wokwi_test.yaml").exists()
+
+
+def test_hardware_vial_detector_connects_vial_and_digit_reader():
+    from main.autonomy.planner import rule_plan
+    from main.vision import VisionSystem
+
+    vial_onnx = ROOT / "output" / "models" / "vial_detector.onnx"
+    printed_onnx = ROOT / "output" / "models" / "printed_digits.onnx"
+    test_imgs = sorted((ROOT / "data" / "dataset" / "RobotArm.v1i.yolo26" / "test" / "images").glob("*"))
+    if not vial_onnx.exists() or not printed_onnx.exists() or not test_imgs:
+        pytest.skip("vial_detector.onnx, printed_digits.onnx, or Roboflow test images not present locally")
+
+    cfg = load_config()
+    assert cfg["vision"]["detector"] == "vial"
+    assert cfg["vision"]["valid_bottles"] is None
+    vis = VisionSystem(cfg)
+    assert vis.vial is not None
+    assert vis.vial.backend.version == "v7_yolo11n_640_vial_dod_refined"
+    assert vis.vial.backend.imgsz == 640
+    assert vis.vial.backend.names == ["DOD", "Vial"]
+    assert vis.vial.embedder is not None and vis.vial.embedder.ready is True
+    assert vis.vial.reader is not None and vis.vial.reader.ready is True
+    assert vis.hand is None
+    assert vis.yolo is None
+    assert vis._reader is None
+    assert vis._classical is None
+
+    # Metadata auto-sync guards against stale imgsz values on older configs
+    auto_backend = OnnxBoxBackend(vial_onnx, imgsz=416, conf=0.35)
+    assert auto_backend.imgsz == 640
+    assert auto_backend.predict(cv2.imread(str(test_imgs[0])))
+
+    obs = vis.inspect(cv2.imread(str(test_imgs[0])))
+    assert obs["detector"] == "vial"
+    assert obs["markers"] == []
+    assert len(obs["bottles"]) >= 1
+    assert vis.vial.reads >= 1
+    assert vis.vial.reader.read_label(_render_label_bgr("26"))[0] == 26
+    assert vis.vial.reader.read_label(_render_label_bgr("407"))[0] == 407
+
+    steps, _ = rule_plan("pick bottle 407")
+    assert steps == [{"action": "pick_object", "args": {"number": 407}}]
+
+
+def test_vial_embedder_accepts_vials_and_rejects_ood():
+    from main.vision.vial_embedder import VialEmbedVerifier
+
+    emb_onnx = ROOT / "output" / "models" / "vial_embedder.onnx"
+    emb_bank = ROOT / "output" / "models" / "vial_embeddings.npz"
+    ds_test = ROOT / "data" / "dataset_vial_dod" / "test"
+    if not emb_onnx.exists() or not emb_bank.exists() or not ds_test.is_dir():
+        pytest.skip("vial_embedder.onnx, vial_embeddings.npz, or dataset_vial_dod/test missing locally")
+
+    verifier = VialEmbedVerifier(emb_onnx, emb_bank)
+    assert verifier.ready is True
+
+    vial_crops, dod_crops = [], []
+    test_imgs = sorted((ds_test / "images").glob("*"))
+    for img_p in test_imgs:
+        im = cv2.imread(str(img_p))
+        H, W = im.shape[:2]
+        for line in (ds_test / "labels" / f"{img_p.stem}.txt").read_text(encoding="utf-8").splitlines():
+            parts = line.strip().split()
+            if not parts:
+                continue
+            cid = int(parts[0])
+            xs = [float(x) * W for x in parts[1::2]]
+            ys = [float(y) * H for y in parts[2::2]]
+            crop = im[max(0, int(min(ys))):min(H, int(max(ys))), max(0, int(min(xs))):min(W, int(max(xs)))]
+            (dod_crops if cid == 0 else vial_crops).append((crop, [max(0, int(min(xs))), max(0, int(min(ys))), min(W, int(max(xs))), min(H, int(max(ys)))], im))
+
+    assert len(vial_crops) >= 1 and len(dod_crops) >= 1
+    assert all(verifier.verify(c)["is_vial"] for c, _, _ in vial_crops)
+    assert all(not verifier.verify(c)["is_vial"] for c, _, _ in dod_crops)
+
+    # TrackedVialDetector demotes a Stage 1 false-positive OOD box into oods via embedder
+    _, dod_box, scene = dod_crops[0]
+    det = TrackedVialDetector(
+        lambda _f: [{"kind": "vial", "box": dod_box, "score": 0.91}],
+        None,
+        {"number_vote_min": 3, "number_vote_window": 7, "bottle_height_cm": 6.0},
+        f_px=554.0,
+        embedder=verifier,
+    )
+    bottles, markers, oods = det.observe(scene)
+    assert markers == []
+    assert bottles == []
+    assert len(oods) == 1 and oods[0].get("ood_source") == "embedder"
+
+
+def test_seq_ocr_crnn_and_ensemble_reader():
+    from main.vision.seq_ocr import CompositeDigitReader, SeqLabelOCR
+
+    crnn_onnx = ROOT / "output" / "models" / "label_crnn.onnx"
+    cnn_onnx = ROOT / "output" / "models" / "printed_digits.onnx"
+    if not crnn_onnx.exists() or not cnn_onnx.exists():
+        pytest.skip("label_crnn.onnx or printed_digits.onnx not built locally")
+
+    wb_map = json.loads((ROOT / "data" / "workbench_map.json").read_text(encoding="utf-8"))
+    vids = wb_map["valid_ids"]
+    crnn = SeqLabelOCR(crnn_onnx, valid_ids=vids)
+    cnn = PrintedDigitReader(cnn_onnx, valid_ids=vids)
+    assert crnn.ready and cnn.ready
+
+    for expected in (6, 9, 26, 105, 208, 407, 714):
+        lbl = _render_label_bgr(str(expected))
+        n_crnn, c_crnn = crnn.read_label(lbl)
+        assert n_crnn == expected and c_crnn >= 0.50
+        for mode in ("crnn", "cnn", "ensemble"):
+            comp = CompositeDigitReader(crnn, cnn, mode=mode)
+            n_comp, c_comp = comp.read_label(lbl)
+            assert n_comp == expected and c_comp >= 0.50
+
+    bottle_img = cv2.imread(str(ROOT / "data" / "assets" / "bottle_source.jpg"))
+    assert bottle_img is not None
+    assert crnn.read_vial(bottle_img, valid_ids=False)[0] == 12
+    assert crnn.read_vial(bottle_img)[0] is None  # 12 excluded by 123-node whitelist
+
+
+def test_registry_slots_only_in_simulation():
+    from main.core.memory import Memory
+    from main.core.registry import ObjectRegistry
+
+    obs = {
+        "bottles": [{"id": 1, "stable_number": 1, "range_cm_est": 20.0, "bearing_deg": 0.0, "score": 0.9}],
+        "markers": [{"id": 2, "stable_number": 2, "range_cm_est": 40.0, "bearing_deg": 5.0, "score": 0.9}],
+    }
+    mem_hw = Memory(":memory:")
+    reg_hw = ObjectRegistry(mem_hw, include_slots=False)
+    reg_hw.observe(obs, (0.0, 0.0, 0.0))
+    reg_hw.set_status("slot", 3, "seen")
+    assert [o for o in reg_hw.table() if o["kind"] == "slot"] == []
+    assert len([o for o in reg_hw.table() if o["kind"] == "bottle"]) == 1
+
+    mem_sim = Memory(":memory:")
+    reg_sim = ObjectRegistry(mem_sim, include_slots=True)
+    reg_sim.observe(obs, (0.0, 0.0, 0.0))
+    assert reg_sim.get("slot", 2) is not None
+
+    robot = Robot(load_config(), simulate=True, sim_bottles=1, sim_speed=50.0)
+    try:
+        assert robot.registry.include_slots is True
+        assert robot.cfg["vision"]["detector"] != "vial"
+    finally:
+        robot.shutdown()
+
+
+def test_backup_ssdlite_detector_and_failover():
+    import copy
+    from main.vision import VisionSystem
+    from tools.train.train_ssdlite import _eval_onnx_backend, load_yolo_split
+
+    ssd_onnx = ROOT / "output" / "models" / "vial_detector_ssd.onnx"
+    test_dir = ROOT / "data" / "dataset_vial_dod"
+    if not ssd_onnx.exists() or not (test_dir / "test" / "images").exists():
+        pytest.skip("vial_detector_ssd.onnx or dataset_vial_dod test images not present locally")
+
+    backend = OnnxBoxBackend(ssd_onnx, imgsz=640, conf=0.35)
+    assert backend.version == "backup_ssdlite320_mobilenetv3_vial_dod"
+    assert backend.imgsz == 320
+    assert backend.names == ["DOD", "Vial"]
+
+    test_samples = load_yolo_split(test_dir, "test")
+    assert len(test_samples) >= 2
+    metrics, _ = _eval_onnx_backend(backend, test_samples)
+    assert metrics["vial_recall"] == 1.0
+    assert metrics["ood_recall"] == 1.0
+    assert metrics["dod_to_vial_fp"] == 0
+
+    cfg_default = load_config()
+    vis_primary = VisionSystem(cfg_default)
+    assert vis_primary.vial is not None
+    assert vis_primary.vial_backend_role == "primary"
+    assert vis_primary.vial_backup_ready is True
+
+    # Failover when primary weights are absent
+    cfg_failover = copy.deepcopy(cfg_default)
+    cfg_failover["vision"]["vial_model"] = "output/models/nonexistent_primary.onnx"
+    vis_failover = VisionSystem(cfg_failover)
+    assert vis_failover.vial is not None
+    assert vis_failover.vial_backend_role == "backup"
+    assert vis_failover.vial.backend.version == "backup_ssdlite320_mobilenetv3_vial_dod"
+    assert vis_failover.vial.backend.imgsz == 320
+    obs = vis_failover.inspect(test_samples[0]["orig_bgr"])
+    assert obs["detector"] == "vial"
+    assert len(obs["bottles"]) >= 1
+
+    # Explicit override selects backup even when primary exists
+    cfg_override = copy.deepcopy(cfg_default)
+    cfg_override["vision"]["vial_use_backup"] = True
+    vis_override = VisionSystem(cfg_override)
+    assert vis_override.vial is not None
+    assert vis_override.vial_backend_role == "backup"
+    assert vis_override.vial.backend.version == "backup_ssdlite320_mobilenetv3_vial_dod"
