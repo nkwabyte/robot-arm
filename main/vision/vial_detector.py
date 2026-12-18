@@ -227,9 +227,10 @@ def load_box_backend(model_path: str | Path, imgsz: int = 416, conf: float = 0.3
 class TrackedVialDetector:
     """Stage 1 (`vial` vs `ood`) + ByteTrack + read-once `PrintedDigitReader`."""
 
-    def __init__(self, backend, reader, vcfg: dict, f_px: float, p2w=None):
+    def __init__(self, backend, reader, vcfg: dict, f_px: float, p2w=None, embedder=None):
         self.backend = backend
         self.reader = reader
+        self.embedder = embedder
         self.v = vcfg
         self.f_px = float(f_px)
         self.p2w = p2w
@@ -285,8 +286,32 @@ class TrackedVialDetector:
     def observe(self, frame: np.ndarray) -> tuple[list[dict], list[dict], list[dict]]:
         H, W = frame.shape[:2]
         preds = self.backend(frame) if callable(self.backend) else self.backend.predict(frame)
-        vials = [p for p in preds if p.get("kind") == "vial"]
+        raw_vials = [p for p in preds if p.get("kind") == "vial"]
         oods = [p for p in preds if p.get("kind") == "ood"]
+
+        vials = []
+        if self.embedder is not None and getattr(self.embedder, "ready", False):
+            for det in raw_vials:
+                bx1, by1, bx2, by2 = [int(x) for x in det["box"]]
+                bx1, by1 = max(0, bx1), max(0, by1)
+                bx2, by2 = min(W, bx2), min(H, by2)
+                crop = frame[by1:by2, bx1:bx2]
+                if crop.size == 0:
+                    continue
+                res = self.embedder.verify(crop)
+                if not res["is_vial"]:
+                    demoted = dict(det)
+                    demoted["kind"] = "ood"
+                    demoted["ood_source"] = "embedder"
+                    demoted["vial_sim"] = res["vial_sim"]
+                    demoted["ood_sim"] = res["ood_sim"]
+                    oods.append(demoted)
+                else:
+                    accepted = dict(det)
+                    accepted["vial_sim"] = res["vial_sim"]
+                    vials.append(accepted)
+        else:
+            vials = raw_vials
 
         bottles = []
         bottle_h_cm = float(self.v.get("bottle_height_cm", 6.0))

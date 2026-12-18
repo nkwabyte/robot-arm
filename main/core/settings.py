@@ -103,7 +103,12 @@ DEFAULTS = {
         "detector": "vial",
         "hand_model": "output/models/hand_digits.npz",   # made by tools/train_handwritten.py from data/dataset_real/
         "printed_digit_model": "output/models/printed_digits.onnx",
+        "seq_ocr_model": "output/models/label_crnn.onnx",
+        "ocr_backend": "ensemble",
         "vial_model": "output/models/vial_detector.onnx",
+        "vial_embedder_enabled": True,
+        "vial_embedder_model": "output/models/vial_embedder.onnx",
+        "vial_embedder_bank": "output/models/vial_embeddings.npz",
         "yolo_imgsz": 640,
         "threads": 3,
         "valid_bottles": None,         # e.g. [1, 2, 3]; None = label_min..label_max

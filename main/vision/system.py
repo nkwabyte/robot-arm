@@ -34,7 +34,9 @@ from ..core.settings import resolve
 from .digits import DigitReader
 from .handwritten import HandDigitReader, TrackedHandwrittenDetector, YoloCandidates
 from .printed_digits import PrintedDigitReader
+from .seq_ocr import CompositeDigitReader, SeqLabelOCR
 from .vial_detector import TrackedVialDetector, load_box_backend
+from .vial_embedder import VialEmbedVerifier
 
 try:
     from ultralytics import YOLO
@@ -407,9 +409,14 @@ class VisionSystem:
         self.f_px = (cfg["camera"]["width"] / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
         self.vial = None
         if v.get("detector") == "vial":
+            import json as _json
             vm = resolve(cfg, v.get("vial_model", "output/models/vial_detector.onnx"))
+            wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
+            vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
+            min_conf = float(v.get("hand_min_conf", 0.55))
+
+            cnn_reader = None
             pm_rel = v.get("printed_digit_model")
-            preader = None
             if pm_rel:
                 pm = resolve(cfg, pm_rel)
                 if not pm.exists() and pm.suffix.lower() == ".onnx":
@@ -417,18 +424,39 @@ class VisionSystem:
                     if alt.exists():
                         pm = alt
                 if pm.exists():
-                    import json as _json
-                    wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
-                    vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
-                    preader = PrintedDigitReader(pm, valid_ids=vids, min_conf=float(v.get("hand_min_conf", 0.55)))
+                    cnn_reader = PrintedDigitReader(pm, valid_ids=vids, min_conf=min_conf)
+
+            crnn_reader = None
+            sm_rel = v.get("seq_ocr_model", "output/models/label_crnn.onnx")
+            if sm_rel:
+                sm = resolve(cfg, sm_rel)
+                if sm.exists():
+                    crnn_reader = SeqLabelOCR(sm, valid_ids=vids, min_conf=float(v.get("seq_ocr_min_conf", 0.50)))
+
+            ocr_mode = str(v.get("ocr_backend", "ensemble")).strip().lower()
+            reader = CompositeDigitReader(crnn_reader, cnn_reader, mode=ocr_mode) if (crnn_reader or cnn_reader) else None
+
+            embedder = None
+            if v.get("vial_embedder_enabled", True):
+                em_path = resolve(cfg, v.get("vial_embedder_model", "output/models/vial_embedder.onnx"))
+                eb_path = resolve(cfg, v.get("vial_embedder_bank", "output/models/vial_embeddings.npz"))
+                if em_path.exists() and eb_path.exists():
+                    try:
+                        cand_emb = VialEmbedVerifier(em_path, eb_path)
+                        if cand_emb.ready:
+                            embedder = cand_emb
+                    except Exception as exc:
+                        print(f"[vision] embedder unavailable ({exc}); continuing without embedding check")
+
             if vm.exists():
                 try:
                     backend = load_box_backend(vm, int(v.get("yolo_imgsz", 640)), float(v.get("confidence_threshold", 0.35)))
-                    self.vial = TrackedVialDetector(backend, preader, v, self.f_px)
+                    self.vial = TrackedVialDetector(backend, reader, v, self.f_px, embedder=embedder)
                     print(
                         f"[vision] hardware ready: Stage 1 {getattr(backend, 'version', vm.name)} "
                         f"({getattr(backend, 'imgsz', v.get('yolo_imgsz', 640))}px, classes={getattr(backend, 'names', [])}) "
-                        f"+ Stage 2 {pm.name if preader and preader.ready else 'disabled'}"
+                        f"| Embedder {'MobileNetV2-ONNX' if embedder and embedder.ready else 'disabled'} "
+                        f"| Stage 2 {reader.backend_name if reader and reader.ready else 'disabled'}"
                     )
                 except Exception as exc:
                     print(f"[vision] vial detector unavailable ({exc}); no fallback models loaded")

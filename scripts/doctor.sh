@@ -173,7 +173,10 @@ echo "[4/5] Vision & Voice Models (output/models/)"
 for m in \
   output/models/vial_detector.onnx \
   output/models/vial_detector.json \
-  output/models/printed_digits.onnx; do
+  output/models/vial_embedder.onnx \
+  output/models/vial_embeddings.npz \
+  output/models/printed_digits.onnx \
+  output/models/label_crnn.onnx; do
   if [[ -e "$ROOT/$m" ]]; then
     ok "model ready: $m"
   else

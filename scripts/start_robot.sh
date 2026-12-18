@@ -63,7 +63,10 @@ fi
 for req in \
   "$ROOT/output/models/vial_detector.onnx" \
   "$ROOT/output/models/vial_detector.json" \
-  "$ROOT/output/models/printed_digits.onnx"; do
+  "$ROOT/output/models/vial_embedder.onnx" \
+  "$ROOT/output/models/vial_embeddings.npz" \
+  "$ROOT/output/models/printed_digits.onnx" \
+  "$ROOT/output/models/label_crnn.onnx"; do
   if [[ -e "$req" ]]; then
     info "Model ready: ${req#"$ROOT/"}"
   else

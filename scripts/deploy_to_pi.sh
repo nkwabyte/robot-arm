@@ -77,12 +77,15 @@ RSYNC_EXCLUDES=(
 echo "[deploy] Syncing codebase -> ${TARGET}:${REMOTE_DIR}/"
 rsync "${RSYNC_OPTS[@]}" "${RSYNC_EXCLUDES[@]}" "$ROOT/" "${TARGET}:${REMOTE_DIR}/"
 
-# Explicitly push only the vial ONNX model + class metadata + Stage 2 printed digit reader
+# Explicitly push the hardware ONNX/NPZ models (Stage 1 YOLO, Embedder verifier, Stage 2 OCR)
 MODEL_FILES=()
 for item in \
   output/models/vial_detector.onnx \
   output/models/vial_detector.json \
-  output/models/printed_digits.onnx; do
+  output/models/vial_embedder.onnx \
+  output/models/vial_embeddings.npz \
+  output/models/printed_digits.onnx \
+  output/models/label_crnn.onnx; do
   if [[ -e "$ROOT/$item" ]]; then
     MODEL_FILES+=("$item")
   fi

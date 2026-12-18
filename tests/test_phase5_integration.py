@@ -458,6 +458,7 @@ def test_hardware_vial_detector_connects_vial_and_digit_reader():
     assert vis.vial.backend.version == "v7_yolo11n_640_vial_dod_refined"
     assert vis.vial.backend.imgsz == 640
     assert vis.vial.backend.names == ["DOD", "Vial"]
+    assert vis.vial.embedder is not None and vis.vial.embedder.ready is True
     assert vis.vial.reader is not None and vis.vial.reader.ready is True
     assert vis.hand is None
     assert vis.yolo is None
@@ -479,6 +480,81 @@ def test_hardware_vial_detector_connects_vial_and_digit_reader():
 
     steps, _ = rule_plan("pick bottle 407")
     assert steps == [{"action": "pick_object", "args": {"number": 407}}]
+
+
+def test_vial_embedder_accepts_vials_and_rejects_ood():
+    from main.vision.vial_embedder import VialEmbedVerifier
+
+    emb_onnx = ROOT / "output" / "models" / "vial_embedder.onnx"
+    emb_bank = ROOT / "output" / "models" / "vial_embeddings.npz"
+    ds_test = ROOT / "data" / "dataset_vial_dod" / "test"
+    if not emb_onnx.exists() or not emb_bank.exists() or not ds_test.is_dir():
+        pytest.skip("vial_embedder.onnx, vial_embeddings.npz, or dataset_vial_dod/test missing locally")
+
+    verifier = VialEmbedVerifier(emb_onnx, emb_bank)
+    assert verifier.ready is True
+
+    vial_crops, dod_crops = [], []
+    test_imgs = sorted((ds_test / "images").glob("*"))
+    for img_p in test_imgs:
+        im = cv2.imread(str(img_p))
+        H, W = im.shape[:2]
+        for line in (ds_test / "labels" / f"{img_p.stem}.txt").read_text(encoding="utf-8").splitlines():
+            parts = line.strip().split()
+            if not parts:
+                continue
+            cid = int(parts[0])
+            xs = [float(x) * W for x in parts[1::2]]
+            ys = [float(y) * H for y in parts[2::2]]
+            crop = im[max(0, int(min(ys))):min(H, int(max(ys))), max(0, int(min(xs))):min(W, int(max(xs)))]
+            (dod_crops if cid == 0 else vial_crops).append((crop, [max(0, int(min(xs))), max(0, int(min(ys))), min(W, int(max(xs))), min(H, int(max(ys)))], im))
+
+    assert len(vial_crops) >= 1 and len(dod_crops) >= 1
+    assert all(verifier.verify(c)["is_vial"] for c, _, _ in vial_crops)
+    assert all(not verifier.verify(c)["is_vial"] for c, _, _ in dod_crops)
+
+    # TrackedVialDetector demotes a Stage 1 false-positive OOD box into oods via embedder
+    _, dod_box, scene = dod_crops[0]
+    det = TrackedVialDetector(
+        lambda _f: [{"kind": "vial", "box": dod_box, "score": 0.91}],
+        None,
+        {"number_vote_min": 3, "number_vote_window": 7, "bottle_height_cm": 6.0},
+        f_px=554.0,
+        embedder=verifier,
+    )
+    bottles, markers, oods = det.observe(scene)
+    assert markers == []
+    assert bottles == []
+    assert len(oods) == 1 and oods[0].get("ood_source") == "embedder"
+
+
+def test_seq_ocr_crnn_and_ensemble_reader():
+    from main.vision.seq_ocr import CompositeDigitReader, SeqLabelOCR
+
+    crnn_onnx = ROOT / "output" / "models" / "label_crnn.onnx"
+    cnn_onnx = ROOT / "output" / "models" / "printed_digits.onnx"
+    if not crnn_onnx.exists() or not cnn_onnx.exists():
+        pytest.skip("label_crnn.onnx or printed_digits.onnx not built locally")
+
+    wb_map = json.loads((ROOT / "data" / "workbench_map.json").read_text(encoding="utf-8"))
+    vids = wb_map["valid_ids"]
+    crnn = SeqLabelOCR(crnn_onnx, valid_ids=vids)
+    cnn = PrintedDigitReader(cnn_onnx, valid_ids=vids)
+    assert crnn.ready and cnn.ready
+
+    for expected in (6, 9, 26, 105, 208, 407, 714):
+        lbl = _render_label_bgr(str(expected))
+        n_crnn, c_crnn = crnn.read_label(lbl)
+        assert n_crnn == expected and c_crnn >= 0.50
+        for mode in ("crnn", "cnn", "ensemble"):
+            comp = CompositeDigitReader(crnn, cnn, mode=mode)
+            n_comp, c_comp = comp.read_label(lbl)
+            assert n_comp == expected and c_comp >= 0.50
+
+    bottle_img = cv2.imread(str(ROOT / "data" / "assets" / "bottle_source.jpg"))
+    assert bottle_img is not None
+    assert crnn.read_vial(bottle_img, valid_ids=False)[0] == 12
+    assert crnn.read_vial(bottle_img)[0] is None  # 12 excluded by 123-node whitelist
 
 
 def test_registry_slots_only_in_simulation():
