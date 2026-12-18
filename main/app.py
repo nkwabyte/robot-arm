@@ -79,7 +79,7 @@ class Robot:
         self.feed = VisionWorker(cfg, camera, self.vision)
         self.nav = Navigator(cfg)
         self.ctrl.nav = self.nav
-        self.registry = ObjectRegistry(self.memory, include_slots=self.simulated)
+        self.registry = ObjectRegistry(self.memory, include_slots=self.simulated, snap_to_workbench=self.simulated)
         self.feed.on_obs.append(lambda obs: self.registry.observe(obs, self.nav.pose()))
         hfov = math.radians(cfg["camera"]["hfov_deg"])
         self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))
@@ -240,13 +240,17 @@ class Robot:
             "bottles": [{"id": b.get("id"), "number": b.get("stable_number") or b.get("number"),
                          "range_cm": b.get("range_cm_est"), "bearing": b.get("bearing_deg")}
                         for b in latest.get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],
-            "markers": [{"number": m.get("stable_number") or m.get("number"), "range_cm": m.get("range_cm_est")}
-                        for m in latest.get("markers", [])],
+            "markers": (
+                [{"number": m.get("stable_number") or m.get("number"), "range_cm": m.get("range_cm_est")}
+                 for m in latest.get("markers", [])]
+                if self.simulated else []
+            ),
             "oods": [{"box": o.get("box"), "score": o.get("score")} for o in oods],
             "ood_count": len(oods)}
         snap["voice"] = {"status": self.voice.status, "stt": self.voice.engine, "tts": self.speaker.engine,
                          "history": list(self.speaker.history)[-20:]}
-        snap["registry"] = self.registry.table()
+        reg_rows = self.registry.table()
+        snap["registry"] = reg_rows if self.simulated else [o for o in reg_rows if o.get("kind") != "slot"]
         snap["click"] = self.targeting.snapshot()
         snap["workbench"] = {
             "enabled": self.workbench is not None,

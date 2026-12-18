@@ -119,9 +119,10 @@ function render() {
   $$("[data-pose],[data-arm],#scan").forEach((x) => (x.disabled = !manual));
   $$("#sliders input").forEach((x) => (x.disabled = !manual));
 
-  // Object registry & simulation-only slot switch
-  const slotsSwitch = $('[data-map-layer="floor"][data-layer-key="slots"]');
-  if (slotsSwitch) slotsSwitch.classList.toggle("hidden", !s.simulated);
+  // Object registry & simulation-only floor-map overlay switches
+  $$('[data-map-layer="floor"]').forEach((el) => el.classList.toggle("hidden", !s.simulated));
+  const wbFloorBtn = $("#floorWbToggle");
+  if (wbFloorBtn) wbFloorBtn.classList.toggle("hidden", !s.simulated);
   const reg = (s.registry || []).filter((o) => s.simulated || o.kind !== "slot");
   $("#objCount").textContent = reg.length;
   $("#objs").innerHTML =

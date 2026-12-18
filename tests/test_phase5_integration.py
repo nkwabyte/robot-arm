@@ -566,20 +566,45 @@ def test_registry_slots_only_in_simulation():
         "markers": [{"id": 2, "stable_number": 2, "range_cm_est": 40.0, "bearing_deg": 5.0, "score": 0.9}],
     }
     mem_hw = Memory(":memory:")
-    reg_hw = ObjectRegistry(mem_hw, include_slots=False)
+    reg_hw = ObjectRegistry(mem_hw, include_slots=False, snap_to_workbench=False)
+    assert reg_hw.workbench_edges == {}
     reg_hw.observe(obs, (0.0, 0.0, 0.0))
     reg_hw.set_status("slot", 3, "seen")
     assert [o for o in reg_hw.table() if o["kind"] == "slot"] == []
     assert len([o for o in reg_hw.table() if o["kind"] == "bottle"]) == 1
 
+    # Live bottle near (0, 75) cm must NOT be warped around simulated platform_y=80 radiator
+    reg_hw.observe(
+        {"bottles": [{"id": 9, "stable_number": 6, "range_cm_est": 75.0, "bearing_deg": 0.0, "score": 0.9}], "markers": []},
+        (0.0, 0.0, 0.0),
+    )
+    b6 = reg_hw.get("bottle", 6)
+    assert b6["world_x"] == 0.0 and b6["world_y"] == 75.0
+    reg_hw.set_status("bottle", 6, "delivered")
+    assert reg_hw.get("bottle", 6)["world_y"] == 75.0
+    reg_hw.set_status("bottle", 99, "delivered")
+    assert reg_hw.get("bottle", 99).get("world_x") is None
+
+    # Simulation: slots & delivered bottles snap to workbench_edges
     mem_sim = Memory(":memory:")
-    reg_sim = ObjectRegistry(mem_sim, include_slots=True)
+    reg_sim = ObjectRegistry(mem_sim, include_slots=True, snap_to_workbench=True)
     reg_sim.observe(obs, (0.0, 0.0, 0.0))
     assert reg_sim.get("slot", 2) is not None
+    reg_sim.set_status("bottle", 6, "delivered")
+    assert reg_sim.get("bottle", 6)["world_y"] == reg_sim.workbench_edges[6][1]
+
+    # Frontend UI gating keeps PLAT_Y=80 synthetic floor overlay hidden on hardware
+    map_js = (ROOT / "main" / "static" / "assets" / "js" / "map.js").read_text(encoding="utf-8")
+    app_js = (ROOT / "main" / "static" / "assets" / "app.js").read_text(encoding="utf-8")
+    assert "if (state.S.simulated && state.floorWbOn && wbMapData && wbMapData.nodes)" in map_js
+    assert "state.S.simulated &&\n      state.floorWbOn &&\n      wbNodeById" in map_js
+    assert '$$(\'[data-map-layer="floor"]\').forEach((el) => el.classList.toggle("hidden", !s.simulated));' in app_js
+    assert 'wbFloorBtn.classList.toggle("hidden", !s.simulated);' in app_js
 
     robot = Robot(load_config(), simulate=True, sim_bottles=1, sim_speed=50.0)
     try:
         assert robot.registry.include_slots is True
+        assert robot.registry.snap_to_workbench is True
         assert robot.cfg["vision"]["detector"] != "vial"
     finally:
         robot.shutdown()
