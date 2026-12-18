@@ -1,0 +1,70 @@
+{
+  "version": "v7_yolo11n_640_vial_dod_refined",
+  "date": "2026-12-18",
+  "model": "output/results/yolo11n.pt",
+  "checkpoint_exported": "last.pt",
+  "imgsz": 640,
+  "epochs": 220,
+  "duration_sec": 343.0,
+  "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+  "notes": "Refined 2-class Vial vs DOD model: balanced batch=6/nbs=6, lr0=0.0005, warmup=15, close_mosaic=70; eliminated v6 val spike, raised mAP50-95 to 0.995, mean IoU 0.965.",
+  "best_epoch": {
+    "epoch": 108,
+    "precision": 0.9178,
+    "recall": 0.9944,
+    "mAP50": 0.995,
+    "mAP50_95": 0.995
+  },
+  "final_epoch": {
+    "epoch": 220,
+    "precision": 0.9789,
+    "recall": 1.0,
+    "mAP50": 0.995,
+    "mAP50_95": 0.995,
+    "train_box_loss": 0.2638,
+    "train_cls_loss": 0.5969,
+    "val_box_loss": 0.2302,
+    "val_cls_loss": 0.5539,
+    "max_post15_val_box_loss": 0.8983,
+    "max_post15_val_cls_loss": 6.741
+  },
+  "onnx_calibration": {
+    "mean_conf": 0.9606,
+    "min_conf": 0.921,
+    "mean_iou": 0.9712
+  },
+  "evaluation": {
+    "real_val": {
+      "images": 3,
+      "gt_vials": 4,
+      "vial_recall": 1.0,
+      "gt_ood": 1,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_test": {
+      "images": 2,
+      "gt_vials": 6,
+      "vial_recall": 1.0,
+      "gt_ood": 2,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    },
+    "real_train": {
+      "images": 11,
+      "gt_vials": 27,
+      "vial_recall": 1.0,
+      "gt_ood": 12,
+      "ood_recall": 1.0,
+      "ood_to_vial_fp": 0,
+      "bg_to_vial_fp": 0
+    }
+  },
+  "artifacts_mb": {
+    "vial_detector.pt": 5.23,
+    "vial_detector.onnx": 10.11
+  },
+  "path": "v7_yolo11n_640_vial_dod_refined"
+}

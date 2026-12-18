@@ -16,12 +16,13 @@ Versioned experiment archive for the camera-frame **Stage 1 (`vial` vs `ood`)** 
 | [`v4_final_vials_only`](v4_final_vials_only/README.md) | 2026-12-17 | `yolo11n.pt` | 640 | 200 | `0.622` / `0.541` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.12 MB` / — | Single final model trained directly on `RobotArm.v1i.yolo26` (`DOD`, `Sample1`–`3`, `fliplr=0.0`, no offline aug/OOD); `last.pt` ONNX deployed solo to Raspberry Pi 5. |
 | [`v5_yolo11n_640_tuned`](v5_yolo11n_640_tuned/README.md) | 2026-12-17 | `yolo11n.pt` | 640 | 200 | `0.871` / `0.821` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.12 MB` / — | Tuned `nbs=4`, `lr0=0.0008`, `warmup=10`, `erasing=0.0`, `cls=1.5`, `close_mosaic=50`: +0.280 mAP50-95, 100% train & test Sample IDs, 75% val Sample IDs. |
 | [`v6_yolo11n_640_vial_dod`](v6_yolo11n_640_vial_dod/README.md) | 2026-12-18 | `yolo11n.pt` | 640 | 200 | `0.995` / `0.983` | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.11 MB` / — | 2-class `Vial` vs `DOD` Stage 1 + Stage 2 `printed_digits.onnx` CNN (all 123 labels); `mAP50=0.995`, `mAP50-95=0.983`, `0` FP across all splits. |
+| [`v7_yolo11n_640_vial_dod_refined`](v7_yolo11n_640_vial_dod_refined/README.md) | 2026-12-18 | `yolo11n.pt` | 640 | 220 | `0.995` / **`0.995`** | `100.0%` / `100.0%` / **0** | `100.0%` / `100.0%` / **0** | — | `10.11 MB` / — | Refined `batch=6/nbs=6`, `lr0=0.0005`, `warmup=15`, `close_mosaic=70`: eliminates val spike (-83% max box), `mAP50-95=0.995`, ONNX `mean_iou=0.971`. |
 
 ---
 
-## Latest Run Summary (`v6_yolo11n_640_vial_dod`)
+## Latest Run Summary (`v7_yolo11n_640_vial_dod_refined`)
 
-![v6_yolo11n_640_vial_dod Results](v6_yolo11n_640_vial_dod/charts/results.png)
+![v7_yolo11n_640_vial_dod_refined Results](v7_yolo11n_640_vial_dod_refined/charts/results.png)
 
-- Full report: [`v6_yolo11n_640_vial_dod/README.md`](v6_yolo11n_640_vial_dod/README.md)
+- Full report: [`v7_yolo11n_640_vial_dod_refined/README.md`](v7_yolo11n_640_vial_dod_refined/README.md)
 - Machine-readable registry: [`versions.json`](versions.json)

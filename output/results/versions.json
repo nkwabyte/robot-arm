@@ -257,5 +257,49 @@
       "vial_detector.onnx": 10.11
     },
     "path": "v6_yolo11n_640_vial_dod"
+  },
+  {
+    "version": "v7_yolo11n_640_vial_dod_refined",
+    "date": "2026-12-18",
+    "model": "yolo11n.pt",
+    "checkpoint_exported": "last.pt",
+    "imgsz": 640,
+    "epochs": 220,
+    "duration_sec": 343.0,
+    "dataset": "data/dataset_vial_dod/data.yaml (11 train / 3 valid / 2 test, nc=2: DOD, Vial)",
+    "notes": "Refined 2-class Vial vs DOD model: balanced batch=6/nbs=6, lr0=0.0005, warmup=15, close_mosaic=70; eliminated v6 val spike, raised mAP50-95 to 0.995, ONNX mean IoU 0.9712.",
+    "best_epoch": {
+      "epoch": 108,
+      "precision": 0.9178,
+      "recall": 0.9944,
+      "mAP50": 0.995,
+      "mAP50_95": 0.995
+    },
+    "evaluation": {
+      "real_val": {
+        "images": 3,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      },
+      "real_test": {
+        "images": 2,
+        "vial_recall": 1.0,
+        "ood_recall": 1.0,
+        "ood_to_vial_fp": 0,
+        "bg_to_vial_fp": 0
+      }
+    },
+    "onnx_calibration": {
+      "mean_conf": 0.9606,
+      "min_conf": 0.921,
+      "mean_iou": 0.9712
+    },
+    "artifacts_mb": {
+      "vial_detector.pt": 5.23,
+      "vial_detector.onnx": 10.11
+    },
+    "path": "v7_yolo11n_640_vial_dod_refined"
   }
 ]
