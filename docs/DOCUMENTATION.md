@@ -1,6 +1,6 @@
 # FEF-AI 4SD Robot — System Documentation & Changelog
 
-> **Cross-References:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`docs/vision_model_plan.md`](vision_model_plan.md) · [`docs/scratchpad.md`](scratchpad.md) · [`arduino/info.md`](../arduino/info.md)
+> **Cross-References:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) · [`output/results/README.md`](../output/results/README.md) · [`arduino/info.md`](../arduino/info.md)
 
 ---
 
@@ -10,10 +10,10 @@
 
 | Mode | Command | Notes |
 |---|---|---|
-| **Local Simulator + UI** | `./scripts/dev_sim.sh --bottles 4 --autostart --console` | Loads `.env`, opens UI at `http://localhost:8080/?t=<ROBOT_TOKEN>` (add `--watch-css` while editing UI) |
+| **Local Simulator + UI** | `./scripts/ops/dev_sim.sh --bottles 4 --autostart --console` | Loads `.env`, opens UI at `http://localhost:8080/?t=<ROBOT_TOKEN>` (add `--watch-css` while editing UI) |
 | **Docker Simulator** | `docker compose up -d --build` | `fef4sd-robot:sim` (`837 MB`), bind-mounts `./output/models:ro` and `./config.json:ro` |
 | **Docker Hardware (Pi 5)** | `docker compose --profile pi up -d --build` | `fef4sd-robot:pi` (`938 MB`), passes `/dev` I2C/serial/camera/GPIO; optional `--profile tunnel` runs Cloudflare HTTPS |
-| **Raspberry Pi 5 Native** | `./scripts/setup_pi.sh --install-service` | Installs OS deps + `uv` `.venv`, creates `.env` with random `ROBOT_TOKEN`, enables `fef4sd-robot.service` |
+| **Raspberry Pi 5 Native** | `./scripts/setup/setup_pi.sh --install-service` | Installs OS deps + `uv` `.venv`, creates `.env` with random `ROBOT_TOKEN`, enables `fef4sd-robot.service` |
 | **Wokwi Virtual UNO** | [`arduino/robot/diagram.json`](../arduino/robot/diagram.json) | Models UNO + HW-130 `74HC595` + M1–M4 LEDs + `HC-SR04` + Battery Pot; bridges Python via `rfc2217://localhost:4000` |
 
 > **Important `uv` Note:** If extra tools (such as `label-studio` or PyTorch/Ultralytics) are installed via `uv pip install` outside `uv.lock`, run commands with `uv run --no-sync ...` or `.venv/bin/python ...` so `uv` does not revert local packages.
@@ -33,37 +33,59 @@ PYTHONUNBUFFERED=1
 ```
 
 Key sections in [`config.json`](../config.json):
-* **`motors`:** `"map": ["L-", "L-", "R-", "R-"]` (measured via `tools/wiring_test.py`) and `"trim": [1.0, 1.0, 1.0, 1.0]` (`0.50..1.25`, pushed to Arduino `robot 2.0` at startup).
+* **`motors`:** `"map": ["L-", "L-", "R-", "R-"]` (measured via `tools/hardware/wiring_test.py`) and `"trim": [1.0, 1.0, 1.0, 1.0]` (`0.50..1.25`, pushed to Arduino `robot 2.0` at startup).
 * **`battery`:** `"enabled": true` (set `false` on the bench if Arduino `A2` divider is unwired so floating ADC values never latch `low_battery`).
-* **`vision`:** `"detector": "vial"` (Raspberry Pi 5 hardware default using Stage 1 `"vial_model": "output/models/vial_detector.onnx"` + `vial_detector.json` at `yolo_imgsz: 640`, `confidence_threshold: 0.35`, and Stage 2 `"printed_digit_model": "output/models/printed_digits.onnx"`, `threads: 3`, accepting all 123 workbench IDs) or `"handwritten"` (`--simulate` / desktop fallback).
+* **`vision`:** `"detector": "vial"` (Raspberry Pi 5 hardware default, accepting all `123` workbench IDs with `valid_bottles: null`), `threads: 3`, `confidence_threshold: 0.35`, and the active ONNX pipeline keys:
+  * **Stage 1 Primary & Backup:** `"vial_model": "output/models/vial_detector.onnx"` (`yolo_imgsz: 640`, auto-synced from `vial_detector.json`), `"vial_backup_model": "output/models/vial_detector_ssd.onnx"`, and `"vial_use_backup": false` (set `true` to force SSDLite320; `VisionSystem` also fails over automatically if primary is missing/corrupt).
+  * **Stage 1B Visual Verifier:** `"vial_embedder_enabled": true`, `"vial_embedder_model": "output/models/vial_embedder.onnx"`, `"vial_embedder_bank": "output/models/vial_embeddings.npz"`.
+  * **Stage 2 OCR:** `"printed_digit_model": "output/models/printed_digits.onnx"`, `"seq_ocr_model": "output/models/label_crnn.onnx"`, `"ocr_backend": "ensemble"` (`"ensemble"` | `"crnn"` | `"cnn"`).
 * **`cameras` & `workbench`:** `"front"` active by default, `"wrist"` (`enabled: false`) state-gated for `ALIGN`/`PICK`/`DROP`/`VERIFY`; `workbench.map_path: "data/workbench_map.json"`, `max_reproj_px: 4.0`.
 * **`arm.ik`:** Geometry & floor calibration file (`data/ik_homography.json`), used automatically by `RobotController.pick_at()` / `place_at()` with graceful pose fallback.
 
 ---
 
-## 3. Three-Stage Perception & Training Pipeline
+## 3. Perception, Verification & Training Pipeline
 
-Run the full local training & evaluation pipeline (auto-detecting Apple Silicon `mps` when available):
+![FEF-AI 4SD Perception Pipeline](diagrams/perception_pipeline.png)
+
+Run the primary Stage 1 + Stage 2 local training & evaluation pipeline (auto-detecting Apple Silicon `mps` when available):
 
 ```bash
-./scripts/train_pipeline.sh
+./scripts/dev/train_pipeline.sh
 ```
 
+And to train or refresh the supporting modules independently:
+```bash
+.venv/bin/python tools/train/train_ssdlite.py --device mps --epochs 140      # Stage 1 backup (SSDLite320)
+.venv/bin/python tools/train/build_vial_embeddings.py                        # Stage 1B MobileNetV2 bank
+.venv/bin/python tools/train/train_seq_ocr.py --device mps --epochs 45       # Stage 2 CRNN-CTC reader
+```
+
+### Hardware Model Artifacts & Failover Table
+
+| Role | Model / Artifact | Size | Input / Output | Runtime Mode & Failover |
+|---|---|---:|---|---|
+| **Stage 1 Primary** | `output/models/vial_detector.onnx` + `.json` | `10.11 MB` | `640×640` → `['DOD', 'Vial']` | Default (`vision.backend_role = "primary"`); metadata auto-syncs `imgsz` & `version` |
+| **Stage 1 Backup** | `output/models/vial_detector_ssd.onnx` + `.json` | `8.55 MB` | `320×320` → `(1, 6, 3234)` | Auto-failover if primary is missing/corrupt, or forced via `vision.vial_use_backup = true` |
+| **Stage 1B Embedder** | `output/models/vial_embedder.onnx` + `vial_embeddings.npz` | `8.46 MB` + `165 KB` | `128×128` → `1280`-d L2 | Cosine/margin gate (`min_sim=0.597`, `min_margin=0.185`); demotes unseen OODs |
+| **Stage 2 OCR (`CNN`)** | `output/models/printed_digits.onnx` | `96 KB` | `28×28` gray → `0..9, x` | Fast glyph classifier (`0.69 ms` CPU); part of `ocr_backend = "ensemble"` |
+| **Stage 2 OCR (`CRNN`)** | `output/models/label_crnn.onnx` | `1.30 MB` | `32×96` gray → CTC `11` | Segmentation-free sequence reader for glared/touching digits; primary partner in `"ensemble"` |
+
 ### Verified Apple M4 Pro (`mps`) Training & Benchmark Results
-1. **Stage 1 (`v7_yolo11n_640_vial_dod_refined`, `YOLO11n` Detect, `imgsz=640`, 220 epochs, `nc=2: ['DOD', 'Vial']`):**
+1. **Stage 1 Primary (`v7_yolo11n_640_vial_dod_refined`, `YOLO11n` Detect, `imgsz=640`, 220 epochs, `nc=2: ['DOD', 'Vial']`):**
    - Trained strictly on the 16 real Roboflow images (`data/dataset_vial_dod/`: `11` train, `3` val, `2` test; balanced `batch=6/nbs=6`, `lr0=0.0005`, `warmup=15`, `close_mosaic=70`).
    - Achieved **`mAP50 = 0.995`**, **`mAP50-95 = 0.995`** (`100%` `Vial` recall, `100%` `DOD` recall, `0` `DOD -> Vial` FP, ONNX `mean_iou = 0.9712`, `mean_conf = 0.9606` across all `52` objects).
    - Exported to `output/models/vial_detector.onnx` (`10.11 MB`, OpenCV `cv2.dnn`) + `output/models/vial_detector.json`.
-2. **Stage 2 (Upgraded 3-Layer `DigitCNN` ONNX, `tools/train/train_printed_cnn.py`):**
-   - Architecture: `Conv(1->16)->BN->ReLU->Pool -> Conv(16->32)->BN->ReLU->Pool -> Conv(32->64)->BN->ReLU->AvgPool -> Dropout(0.15) -> Linear(64, 11)` (`0..9` + `'x'`), trained on printed fonts + real Roboflow train vial crops & `data/dataset_real/bottles/`.
-   - Validation accuracy: **`0.9747`**; ONNX size: **`96 KB`** (`24,123` params, PyTorch/`cv2.dnn` max diff `8.82e-06`); `PrintedDigitReader` end-to-end eval: **`61/61 (100.0%)`**, `bottle_source.jpg -> 12 (conf=0.972)`, and **`6/6 (100.0%)`** on unseen Roboflow `test` vials.
-3. **Stage 3 (`WorkbenchOverlay`) & End-to-End Evaluation (`tools/eval/evaluate_vial_pipeline.py`):**
+2. **Stage 1 Backup (`backup_ssdlite320_mobilenetv3_vial_dod`, [`tools/train/train_ssdlite.py`](../tools/train/train_ssdlite.py)):**
+   - `SSDLite320-MobileNetV3-Large` (`140` epochs on `mps`, `best_epoch=70`, vial anchors `[0.10..1.0]`, `SSDMatcher(0.40)`), exporting `output/models/vial_detector_ssd.onnx` (`8.55 MB`, **`16.15 ms`** CPU latency, `prob_max_diff=7.7e-07`, `box_max_diff_px=0.000244`) + `.json`, archived in [`output/results/backup_ssdlite320_mobilenetv3/`](../output/results/backup_ssdlite320_mobilenetv3/README.md).
+   - Achieves **`mAP50 = 0.995`**, **`F1 = 1.0`**, **`100%` Vial recall**, **`100%` DOD recall**, and **`0` FP** across `train` (`27/27`, `mean_iou=0.918`), `valid` (`4/4`, `mean_iou=0.8237`), and unseen `test` (`6/6`, `mean_iou=0.8754`).
+3. **Stage 1B Visual Embedding OOD Verifier ([`tools/train/build_vial_embeddings.py`](../tools/train/build_vial_embeddings.py)):**
+   - Frozen ImageNet `MobileNetV2` ONNX (`8.46 MB`) + `54` Vial / `24` DOD prototype vectors built strictly from `data/dataset_vial_dod/train` (`11` images), rejecting unseen distractors when cosine similarity or margin falls below `0.597` / `0.185`.
+4. **Stage 2 OCR Ensemble (`DigitCNN` [`tools/train/train_printed_cnn.py`](../tools/train/train_printed_cnn.py) + `CRNN-CTC` [`tools/train/train_seq_ocr.py`](../tools/train/train_seq_ocr.py)):**
+   - 3-layer `DigitCNN` (`96 KB` ONNX, `0.69 ms` CPU, `0.9747` val accuracy, `61/61` printed eval, `bottle_source.jpg -> 12` at `conf=0.972`, `6/6` unseen test vials) paired via [`CompositeDigitReader`](../main/vision/seq_ocr.py) with segmentation-free `CRNN-CTC` (`1.30 MB` ONNX) for glare-heavy/touching digit labels.
+5. **Stage 3 (`WorkbenchOverlay`) & End-to-End Evaluation ([`tools/eval/evaluate_vial_pipeline.py`](../tools/eval/evaluate_vial_pipeline.py)):**
    - On `data/assets/workbench.jpg` + stamped vials (`6`, `26`, `407`) + inhaler `ood` cutout: **`3/3` vials read accurately**, `ood` rejected (`0.893`), `WorkbenchOverlay` locked with **`41` inliers** and **`2.39 px` RMSE**.
-   - Host CPU latencies (`cv2.dnn`): Stage 1 **`37.89 ms`**, Stage 2 **`0.69 ms`**, Stage 3 **`5.35 ms`**.
-
-4. **Stage 1 Backup Detector (`backup_ssdlite320_mobilenetv3_vial_dod`, `tools/train/train_ssdlite.py`):**
-   - Architecture: `SSDLite320-MobileNetV3-Large` (`8.55 MB` ONNX, **`16.15 ms`** CPU latency) with custom vial anchors (`[0.10..1.0]`, `SSDMatcher(0.40)`) and baked Layout B `(1, 6, 3234)` export (`output/models/vial_detector_ssd.onnx` + `.json`), archived in [`output/results/backup_ssdlite320_mobilenetv3/`](../output/results/backup_ssdlite320_mobilenetv3/README.md).
-   - Achieves **`mAP50 = 0.995`**, **`100%` Vial recall**, **`100%` DOD recall**, and **`0` FP** on both `valid` and unseen `test`; activates automatically via `VisionSystem` failover when `vial_detector.onnx` is missing/corrupt or explicitly via `vision.vial_use_backup = true`.
+   - Host CPU latencies (`cv2.dnn`): Stage 1 Primary **`37.89 ms`** (Backup **`16.15 ms`**), Stage 2 `DigitCNN` **`0.69 ms`**, Stage 3 **`5.35 ms`**.
 
 ---
 
@@ -92,14 +114,33 @@ Run the full local training & evaluation pipeline (auto-detecting Apple Silicon 
 
 # Part II — Changelog
 
+## 17–18 December 2026 — Pi 5 Migration, Stage 1 `v4`–`v7`, Embedding OOD Gate, CRNN-CTC Ensemble, `SSDLite320` Backup & Repo Modularization
+
+* **Stage 1 Primary (`YOLO11n@640` `Vial` vs `DOD`) & Real-Data Discipline:**
+  * Trained and archived [`v4_final_vials_only`](../output/results/v4_final_vials_only/README.md), [`v5_yolo11n_640_tuned`](../output/results/v5_yolo11n_640_tuned/README.md), [`v6_yolo11n_640_vial_dod`](../output/results/v6_yolo11n_640_vial_dod/README.md), and [`v7_yolo11n_640_vial_dod_refined`](../output/results/v7_yolo11n_640_vial_dod_refined/README.md) strictly on the 16 real Roboflow images (`data/dataset_vial_dod/`), reaching **`mAP50 = 0.995`**, **`mAP50-95 = 0.995`**, and **`0` FP**.
+  * Added companion `vial_detector.json` metadata auto-sync in [`OnnxBoxBackend`](../main/vision/vial_detector.py), opened `valid_bottles` / `valid_slots` to all `123` workbench IDs (`null`), and extended `rule_plan()` in [`main/autonomy/planner.py`](../main/autonomy/planner.py) to 3-digit bottle IDs (`1–714`).
+* **Stage 1B Visual Embedding OOD Verifier & Stage 2 `CRNN-CTC` OCR Ensemble:**
+  * Added [`main/vision/vial_embedder.py`](../main/vision/vial_embedder.py) and [`tools/train/build_vial_embeddings.py`](../tools/train/build_vial_embeddings.py) (`MobileNetV2` ONNX `8.46 MB` + `54` Vial / `24` DOD prototype bank `vial_embeddings.npz`) to reject unseen OOD objects (`ood_source="embedder"`).
+  * Added [`main/vision/seq_ocr.py`](../main/vision/seq_ocr.py) (`SeqLabelOCR` + `CompositeDigitReader`) and [`tools/train/train_seq_ocr.py`](../tools/train/train_seq_ocr.py), combining segmentation-free `CRNN-CTC` (`label_crnn.onnx`, `1.30 MB`) with the 3-layer `DigitCNN` (`printed_digits.onnx`, `96 KB`) via `vision.ocr_backend`.
+* **Stage 1 Non-YOLO Backup (`SSDLite320-MobileNetV3-Large`) & Automatic Failover:**
+  * Created [`tools/train/train_ssdlite.py`](../tools/train/train_ssdlite.py) with vial-tuned anchors (`[0.10..1.0]`, `SSDMatcher(0.40)`) and baked Layout B `(1, 6, 3234)` ONNX export (`vial_detector_ssd.onnx`, `8.55 MB`, **`16.15 ms`** CPU, **`mAP50 = 0.995`**, **`0` FP** across val/test), archived in [`output/results/backup_ssdlite320_mobilenetv3/`](../output/results/backup_ssdlite320_mobilenetv3/README.md).
+  * Wired automatic primary-missing failover and `vision.vial_use_backup` override into [`VisionSystem`](../main/vision/system.py), [`Robot.state()`](../main/app.py), [`deploy_to_pi.sh`](../scripts/ops/deploy_to_pi.sh), [`doctor.sh`](../scripts/dev/doctor.sh), and [`start_robot.sh`](../scripts/ops/start_robot.sh).
+* **Dashboard UX, Raspberry Pi 5 Migration & Repo Organization:**
+  * Migrated host documentation, setup/ops scripts, and vision stack to **Raspberry Pi 5**; gated floor-map slots to simulation-only via [`ObjectRegistry`](../main/core/registry.py).
+  * Upgraded UI with Excel-style quadrant card resizing, pan/zoom floor & workbench canvases, exact 4-ring geometry, edge-number visibility toggles, return link from `/classic`, custom SVG logo, and ES-modular JS under `main/static/assets/`.
+  * Organized `main/` (`5` subpackages), `tools/` (`4` subpackages: `data`, `train`, `eval`, `hardware`), `scripts/` (`3` subdirs: `setup`, `ops`, `dev`), and added technical diagrams in [`docs/diagrams/`](diagrams/system_architecture.png).
+  * Test suite expanded to **`83` passing tests (`1` hardware-optional skip)** in [`tests/`](../tests/test_phase5_integration.py).
+
+---
+
 ## 16 December 2026 — Workbench Vision, `ArmIK`, Tailwind UI, Scripts, Docker, Firmware `v2.0` & Wokwi
 
 * **Arduino UNO Firmware `v2.0` & Wokwi Simulation (`arduino/robot/`):**
   * Relocated firmware sketch to [`arduino/robot/robot.ino`](../arduino/robot/robot.ino) (`FW_NAME = "robot 2.0"`), rewrote [`arduino/info.md`](../arduino/info.md), and updated all references across code and docs.
   * Added **PCINT9 (`A1`) non-blocking sonar** (`30 ms` cadence / `15 ms` timeout, ~`90 ms` 3-sample median), **10 ms PWM slew-rate ramping** (`STOP`/`ESTOP`/`OBSTACLE` stay instantaneous), **`TRIM <t1> <t2> <t3> <t4>`**, **AVR `WDTO_2S` hardware watchdog**, **8-sample EMA `batt_adc`**, `lineDrop` buffer-overflow drain, `strtod` validation on `LIM`, `MOVE_DONE` events on `STOP`/`ESTOP`, and `"fw"` in `STATUS?`.
   * Built Wokwi simulation (`diagram.json` modeling `AFMotor` `74HC595` + M1–M4 LEDs + `HC-SR04` + battery pot, `libraries.txt`, `wokwi.toml` with `rfc2217ServerPort = 4000`, `wokwi_test.yaml`).
-  * Upgraded [`main/serial_link.py`](../main/serial_link.py) with `serial.serial_for_url` (`rfc2217://` support), `self._cond`-guarded `status()`, `set_motor_trim()`, USB auto-reconnect, and automatic `MAP`/`TRIM`/`LIM` replay on `BOOT`.
-  * Added `motors.trim` validation (`0.50..1.25`) and `battery.enabled` gate in [`main/settings.py`](../main/settings.py), [`config.json`](../config.json), and [`main/controller.py`](../main/controller.py).
+  * Upgraded [`main/hardware/serial_link.py`](../main/hardware/serial_link.py) with `serial.serial_for_url` (`rfc2217://` support), `self._cond`-guarded `status()`, `set_motor_trim()`, USB auto-reconnect, and automatic `MAP`/`TRIM`/`LIM` replay on `BOOT`.
+  * Added `motors.trim` validation (`0.50..1.25`) and `battery.enabled` gate in [`main/core/settings.py`](../main/core/settings.py), [`config.json`](../config.json), and [`main/autonomy/controller.py`](../main/autonomy/controller.py).
 * **Live Server, Offline Tailwind CSS v4 Dashboard & Scripts:**
   * Compiled offline **Tailwind CSS v4** (`main/static/assets/app.css`, `23 KB`) with modular `main/static/assets/app.js`, strict `script-src 'self'` CSP, `GET /api/events` SSE stream, `GET /api/snapshot.jpg`, `GET /api/workbench/map`, `?fps=` on `/video.mjpg`, `vision.ood_count`, `FRONT/WRIST` camera switcher, 123-node interactive Workbench Blueprint map, 4-point homography calibration, hold-to-drive `WASD`, and `/classic` fallback.
   * Renamed `FEF4SD_TOKEN` / `FEF4SD_PORT` → **`ROBOT_TOKEN` / `ROBOT_PORT`** with `.env` auto-loading (`_load_dotenv`), added `.env.example`, and built operational scripts (`start_robot.sh`, `dev_sim.sh`, `setup_pi.sh`, `deploy_to_pi.sh`, `train_pipeline.sh`, `build_ui.sh`, `start_tunnel.sh`, `check.sh`, updated `fef4sd-robot.service`).
