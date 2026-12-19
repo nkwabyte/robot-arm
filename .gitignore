@@ -86,4 +86,5 @@ esp32/*/sdkconfig.old
 electronics/tools/freerouting/
 # KiCad backups / reports
 electronics/**/*-backups/
+electronics/**/.history/
 electronics/**/fp-info-cache
