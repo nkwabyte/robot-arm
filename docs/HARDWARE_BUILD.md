@@ -485,7 +485,7 @@ Print file: `cad/stl/deck2.stl`, 200 × 100 × 9 mm, ≈ 74 cm³ (≈ 95 g PETG)
 
 **Hardware:** 4 × M2.5 × 8 mm self-tapping (Pi); 4 × M3 × 8 mm self-tapping (UNO); 6 × M3 × 10 mm countersunk (standoffs, top);
 6 × M3 spacers 54 mm long (lower deck top 56 mm → upper deck 110 mm): stacked male–female M3 standoffs
-(e.g. 30 + 24 mm), or M3 threaded rod with nuts; 6 × M4 × 16 mm + nuts (arm adapter, nuts under the upper deck).
+(e.g. 30 + 24 mm), or M3 threaded rod with nuts; 6 × M4 × 14 mm + nuts (arm adapter, nuts under the upper deck; × 14 so the bolt ends clear the PSB, §15.4).
 
 **Verify before printing:** the board hole positions come from the standard drawings, so check them against your
 boards (lay the board on a printout of the top view, or measure two holes). Many UNO clones match exactly; the HW-130
@@ -610,7 +610,16 @@ Buy the parts in `psb_bom.csv` (all common through-hole; terminals in MKDS 1,5 /
 
 ### 15.4 Still open
 
-- **Mounting:** proposed upright behind the power bank on two M3 screws (H1, H2, 34.8 mm apart), terminals reachable from the back.
-  The printed holder isn't modelled in Fusion yet.
+- **Mounting (provisional, corrected 2026-12-19):** upright behind the power bank does **not** fit (59 mm board vs 56 mm
+  between the rear sensor bosses, and too tall under the upper deck). Instead it lies flat, parts up, on top of the power
+  bank under the front half of the upper deck (x ≈ 16–64 mm), power terminals to the rear, held with hook-and-loop
+  squares. Parts must stay ≤ 17 mm tall, and the arm adapter bolts become **M4 × 14** (not × 16) so their ends clear it.
+  A printed holder isn't modelled yet.
 - Board was laid out from library footprints; check the bought terminal blocks and fuse holder match those footprints (pitch 5.08 / 3.5 / 22.5 mm) before ordering.
 
+### 15.5 Assembly manual
+
+[`docs/manual/FEF-AI_4SD_Assembly_Manual.pdf`](manual/FEF-AI_4SD_Assembly_Manual.pdf) (20 pages): parts and tools,
+mechanical steps, PSB soldering, every connection pin by pin with diagrams, wire list W1–W37, power-up and bring-up,
+troubleshooting, and the no-PSB alternative. Rebuild with `docs/manual/build_manual.py` (needs reportlab, matplotlib,
+pillow) whenever the design changes.
