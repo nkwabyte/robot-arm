@@ -414,7 +414,11 @@ cables for camera ↔ Pi (§10.2).
 Script: [`cad/fusion/robot_layout.py`](../cad/fusion/robot_layout.py) (run in Fusion; creates a new, unsaved design). All sizes
 are in its `DIM` table, so a measured value is a one-line change and a re-run.
 
-![Layout v4, iso view (front = arm side)](cad/layout_v4_iso.png)
+![Robot, front three-quarter render](cad/render_front.png)
+![Robot, rear three-quarter render](cad/render_rear.png)
+
+Renders (2026-12-19): white = printed parts, yellow = bumper and TT motors; boxes are placeholders for the bought parts.
+The arm above the base servo and the wrist camera cradle are hidden until the arm is measured.
 
 v0 had the original motors (§14.1); v1 (2026-12-19) uses four TT motors (D19); v2–v3 detail the lower deck (§14.0);
 v4 details the upper deck (§14.0b); v5 adds the arm adapter and wrist camera cradle (§14.0c); v6 the front bumper (§14.0d).
