@@ -228,12 +228,12 @@ drawing and a table ever disagree, the table wins and the drawing gets fixed.
 | From | To | Wire | Notes |
 |---|---|---|---|
 | Power bank USB-C **C1** (C2 identical; use only one, nothing else plugged in) | PD trigger USB-C in | USB-C cable rated 5 A (e-marked) | Needed for 20 V / 4.5 A; a 3 A cable caps the bank at 60 W |
-| PD trigger `+` | F1 fuse (5 A slow-blow) → SW1 → 20 V bus | 18 AWG | C1 470 µF / 35 V across the bus |
+| PD trigger `+` | F1 fuse (5 A slow-blow) → SW1 → 20 V bus | 18 AWG | C1 + C4 2 × 220 µF / 35 V across the bus (on the PSB, §15) |
 | 20 V bus | Buck 1 IN+ · Buck 2 IN+ · Buck 3 IN+ | 18 AWG | |
 | Buck 1 OUT (5.1 V) | Pi 5 USB-C power-in | USB-C output / pigtail | |
 | Buck 2 OUT (6.0 V) | PCA9685 `V+` terminal block | 18 AWG | C2 2200 µF / 16 V at the terminal |
 | Buck 3 OUT (7.4 V) | HW-130 `EXT_PWR` `+M` / `GND` | 20 AWG | **PWR jumper removed** |
-| 20 V bus | P1–P5 brown wires | 22 AWG | Via a small terminal strip |
+| 20 V bus | P1–P5 brown wires | 22 AWG | Via the PSB sensor terminals J6–J10 (§15) |
 | 20 V bus → R1 47 kΩ → A2 → R2 10 kΩ → GND | UNO A2 | 24 AWG | Old 20 kΩ / 10 kΩ divider removed |
 | **GND star point** | PD trigger −, all buck IN−/OUT−, Pi (through USB-C), PCA9685 GND, EXT_PWR −, P1–P5 blue, HC-SR04 GND, R2 | 18 AWG trunk | One terminal block beside the bucks |
 
@@ -565,3 +565,52 @@ Options, to decide once the motors are measured:
 Measure the parts in 14.2, replace the assumptions in `DIM`, then detail the parts one at a time: ~~lower deck~~ (done, §14.0) →
 ~~upper deck~~ (done, §14.0b) → ~~arm adapter + wrist camera mount~~ (done, §14.0c) → ~~bumper~~ (done, §14.0d). All printable parts now exist on assumed sizes;
 next is measuring (14.2) and re-running the script, then a test print of one motor bracket to check the fit.
+
+## 15. Electronics — schematic and power & sensor board (step 5, 2026-12-19)
+
+The whole robot is now drawn as one KiCad 10 schematic, generated from the tables in §10. A small custom board,
+the **PSB (power & sensor board)**, replaces the loose fuse holder, terminal strip, GND star block, divider and sensor diodes.
+
+![PSB front](cad/psb_top.png)
+![PSB back](cad/psb_bottom.png)
+
+### 15.1 Files (`electronics/`)
+
+| File | What it is |
+|---|---|
+| `robot/robot.kicad_sch` + `robot_schematic.pdf` | Whole-robot schematic: power path, Pi 5, UNO + HW-130, PCA9685 + 4 servos, 4 motors, 5 proximity sensors, HC-SR04, RGB LED. Off-board parts are marked "not on board" |
+| `robot/robot.kicad_pcb` | The PSB layout (2 layers, 59 × 48 mm, 1.6 mm) |
+| `robot/psb_gerbers.zip` | **Order file**: Gerbers + drill files, upload as-is to JLCPCB / PCBWay / Aisler |
+| `robot/psb_bom.csv` | PSB parts list (26 parts, all through-hole) |
+| `robot/psb_assembly.pdf` | Front copper + part outlines with every reference, for soldering |
+| `robot/erc.rpt`, `robot/drc.rpt` | Check reports: **ERC 0 errors 0 warnings; DRC 0 violations, 0 unconnected, matches the schematic** |
+| `tools/gen_robot.py` | Rebuilds the schematic (`python3 electronics/tools/gen_robot.py`) |
+| `tools/build_pcb.py` | Rebuilds, autoroutes (Freerouting 2.6.0) and pours the PSB; run with KiCad's own Python, see `electronics/README.md` |
+
+### 15.2 What the PSB does
+
+| Block | Parts | Notes |
+|---|---|---|
+| Input | J1 (20 V from PD trigger), F1 5 A slow-blow 5×20, J2 to the rocker switch | Fuse is before the switch, as in §10.1 |
+| Bus filter | C1, C4 2 × 220 µF / 35 V | Replaces the single 470 µF: 8 mm caps fit the space behind the board |
+| Power-on light | D6 green + R3 10 kΩ | About 2 mA |
+| Buck outputs | J3 Buck1 (Pi), J4 Buck2 (servos), J5 Buck3 (motors) | +20 V and GND for each buck input |
+| GND star | Back-side GND pour | Every return meets here; replaces the separate GND block |
+| Battery sense | R1 47 kΩ / R2 10 kΩ + C2 100 nF | VSENSE to UNO A2 (20 V → 3.5 V) |
+| Sensor inputs | J6–J10 (P1 FL, P2 FR, P3 RL, P4 RR, P5 column), each +20 V / GND / signal | D1–D5 1N5817 block 20 V from the UNO pins (§10.5) |
+| To UNO | J11 1×8 header: D2, D9, D10, A3, A4, A2, GND, GND | Dupont jumpers to the UNO |
+
+Copper: 1.5 mm tracks for the 20 V and GND paths plus a +20 V pour on the front and a GND pour on the back; 0.4 mm for signals; no vias.
+Power terminals are 5.08 mm, sensor terminals 3.5 mm. Labels on the back of the board give the full wiring map.
+
+### 15.3 Ordering (not done — your call)
+
+Upload `psb_gerbers.zip`; defaults are fine: 2 layers, 1.6 mm FR-4, 1 oz copper, HASL, any colour, 5 pcs. Size 59 × 48 mm.
+Buy the parts in `psb_bom.csv` (all common through-hole; terminals in MKDS 1,5 / PT 1,5 sizes or clones).
+
+### 15.4 Still open
+
+- **Mounting:** proposed upright behind the power bank on two M3 screws (H1, H2, 34.8 mm apart), terminals reachable from the back.
+  The printed holder isn't modelled in Fusion yet.
+- Board was laid out from library footprints; check the bought terminal blocks and fuse holder match those footprints (pitch 5.08 / 3.5 / 22.5 mm) before ordering.
+
