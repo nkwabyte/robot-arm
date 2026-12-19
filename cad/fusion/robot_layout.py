@@ -4,7 +4,8 @@ History: v0 original motors; v1 four identical TT motors (D19); v2 detailed lowe
 v3 print-ready: motor walls and the P5 tab are separate bolt-on brackets, so the deck prints flat;
 v4 detailed upper deck (deck 2): Pi 5 + UNO bosses, arm bolt circle, 6 standoffs (2 added beside the arm);
 v5 arm adapter (base-servo pocket) + wrist camera cradle; board bosses now blind pilot holes; bucks/PCA moved clear of
-the arm bolts.
+the arm bolts;
+v6 front bumper: guards the front wheels, P5 senses the column through a 1.2 mm skin.
 
 Run in Fusion (Utilities > Scripts and Add-Ins, or via the Fusion MCP connector). Creates a NEW unsaved design with
 the detailed lower deck, a plain upper deck and placeholder boxes for every part, so the arrangement can be checked before any part is
@@ -36,7 +37,7 @@ DIM = {
     "arm_base_d": 80, "arm_base_h": 45, "arm_cx": 62,
     "prox_d": 12, "prox_len": 55, "prox_gap": 2,       # M12 sensor, face 2 mm above the plate
     "prox_x": 88, "prox_y": 39,       # 22 mm ahead/behind the wheel contact; room for the M12 nut boss
-    "us_w": 45, "us_h": 20, "us_t": 11, "us_hole_d": 16.5, "us_hole_pitch": 26,
+    "us_w": 45, "us_h": 20, "us_t": 11, "us_lift": 5, "us_hole_d": 16.5, "us_hole_pitch": 26,
     "standoff_d": 6, "standoff_x": 75, "standoff_y": 46,
     "standoff_mid_x": 60,   # extra pair beside the arm (stiffens deck 2 under the arm load)
     # lower-deck details (v2)
@@ -63,6 +64,9 @@ DIM = {
     "pocket_gap": 0.4, "tower_side_t": 2.5,
     # wrist camera cradle (ASSUMED GOOUUU ESP32-S3-CAM board 28 x 52 mm)
     "cam_w": 28, "cam_l": 52, "cradle_wall": 8,
+    # front bumper (v6): beam in front of the deck, two tabs bolted under deck 1 through its M3 grid holes
+    "bump_x0": 103, "bump_t": 4, "bump_z0": 20, "bump_half_w": 78, "bump_skin": 1.2,
+    "bump_tab_y": (15, 28), "bump_tab_x0": 78, "bump_rib_y": 25.5, "bump_bolts": ((80, 20), (90, 20)),
 }
 
 EXPORT_DIR = None            # e.g. "/path/to/robot-arm/cad/stl" to export the STL print files
@@ -241,6 +245,28 @@ def camera_cradle(d, cx, cy, z0):
     return body
 
 
+def bumper(d):
+    """Front beam (x bump_x0..+t, full wheel width) joined by two ribs to two tabs bolted under deck 1. Top face flush
+    with the deck underside, so it prints upside down (that face on the bed), no supports. P5's face sits 1 mm behind
+    a 1.2 mm skin: the steel column touching the bumper is ~2.2 mm from the sensor, inside its 4 mm range."""
+    z_top = d["deck1_z"]
+    z0, x0, t = d["bump_z0"], d["bump_x0"], d["bump_t"]
+    hw = d["bump_half_w"]
+    body = box(x0 + t / 2.0, 0, z0, t, 2 * hw, z_top - z0)
+    for sy in (1, -1):                                              # rounded beam ends
+        add(body, cyl((x0 + t / 2.0, sy * hw, z0), (x0 + t / 2.0, sy * hw, z_top), t))
+    ty0, ty1 = d["bump_tab_y"]
+    tx0 = d["bump_tab_x0"]
+    for sy in (1, -1):
+        add(body, box((tx0 + x0) / 2.0, sy * (ty0 + ty1) / 2.0, z_top - 4, x0 - tx0 + 0.01, ty1 - ty0, 4))   # tab
+        add(body, box((tx0 + x0) / 2.0, sy * d["bump_rib_y"], z0 + 4, x0 - tx0 + 0.01, 4, z_top - z0 - 4))  # rib
+        for bx, by in d["bump_bolts"]:
+            cut(body, cyl((bx, sy * by, z_top - 6), (bx, sy * by, z_top + 1), 3.4))
+    pz = d["deck1_z"] - d["p5_z_below"]
+    cut(body, cyl((x0 - 1, 0, pz), (x0 + t - d["bump_skin"], 0, pz), 13))   # pocket for P5's face
+    return body
+
+
 def motor_mount_geom(d, sx, sy):
     """x range of the motor wall, wall y centre, flange y centre for the motor at corner (sx, sy)."""
     ax = sx * d["axle_x"]
@@ -321,7 +347,7 @@ def deck1_detailed(d):
     add(plate, box(bx0 - ct / 2.0, 0, zt, ct, 2 * rear_half, d["cradle_h"]))
 
     # ultrasonic wall on top of the front edge, two transducer holes
-    us_zc = zt + 2 + d["us_h"] / 2.0
+    us_zc = zt + d["us_lift"] + d["us_h"] / 2.0
     usw = box(L / 2.0 - 2, 0, zt, 4, d["us_w"] + 5, us_zc + 14 - zt)
     for sy in (1, -1):
         y = sy * d["us_hole_pitch"] / 2.0
@@ -394,6 +420,7 @@ def run(_context: str):
     brackets = part(root, "Motor brackets x4 (printable)",
                     [motor_bracket(d, sx, sy) for sx, sy in ((1, 1), (-1, -1), (1, -1), (-1, 1))])
     p5b = part(root, "P5 bracket (printable)", [p5_bracket(d)])
+    bump = part(root, "Front bumper (printable)", [bumper(d)])
     deck2 = part(root, "Deck 2 (upper) - printable", [deck2_detailed(d)])
     part(root, "Standoffs M3", [cyl((x, y, d["deck1_z"] + t), (x, y, d["deck2_z"]), d["standoff_d"]) for x, y in so], 0.8)
 
@@ -423,7 +450,7 @@ def run(_context: str):
     part(root, "Power bank Nobis 90 W", [box(d["bank_cx"], 0, z1, d["bank_l"], d["bank_w"], d["bank_h"])], 0.7)
     part(root, "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
          [box(-48.5, s * 36.5, d["deck2_z"] - d["buck_h"], d["buck_w"], d["buck_l"], d["buck_h"]) for s in (1, -1)], 0.7)
-    part(root, "PD trigger + fuse + switch + GND block (deck 1 front)", [box(75, 0, z1, 18, 40, 15)], 0.7)
+    part(root, "PD trigger + fuse + switch + GND block (deck 1 front)", [box(75, 0, z1, 18, 30, 15)], 0.7)
     part(root, "Buck2 6 V 8 A (servos, under deck 2)",
          [box(-50, 0, d["deck2_z"] - d["buck8a_h"], d["buck8a_l"], d["buck8a_w"], d["buck8a_h"])], 0.7)
     part(root, "PCA9685 (under deck 2, turned across)",
@@ -448,7 +475,7 @@ def run(_context: str):
     part(root, "Column sensor P5 (M12, forward)",
          [cyl((100 - d["prox_len"] + 2, 0, pz), (102, 0, pz), d["prox_d"])], 0.8)
     part(root, "Ultrasonic HC-SR04",
-         [box(100 - 4 - d["us_t"] / 2.0, 0, z1 + 2, d["us_t"], d["us_w"], d["us_h"])], 0.8)
+         [box(100 - 4 - d["us_t"] / 2.0, 0, z1 + d["us_lift"], d["us_t"], d["us_w"], d["us_h"])], 0.8)
 
     app.activeViewport.fit()
     b = deck1.bRepBodies.item(0)
@@ -461,7 +488,8 @@ def run(_context: str):
                  "motor_bracket_B_FR_RL.stl": brackets.bRepBodies.item(2),   # print 2 (mirror of A)
                  "p5_bracket.stl": p5b.bRepBodies.item(0),
                  "arm_adapter.stl": adapter.bRepBodies.item(0),
-                 "camera_cradle.stl": cradle.bRepBodies.item(0)}
+                 "camera_cradle.stl": cradle.bRepBodies.item(0),
+                 "bumper.stl": bump.bRepBodies.item(0)}
         for fname, body in files.items():
             opts = em.createSTLExportOptions(body, EXPORT_DIR.rstrip("/") + "/" + fname)
             opts.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementHigh

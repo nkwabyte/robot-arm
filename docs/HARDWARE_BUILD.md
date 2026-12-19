@@ -417,7 +417,7 @@ are in its `DIM` table, so a measured value is a one-line change and a re-run.
 ![Layout v4, iso view (front = arm side)](cad/layout_v4_iso.png)
 
 v0 had the original motors (§14.1); v1 (2026-12-19) uses four TT motors (D19); v2–v3 detail the lower deck (§14.0);
-v4 details the upper deck (§14.0b); v5 adds the arm adapter and wrist camera cradle (§14.0c).
+v4 details the upper deck (§14.0b); v5 adds the arm adapter and wrist camera cradle (§14.0c); v6 the front bumper (§14.0d).
 
 | Item | v1 value |
 |---|---|
@@ -451,7 +451,7 @@ Built on the assumed sizes; re-run the script after measuring (it rebuilds the m
 | Power-bank cradle | 8 mm walls on both long sides and the rear, open at the front for the cables; 4 strap slots (22 × 3.5 mm) for a hook-and-loop strap |
 | Motor brackets | L brackets under the deck on the inner side of each TT motor: 37 mm wall with 2 vertical M3 slots (14 mm long, so the bolts fit whatever the real hole height is) + 10 mm flange bolted to the deck. Slot positions along the motor are **assumed** (4 and 20 mm from the axle) |
 | P5 bracket | L bracket under the front edge, horizontal Ø 12.5 mm hole, axis 12 mm below the deck |
-| Ultrasonic | 26 mm wall on the front edge (part of the deck), two Ø 16.5 mm holes at 26 mm pitch |
+| Ultrasonic | 29 mm wall on the front edge (part of the deck), two Ø 16.5 mm holes at 26 mm pitch; module 5 mm above the deck (raised 3 mm in v6 so the bumper's bolt heads clear it) |
 | Bracket bolt holes | 10 × M3 countersunk from the top, so the power bank sits flat over them |
 | Mounting grid | M3 holes at 10 mm pitch in front of the cradle for the PD trigger, fuse, switch and GND block |
 | Other holes | 6 × M3 standoff holes (±75, ±46) and (60, ±46); 2 motor-wire slots (10 × 8 mm) between front and rear motors |
@@ -512,6 +512,22 @@ the board off the tray. Zip ties because the gripper geometry isn't known yet; a
 Layout changes in v5, so the arm bolts' nuts under the upper deck have room: Buck1 and Buck3 moved from under the
 arm to beside Buck2; PCA9685 turned across the robot. The clash check covered every part and the 6 arm bolt heads and nuts.
 
+### 14.0d Front bumper — v6 (2026-12-19)
+
+![Front bumper](cad/bumper.png)
+
+Print file `cad/stl/bumper.stl`: 160 × 29 × 32 mm, ≈ 27 cm³. Print **upside down** (the face that touches the deck
+on the bed); then the beam, ribs and tabs all start on the bed and need no supports. It fits a 220 mm bed.
+
+| Feature | Detail |
+|---|---|
+| Beam | 4 mm thick, x = 103–107 mm (5 mm ahead of the deck), 156 mm wide with round ends so it covers both front wheels; from 20 mm above the table up to the deck underside |
+| Column sensing | P5's face is 1 mm behind a 1.2 mm skin in the middle of the beam (Ø 13 mm pocket from behind). When the steel column touches the bumper it is ≈ 2.2 mm from the sensor, inside its 4 mm range, so the bumper itself works as the contact switch (firmware CONTACT event) |
+| Mounting | 2 tabs under the lower deck with 2 ribs to the beam; 4 × M3 × 16 mm bolts through the deck's existing grid holes at (80, ±20) and (90, ±20), nuts under the tabs. No change to the lower deck |
+| Clearances | 4.5 mm to the front wheels; the ultrasonic beam passes above it (deck top and up); the front edge sensors stay behind it |
+
+Overall robot length is now 207 mm (rear edge −100 to bumper +107).
+
 ### 14.1 Problem found: the two rear 25GA-370 motors don't fit side by side — resolved by D19 (option C)
 
 Each 25GA-370 sits coaxial with its wheel, so two of them back-to-back need ≈ 2 × 65 mm = 130 mm, but the
@@ -543,5 +559,5 @@ Options, to decide once the motors are measured:
 ### 14.3 Next
 
 Measure the parts in 14.2, replace the assumptions in `DIM`, then detail the parts one at a time: ~~lower deck~~ (done, §14.0) →
-~~upper deck~~ (done, §14.0b) → ~~arm adapter + wrist camera mount~~ (done, §14.0c) → bumper with the
-P5/ultrasonic mounts.
+~~upper deck~~ (done, §14.0b) → ~~arm adapter + wrist camera mount~~ (done, §14.0c) → ~~bumper~~ (done, §14.0d). All printable parts now exist on assumed sizes;
+next is measuring (14.2) and re-running the script, then a test print of one motor bracket to check the fit.
