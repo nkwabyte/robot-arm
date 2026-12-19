@@ -417,7 +417,7 @@ are in its `DIM` table, so a measured value is a one-line change and a re-run.
 ![Layout v4, iso view (front = arm side)](cad/layout_v4_iso.png)
 
 v0 had the original motors (§14.1); v1 (2026-12-19) uses four TT motors (D19); v2–v3 detail the lower deck (§14.0);
-v4 details the upper deck (§14.0b).
+v4 details the upper deck (§14.0b); v5 adds the arm adapter and wrist camera cradle (§14.0c).
 
 | Item | v1 value |
 |---|---|
@@ -425,7 +425,7 @@ v4 details the upper deck (§14.0b).
 | Decks | Two printable plates 200 × 100 × 4 mm (fit a 220 mm bed); lower deck at 52 mm, upper deck at 110 mm, six M3 standoffs: (±75, ±46) + (60, ±46) beside the arm (added in v4 to stiffen the upper deck under the arm) |
 | Lower deck | Power bank flat and central (centre at x = −7 mm, clear of the rear sensor bosses); PD trigger, fuse, switch and GND block in front of it; HC-SR04 at the front edge |
 | Under the lower deck | Four TT motors (flush with the sides, mirrored front/rear), P5 column sensor facing forward between the TT motors |
-| Hung under the upper deck | PCA9685, the 6 V / 8 A Buck2, Buck1 (5.1 V) and Buck3 (7.4 V), above the power bank |
+| Hung under the upper deck | Buck2 (6 V / 8 A) under the Pi; Buck1 (5.1 V) and Buck3 (7.4 V) beside it, one each side; PCA9685 across the middle. The area under the arm is kept clear for the arm-bolt nuts (v5) |
 | Upper deck | Raspberry Pi 5 (rear), UNO + HW-130 (middle), arm base Ø 80 mm (front) |
 | Edge sensors P1–P4 | Through 12.5 mm holes in 22 mm bosses at (±88, ±39), face 2 mm above the plate, 22 mm ahead/behind the wheel contact points |
 | Wheels | 65 × 26 mm assumed; axles at ±66 mm (symmetric wheelbase 132 mm), track 134 mm |
@@ -472,20 +472,45 @@ Print file: `cad/stl/deck2.stl`, 200 × 100 × 9 mm, ≈ 74 cm³ (≈ 95 g PETG)
 
 | Feature | Detail |
 |---|---|
-| Raspberry Pi 5 | Rear. 4 bosses Ø 6 × 5 mm, Ø 2.9 mm holes (M2.5 bolt down through the Pi, nut under the deck). Long side across the robot, USB/Ethernet end facing right, USB-C power + HDMI facing the rear edge. Hole pattern 58 × 49 mm, 3.5 mm in from the edges at the end away from the USB ports (Pi 5 mechanical drawing) |
-| Arduino UNO + HW-130 | Middle. 4 bosses Ø 7 × 5 mm, Ø 3.4 mm holes (M3). Long side across the robot, USB/barrel jack facing right, next to the Pi's USB ports. Holes from the standard UNO R3 drawing (13.97, 2.54), (15.24, 50.8), (66.04, 7.62), (66.04, 35.56) mm |
-| Arm mount | Front, centred at x = 60 mm. 6 × Ø 4.5 mm (M4) holes on a Ø 66 mm circle + Ø 25 mm hole for the servo cables down to the PCA9685. The arm bolts to a separate **adapter plate** (next part), so the deck doesn't need reprinting once the real arm base is measured |
+| Raspberry Pi 5 | Rear. 4 bosses Ø 6 × 5 mm with blind Ø 2.2 mm pilot holes, 7 mm deep (M2.5 self-tapping screws, or drill out for heat-set inserts; v5 — through-bolts were blocked by Buck2 underneath). Long side across the robot, USB/Ethernet end facing right, USB-C power + HDMI facing the rear edge. Hole pattern 58 × 49 mm, 3.5 mm in from the edges at the end away from the USB ports (Pi 5 mechanical drawing) |
+| Arduino UNO + HW-130 | Middle. 4 bosses Ø 7 × 5 mm with blind Ø 2.6 mm pilot holes (M3 self-tapping). Long side across the robot, USB/barrel jack facing right, next to the Pi's USB ports. Holes from the standard UNO R3 drawing (13.97, 2.54), (15.24, 50.8), (66.04, 7.62), (66.04, 35.56) mm |
+| Arm mount | Front, centred at x = 62 mm. 6 × Ø 4.5 mm (M4) holes on a Ø 72 mm circle (v5; widened so the bolt heads clear the servo tower) + Ø 25 mm hole for the servo cables down to the PCA9685. The arm bolts to a separate **adapter plate** (next part), so the deck doesn't need reprinting once the real arm base is measured |
 | Standoffs | 6 × M3, countersunk from the top so the heads sit flush under the board edges |
 | Cable slots | 2 × 30 × 6 mm beside the UNO (Pi/UNO power and USB, camera cables down) |
 | M3 grid | 10 mm pitch, between and under the boards, for hanging Buck2, PCA9685, Buck1 and Buck3 underneath. The 5 mm bosses leave room for pan-head screws under the boards |
 
-**Hardware:** 4 × M2.5 × 12 mm + nuts (Pi); 4 × M3 × 12 mm + nuts (UNO); 6 × M3 × 10 mm countersunk (standoffs, top);
+**Hardware:** 4 × M2.5 × 8 mm self-tapping (Pi); 4 × M3 × 8 mm self-tapping (UNO); 6 × M3 × 10 mm countersunk (standoffs, top);
 6 × M3 spacers 54 mm long (lower deck top 56 mm → upper deck 110 mm): stacked male–female M3 standoffs
-(e.g. 30 + 24 mm), or M3 threaded rod with nuts; 6 × M4 × 12 + nuts (arm adapter).
+(e.g. 30 + 24 mm), or M3 threaded rod with nuts; 6 × M4 × 16 mm + nuts (arm adapter, nuts under the upper deck).
 
 **Verify before printing:** the board hole positions come from the standard drawings, so check them against your
 boards (lay the board on a printout of the top view, or measure two holes). Many UNO clones match exactly; the HW-130
 shield's footprint doesn't matter because it plugs on top.
+
+### 14.0c Arm adapter and wrist camera cradle — v5 (2026-12-19)
+
+![Arm adapter with the base servo](cad/arm_adapter.png)
+
+**Arm adapter** (`cad/stl/arm_adapter.stl`, 82 × 78 × 31 mm, ≈ 36 cm³, print disc-down, no supports). It assumes
+the arm's base rotation is an MG996R and the rest of the arm fixes to that servo's horn.
+- Disc Ø 82 × 5 mm, front cut flat at the deck edge, bolted to the upper deck with 6 × M4 on the Ø 72 mm circle.
+- Tower 26.5 mm high with a pocket for the servo standing upright (40.7 × 19.7 mm body + 0.4 mm clearance). The servo
+  hangs on its mounting flange, which rests on the tower top and screws into the end walls (4 × M3 self-tapping,
+  pilot holes on a 49.5 × 10 mm pattern).
+- Output shaft on the arm axis; servo cables leave through slots at both ends of the pocket floor and down the Ø 25 mm
+  hole to the PCA9685.
+- **All MG996R sizes are the common datasheet values, not measured.** If the arm kit has its own base plate instead,
+  only this part changes: the deck's bolt circle stays.
+
+![Wrist camera cradle](cad/camera_cradle.png)
+
+**Wrist camera cradle** (`cad/stl/camera_cradle.stl`, 55 × 33 × 10 mm, print back-down, no supports). An open-ended
+tray for the GOOUUU board (assumed 28 × 52 mm), USB-C end open. Two long slots let zip ties hold the board in; two
+short slots tie the cradle to the gripper's servo bracket or the last arm link. Two 3 mm ribs keep pins on the back of
+the board off the tray. Zip ties because the gripper geometry isn't known yet; a bolted mount can replace it once the arm is measured.
+
+Layout changes in v5, so the arm bolts' nuts under the upper deck have room: Buck1 and Buck3 moved from under the
+arm to beside Buck2; PCA9685 turned across the robot. The clash check covered every part and the 6 arm bolt heads and nuts.
 
 ### 14.1 Problem found: the two rear 25GA-370 motors don't fit side by side — resolved by D19 (option C)
 
@@ -512,9 +537,11 @@ Options, to decide once the motors are measured:
 | Camera ribbon | OV5640 flex length (wrist camera reach) |
 | Proximity sensors | Body length (thread + cable gland) |
 | Pi 5 / UNO | Check 2 hole positions on each board against §14.0b |
+| Base servo | Is it an MG996R standing in the kit's base, or does the kit have its own base plate? Body size + flange hole spacing |
+| Camera board | GOOUUU board length × width |
 
 ### 14.3 Next
 
 Measure the parts in 14.2, replace the assumptions in `DIM`, then detail the parts one at a time: ~~lower deck~~ (done, §14.0) →
-~~upper deck~~ (done, §14.0b) → arm adapter + wrist camera mount → bumper with the
+~~upper deck~~ (done, §14.0b) → ~~arm adapter + wrist camera mount~~ (done, §14.0c) → bumper with the
 P5/ultrasonic mounts.

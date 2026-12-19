@@ -2,7 +2,9 @@
 
 History: v0 original motors; v1 four identical TT motors (D19); v2 detailed lower deck;
 v3 print-ready: motor walls and the P5 tab are separate bolt-on brackets, so the deck prints flat;
-v4 detailed upper deck (deck 2): Pi 5 + UNO bosses, arm bolt circle, 6 standoffs (2 added beside the arm).
+v4 detailed upper deck (deck 2): Pi 5 + UNO bosses, arm bolt circle, 6 standoffs (2 added beside the arm);
+v5 arm adapter (base-servo pocket) + wrist camera cradle; board bosses now blind pilot holes; bucks/PCA moved clear of
+the arm bolts.
 
 Run in Fusion (Utilities > Scripts and Add-Ins, or via the Fusion MCP connector). Creates a NEW unsaved design with
 the detailed lower deck, a plain upper deck and placeholder boxes for every part, so the arrangement can be checked before any part is
@@ -31,7 +33,7 @@ DIM = {
     "pca_l": 62, "pca_w": 25, "pca_h": 15,
     "buck_l": 21, "buck_w": 43, "buck_h": 14,          # Buck1 / Buck3 (LM2596-class)
     "buck8a_l": 60, "buck8a_w": 51, "buck8a_h": 22,    # Buck2 (servo 6 V, >= 8 A)
-    "arm_base_d": 80, "arm_base_h": 45, "arm_cx": 60,
+    "arm_base_d": 80, "arm_base_h": 45, "arm_cx": 62,
     "prox_d": 12, "prox_len": 55, "prox_gap": 2,       # M12 sensor, face 2 mm above the plate
     "prox_x": 88, "prox_y": 39,       # 22 mm ahead/behind the wheel contact; room for the M12 nut boss
     "us_w": 45, "us_h": 20, "us_t": 11, "us_hole_d": 16.5, "us_hole_pitch": 26,
@@ -52,7 +54,15 @@ DIM = {
     "board_boss_h": 5, "pi_boss_d": 6, "uno_boss_d": 7,
     "pi_cx": -68,           # Pi 5 centre x; long side (85) across the robot, USB/Ethernet end facing right (-y)
     "uno_x1": 19,           # front edge of the UNO; long side across the robot, USB/barrel jack facing right (-y)
-    "arm_pcd": 66, "arm_bolt_d": 4.5, "arm_bolts": 6, "arm_cable_d": 25,   # arm adapter bolt circle (M4)
+    "arm_pcd": 72, "arm_bolt_d": 4.5, "arm_bolts": 6, "arm_cable_d": 25,   # arm adapter bolt circle (M4)
+    "pilot_m25": 2.2, "pilot_m3": 2.6, "pilot_depth": 7,   # blind pilot holes in the board bosses (self-tapping)
+    # arm adapter (v5): MG996R base servo standing in a pocket, output shaft on the arm axis (ASSUMED MG996R sizes)
+    "ad_d": 82, "ad_t": 5,
+    "sv_l": 40.7, "sv_w": 19.7, "sv_h": 37, "sv_flange_z": 26.5, "sv_flange_l": 54.5, "sv_flange_t": 2.5,
+    "sv_hole_pitch": 49.5, "sv_shaft_off": 10.35, "sv_shaft_top": 42.9,
+    "pocket_gap": 0.4, "tower_side_t": 2.5,
+    # wrist camera cradle (ASSUMED GOOUUU ESP32-S3-CAM board 28 x 52 mm)
+    "cam_w": 28, "cam_l": 52, "cradle_wall": 8,
 }
 
 EXPORT_DIR = None            # e.g. "/path/to/robot-arm/cad/stl" to export the STL print files
@@ -147,16 +157,16 @@ def deck2_detailed(d):
     for x, y in uno:
         add(plate, cyl((x, y, zt), (x, y, zt + bh), d["uno_boss_d"]))
     zc0, zc1 = z0 - 1, zt + bh + 1
+    zp = zt + bh - d["pilot_depth"]                              # blind: nothing to reach under the deck
     for x, y in pi:
-        cut(plate, cyl((x, y, zc0), (x, y, zc1), 2.9))          # M2.5 bolt, nut under the deck
+        cut(plate, cyl((x, y, zp), (x, y, zc1), d["pilot_m25"]))   # M2.5 self-tapping (or drill for heat-set inserts)
     for x, y in uno:
-        cut(plate, cyl((x, y, zc0), (x, y, zc1), 3.4))          # M3
+        cut(plate, cyl((x, y, zp), (x, y, zc1), d["pilot_m3"]))    # M3 self-tapping
     so = standoffs(d)
     for x, y in so:
         csk_m3(plate, x, y, z0, zt)                             # flush heads: boards may overhang them
     ax = d["arm_cx"]
-    arm = [(ax + d["arm_pcd"] / 2.0 * math.cos(math.radians(30 + 60 * i)),
-            d["arm_pcd"] / 2.0 * math.sin(math.radians(30 + 60 * i))) for i in range(d["arm_bolts"])]
+    arm = arm_bolts(d)
     for x, y in arm:
         cut(plate, cyl((x, y, zc0), (x, y, zc1), d["arm_bolt_d"]))
     cut(plate, cyl((ax, 0, zc0), (ax, 0, zc1), d["arm_cable_d"]))   # servo cables down to the PCA9685
@@ -164,11 +174,71 @@ def deck2_detailed(d):
         cut(plate, slot_z(-10, sy * 40.5, zc0, zc1, 30, 6))
     keep = pi + uno + so + arm
     for gx in range(-85, 16, d["grid_pitch"]):                      # M3 grid for buck2 / PCA9685 / buck1+3 below
-        for gy in range(-30, 31, d["grid_pitch"]):
+        for gy in range(-40, 41, d["grid_pitch"]):
             if any((gx - x) ** 2 + (gy - y) ** 2 < 7 ** 2 for x, y in keep):
+                continue
+            if -29 <= gx <= 9 and abs(gy) >= 34:                    # cable slots
                 continue
             cut(plate, cyl((gx, gy, zc0), (gx, gy, zc1), 3.2))
     return plate
+
+
+def arm_bolts(d):
+    import math
+    return [(d["arm_cx"] + d["arm_pcd"] / 2.0 * math.cos(math.radians(30 + 60 * i)),
+             d["arm_pcd"] / 2.0 * math.sin(math.radians(30 + 60 * i))) for i in range(d["arm_bolts"])]
+
+
+def arm_adapter(d):
+    """Disc bolted to deck 2 (6 x M4) + tower holding the MG996R base servo upright, its flange resting on the tower
+    and screwed into the end walls. Shaft on the arm axis. Prints disc-down, no supports."""
+    z0 = d["deck2_z"] + d["plate_t"]
+    zt = z0 + d["ad_t"]
+    ax = d["arm_cx"]
+    disc = cyl((ax, 0, z0), (ax, 0, zt), d["ad_d"])
+    x_max = d["plate_l"] / 2.0 - 1                                  # clip to the deck's front edge
+    cut(disc, box(x_max + 25, 0, z0 - 1, 50, 100, d["ad_t"] + 2))
+    bx = ax - d["sv_shaft_off"]                                     # servo body centre (shaft toward the front)
+    g = d["pocket_gap"]
+    pl, pw = d["sv_l"] + 2 * g, d["sv_w"] + 2 * g
+    tl, tw = d["sv_flange_l"], pw + 2 * d["tower_side_t"]
+    th = d["sv_flange_z"]
+    tower = box(bx, 0, zt, tl, tw, th)
+    cut(tower, box(bx, 0, zt - 0.01, pl, pw, th + 1))               # pocket
+    for sx in (1, -1):                                              # cable slots at both ends, at the floor
+        cut(tower, box(bx + sx * (pl / 2.0 + 3), 0, zt - 0.01, 8, 10, 8))
+        for sy in (1, -1):                                          # M3 self-tapping into the end walls
+            x = bx + sx * d["sv_hole_pitch"] / 2.0
+            cut(tower, cyl((x, sy * 5, zt + th - 12), (x, sy * 5, zt + th + 1), d["pilot_m3"]))
+    add(disc, tower)
+    for x, y in arm_bolts(d):
+        cut(disc, cyl((x, y, z0 - 1), (x, y, zt + 1), d["arm_bolt_d"]))
+    cut(disc, cyl((ax, 0, z0 - 1), (ax, 0, zt + 1), d["arm_cable_d"]))
+    return disc
+
+
+def mg996r(d):
+    z = d["deck2_z"] + d["plate_t"] + d["ad_t"]
+    bx = d["arm_cx"] - d["sv_shaft_off"]
+    body = box(bx, 0, z, d["sv_l"], d["sv_w"], d["sv_h"])
+    add(body, box(bx, 0, z + d["sv_flange_z"], d["sv_flange_l"], d["sv_w"], d["sv_flange_t"]))
+    add(body, cyl((d["arm_cx"], 0, z + d["sv_h"]), (d["arm_cx"], 0, z + d["sv_shaft_top"]), 6))
+    return body
+
+
+def camera_cradle(d, cx, cy, z0):
+    """Open-ended tray for the camera board: 2.5 mm back, 8 mm walls on 3 sides (USB-C end open), 2 pairs of zip-tie
+    slots - one pair ties the board in, the cross pair ties the cradle to an arm link. Prints back-down, no supports."""
+    w, l, wall, bt = d["cam_w"] + 1, d["cam_l"] + 1, 2, 2.5
+    body = box(cx, cy, z0, l + wall, w + 2 * wall, bt + d["cradle_wall"])
+    cut(body, box(cx + wall / 2.0, cy, z0 + bt, l + 0.01, w, d["cradle_wall"] + 1))
+    for dx in (-l / 4.0, l / 4.0):                                  # ties across the board
+        cut(body, box(cx + dx, cy, z0 - 1, 3.5, w - 6, bt + 2))
+    for dy in (-w / 4.0, w / 4.0):                                  # ties around the link
+        cut(body, box(cx, cy + dy, z0 - 1, 6, 3.5, bt + 2))
+    for dx in (-l / 2.0 + 6, l / 2.0 - 4):                          # 3 mm ribs: clearance for pins under the board
+        add(body, box(cx + dx, cy, z0 + bt, 3, w - 2, 3))
+    return body
 
 
 def motor_mount_geom(d, sx, sy):
@@ -352,18 +422,23 @@ def run(_context: str):
     z2 = d["deck2_z"] + t
     part(root, "Power bank Nobis 90 W", [box(d["bank_cx"], 0, z1, d["bank_l"], d["bank_w"], d["bank_h"])], 0.7)
     part(root, "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
-         [box(21.5, s * 24.5, d["deck2_z"] - d["buck_h"], d["buck_w"], d["buck_l"], d["buck_h"]) for s in (1, -1)], 0.7)
+         [box(-48.5, s * 36.5, d["deck2_z"] - d["buck_h"], d["buck_w"], d["buck_l"], d["buck_h"]) for s in (1, -1)], 0.7)
     part(root, "PD trigger + fuse + switch + GND block (deck 1 front)", [box(75, 0, z1, 18, 40, 15)], 0.7)
     part(root, "Buck2 6 V 8 A (servos, under deck 2)",
          [box(-50, 0, d["deck2_z"] - d["buck8a_h"], d["buck8a_l"], d["buck8a_w"], d["buck8a_h"])], 0.7)
-    part(root, "PCA9685 (under deck 2)",
-         [box(12, 0, d["deck2_z"] - d["pca_h"], d["pca_l"], d["pca_w"], d["pca_h"])], 0.7)
+    part(root, "PCA9685 (under deck 2, turned across)",
+         [box(2.5, 0, d["deck2_z"] - d["pca_h"], d["pca_w"], d["pca_l"], d["pca_h"])], 0.7)
     zb = z2 + d["board_boss_h"]                                  # boards sit on the bosses
     part(root, "Raspberry Pi 5", [box(d["pi_cx"], 0, zb, d["pi_l"], d["pi_w"], d["pi_h"])], 0.7)
     part(root, "Arduino UNO + HW-130", [box(d["uno_x1"] - d["uno_l"] / 2.0, 0, zb,
                                              d["uno_l"], d["uno_w"], d["uno_h"])], 0.7)
-    part(root, "Arm base (MG996R arm, envelope)",
-         [cyl((d["arm_cx"], 0, z2), (d["arm_cx"], 0, z2 + d["arm_base_h"]), d["arm_base_d"])], 0.6)
+    adapter = part(root, "Arm adapter (printable)", [arm_adapter(d)])
+    part(root, "MG996R base servo", [mg996r(d)], 0.7)
+    za = z2 + d["ad_t"] + d["sv_shaft_top"]
+    part(root, "Arm above the base servo (envelope)",
+         [cyl((d["arm_cx"], 0, za), (d["arm_cx"], 0, za + d["arm_base_h"]), d["arm_base_d"])], 0.4)
+    cradle = part(root, "Wrist camera cradle (printable; shown beside the arm, real position depends on the arm)",
+                  [camera_cradle(d, d["arm_cx"], 0, za + d["arm_base_h"] + 5)])
 
     # --- sensors
     face_z = d["prox_gap"]
@@ -384,7 +459,9 @@ def run(_context: str):
                  "deck2.stl": deck2.bRepBodies.item(0),
                  "motor_bracket_A_FL_RR.stl": brackets.bRepBodies.item(0),   # print 2
                  "motor_bracket_B_FR_RL.stl": brackets.bRepBodies.item(2),   # print 2 (mirror of A)
-                 "p5_bracket.stl": p5b.bRepBodies.item(0)}
+                 "p5_bracket.stl": p5b.bRepBodies.item(0),
+                 "arm_adapter.stl": adapter.bRepBodies.item(0),
+                 "camera_cradle.stl": cradle.bRepBodies.item(0)}
         for fname, body in files.items():
             opts = em.createSTLExportOptions(body, EXPORT_DIR.rstrip("/") + "/" + fname)
             opts.meshRefinement = adsk.fusion.MeshRefinementSettings.MeshRefinementHigh
