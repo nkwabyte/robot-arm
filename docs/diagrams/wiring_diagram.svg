@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1100" width="1500" height="1100" font-family="Helvetica, Arial, sans-serif">
+  <style>
+    .box { fill: #ffffff; stroke: #333; stroke-width: 1.5; }
+    .pwr { fill: #fff5f5; stroke: #c62828; stroke-width: 1.5; }
+    .ctl { fill: #f3f6ff; stroke: #1e3a8a; stroke-width: 1.5; }
+    .dev { fill: #f7f7f7; stroke: #555; stroke-width: 1.2; }
+    .note { fill: #fffbea; stroke: #b08900; stroke-width: 1.2; }
+    .h { font-size: 14px; font-weight: bold; fill: #111; }
+    .t { font-size: 12px; fill: #222; }
+    .s { font-size: 10.5px; fill: #333; }
+    .w20 { stroke: #d32f2f; stroke-width: 4; fill: none; }
+    .w5  { stroke: #f57c00; stroke-width: 3; fill: none; }
+    .w6  { stroke: #7b1fa2; stroke-width: 3; fill: none; }
+    .w7  { stroke: #6d4c41; stroke-width: 3; fill: none; }
+    .usb { stroke: #8e8e8e; stroke-width: 3; fill: none; }
+    .i2c { stroke: #1565c0; stroke-width: 2.5; fill: none; }
+    .sig { stroke: #2e7d32; stroke-width: 2; fill: none; }
+    .blk { stroke: #111; stroke-width: 2; fill: none; }
+  </style>
+  <rect x="0" y="0" width="1500" height="1100" fill="#ffffff"/>
+  <text x="30" y="40" font-size="22" font-weight="bold" fill="#111">FEF-AI 4SD Robot — Wiring Diagram (rev 1, 2026-12-19)</text>
+  <text x="30" y="60" class="s">Source of truth for pins: docs/HARDWARE_BUILD.md §10. GND lines are not drawn: every GND joins at one star point (see notes).</text>
+
+  <!-- ===================== POWER INPUT ===================== -->
+  <rect x="30" y="80" width="190" height="56" rx="6" class="pwr"/>
+  <text x="125" y="103" text-anchor="middle" class="h">Nobis N2961 90 W bank</text>
+  <text x="125" y="122" text-anchor="middle" class="t">USB-C C1 · 20 V / 4.5 A</text>
+  <path d="M125 136 V180" class="usb"/>
+  <text x="132" y="163" class="s">5 A e-marked cable</text>
+  <rect x="30" y="180" width="190" height="56" rx="6" class="pwr"/>
+  <text x="125" y="203" text-anchor="middle" class="h">USB-C PD trigger</text>
+  <text x="125" y="222" text-anchor="middle" class="t">fixed 20 V request</text>
+  <path d="M125 236 V280" class="w20"/>
+  <rect x="30" y="280" width="190" height="42" rx="6" class="pwr"/>
+  <text x="125" y="306" text-anchor="middle" class="t">F1 fuse 5 A slow-blow</text>
+  <path d="M125 322 V360" class="w20"/>
+  <rect x="30" y="360" width="190" height="42" rx="6" class="pwr"/>
+  <text x="125" y="386" text-anchor="middle" class="t">SW1 main power switch</text>
+  <path d="M125 402 V440 H270" class="w20"/>
+  <text x="140" y="434" class="s">C1 470 µF/35 V on bus</text>
+
+  <!-- 20 V bus -->
+  <path d="M270 110 V1060 H1110 V985" class="w20"/>
+  <text x="284" y="270" class="h" fill="#c62828" transform="rotate(-90 284 270)">20 V BUS</text>
+  <text x="700" y="1052" class="t" fill="#c62828">20 V → proximity sensors (brown wires)</text>
+
+  <!-- ===================== BUCKS ===================== -->
+  <path d="M270 125 H310" class="w20"/>
+  <rect x="310" y="92" width="200" height="66" rx="6" class="pwr"/>
+  <text x="410" y="116" text-anchor="middle" class="h">BUCK 1</text>
+  <text x="410" y="134" text-anchor="middle" class="t">20 V → 5.1 V / 5 A</text>
+  <text x="410" y="150" text-anchor="middle" class="s">USB-C output (or pigtail)</text>
+  <path d="M510 125 H600" class="w5"/>
+  <text x="520" y="117" class="s">USB-C cable</text>
+
+  <path d="M270 455 H310" class="w20"/>
+  <rect x="310" y="422" width="200" height="66" rx="6" class="pwr"/>
+  <text x="410" y="446" text-anchor="middle" class="h">BUCK 2 — servos</text>
+  <text x="410" y="464" text-anchor="middle" class="t">20 V → 6.0 V / ≥ 8 A</text>
+  <text x="410" y="480" text-anchor="middle" class="s">C2 2200 µF/16 V at PCA V+</text>
+  <path d="M510 455 H600" class="w6"/>
+
+  <path d="M270 685 H310" class="w20"/>
+  <rect x="310" y="652" width="200" height="66" rx="6" class="pwr"/>
+  <text x="410" y="676" text-anchor="middle" class="h">BUCK 3 — motors</text>
+  <text x="410" y="694" text-anchor="middle" class="t">20 V → 7.4 V / ≥ 5 A</text>
+  <text x="410" y="710" text-anchor="middle" class="s">to HW-130 EXT_PWR</text>
+  <path d="M510 685 H600" class="w7"/>
+
+  <path d="M270 915 H310" class="w20"/>
+  <rect x="310" y="882" width="200" height="66" rx="6" class="pwr"/>
+  <text x="410" y="906" text-anchor="middle" class="h">Supply sense divider</text>
+  <text x="410" y="924" text-anchor="middle" class="t">R1 47 kΩ (bus→A2), R2 10 kΩ</text>
+  <text x="410" y="940" text-anchor="middle" class="s">(A2→GND) ≈ 3.5 V at 20 V</text>
+  <path d="M510 915 H600" class="sig"/>
+
+  <!-- ===================== RASPBERRY PI 5 ===================== -->
+  <rect x="600" y="70" width="320" height="300" rx="8" class="ctl"/>
+  <text x="760" y="94" text-anchor="middle" class="h">RASPBERRY PI 5</text>
+  <text x="612" y="116" class="t">USB-C power-in ← Buck 1 (5.1 V)</text>
+  <text x="612" y="134" class="t">pin 1  3V3      → PCA9685 VCC</text>
+  <text x="612" y="152" class="t">pin 3  GPIO2 SDA → PCA9685 SDA</text>
+  <text x="612" y="170" class="t">pin 5  GPIO3 SCL → PCA9685 SCL</text>
+  <text x="612" y="188" class="t">pin 9  GND      → PCA9685 GND</text>
+  <text x="612" y="206" class="t">pin 26 GPIO7  → 330 Ω → LED red</text>
+  <text x="612" y="224" class="t">pin 24 GPIO8  → 330 Ω → LED green</text>
+  <text x="612" y="242" class="t">pin 22 GPIO25 → 330 Ω → LED blue</text>
+  <text x="612" y="260" class="t">pin 20 GND    → LED common cathode</text>
+  <text x="612" y="282" class="t">USB3 port A → front ESP32-S3-CAM (OTG)</text>
+  <text x="612" y="300" class="t">USB2 port A → wrist ESP32-S3-CAM (OTG)</text>
+  <text x="612" y="318" class="t">USB3 port B → USB webcam (backup)</text>
+  <text x="612" y="336" class="t">USB2 port B → Arduino UNO (USB-B)</text>
+  <text x="612" y="356" class="s">config.txt: usb_max_current_enable=1</text>
+
+  <!-- Pi → cameras / LED -->
+  <path d="M920 100 H1000" class="usb"/>
+  <path d="M920 175 H1000" class="usb"/>
+  <path d="M920 248 H1000" class="usb"/>
+  <path d="M920 330 H1000" class="sig"/>
+  <!-- Pi → UNO USB -->
+  <path d="M600 340 H570 V620 H600" class="usb"/>
+  <text x="512" y="560" class="s">USB</text><text x="512" y="573" class="s">to UNO</text>
+  <!-- Pi → PCA9685 I2C -->
+  <path d="M760 370 V420" class="i2c"/>
+  <text x="768" y="400" class="s">I²C + 3V3 + GND</text>
+
+  <!-- ===================== PCA9685 ===================== -->
+  <rect x="600" y="420" width="320" height="140" rx="8" class="ctl"/>
+  <text x="760" y="444" text-anchor="middle" class="h">PCA9685 servo driver (I²C 0x40)</text>
+  <text x="612" y="466" class="t">V+ terminal ← Buck 2 (6.0 V) + C2</text>
+  <text x="612" y="484" class="t">VCC ← Pi 3V3 · SDA/SCL ← Pi · GND</text>
+  <text x="612" y="506" class="t">CH0 base · CH1 shoulder</text>
+  <text x="612" y="524" class="t">CH2 elbow · CH3 gripper</text>
+  <text x="612" y="546" class="s">50 Hz, 500–2500 µs (config.json → pca9685)</text>
+  <path d="M920 490 H1000" class="w6"/>
+
+  <!-- ===================== UNO + SHIELD ===================== -->
+  <rect x="600" y="600" width="320" height="390" rx="8" class="ctl"/>
+  <text x="760" y="624" text-anchor="middle" class="h">ARDUINO UNO + HW-130 (L293D)</text>
+  <text x="612" y="646" class="t">USB-B ← Pi (data + 5 V logic)</text>
+  <text x="612" y="664" class="t">EXT_PWR +/− ← Buck 3 (7.4 V)</text>
+  <text x="612" y="682" class="t" font-weight="bold">PWR jumper: REMOVED</text>
+  <text x="612" y="704" class="t">M1 → front-left  TT</text>
+  <text x="612" y="722" class="t">M2 → rear-left   TT motor</text>
+  <text x="612" y="740" class="t">M3 → rear-right  TT motor</text>
+  <text x="612" y="758" class="t">M4 → front-right TT</text>
+  <text x="612" y="780" class="t">A0 → HC-SR04 TRIG · A1 ← ECHO</text>
+  <text x="612" y="798" class="t">5V / GND → HC-SR04 VCC / GND</text>
+  <text x="612" y="816" class="t">A2 ← supply sense divider</text>
+  <text x="612" y="838" class="t">D2  ← P1 front-left edge</text>
+  <text x="612" y="856" class="t">D9  ← P2 front-right edge (SERVO_2 sig)</text>
+  <text x="612" y="874" class="t">D10 ← P3 rear-left edge  (SERVO_1 sig)</text>
+  <text x="612" y="892" class="t">A3  ← P4 rear-right edge</text>
+  <text x="612" y="910" class="t">A4  ← P5 front column contact</text>
+  <text x="612" y="932" class="s">P1–P5: each through a diode, pin INPUT_PULLUP</text>
+  <text x="612" y="948" class="s">Spare: A5, D13 · D0/D1 = USB serial</text>
+  <text x="612" y="964" class="s">Firmware: arduino/robot/robot.ino (MAP L L R R)</text>
+
+  <path d="M920 665 H1000" class="w7"/>
+  <path d="M920 787 H1000" class="sig"/>
+  <path d="M920 900 H1000" class="sig"/>
+
+  <!-- ===================== DEVICES (right column) ===================== -->
+  <rect x="1000" y="72" width="225" height="56" rx="6" class="dev"/>
+  <text x="1012" y="94" class="h">Front ESP32-S3-CAM</text>
+  <text x="1012" y="114" class="s">GOOUUU board · OTG port · UVC webcam</text>
+  <rect x="1000" y="147" width="225" height="56" rx="6" class="dev"/>
+  <text x="1012" y="169" class="h">Wrist ESP32-S3-CAM</text>
+  <text x="1012" y="189" class="s">small board + OTG base, on gripper</text>
+  <rect x="1000" y="222" width="225" height="52" rx="6" class="dev"/>
+  <text x="1012" y="244" class="h">USB webcam</text>
+  <text x="1012" y="262" class="s">backup / auxiliary view</text>
+  <rect x="1000" y="300" width="225" height="58" rx="6" class="dev"/>
+  <text x="1012" y="322" class="h">RGB status LED</text>
+  <text x="1012" y="342" class="s">common cathode · 3 × 330 Ω series</text>
+
+  <rect x="1000" y="430" width="225" height="120" rx="6" class="dev"/>
+  <text x="1012" y="452" class="h">4 × MG996R arm servos</text>
+  <text x="1012" y="474" class="t">CH0 base (yaw)</text>
+  <text x="1012" y="492" class="t">CH1 shoulder</text>
+  <text x="1012" y="510" class="t">CH2 elbow</text>
+  <text x="1012" y="528" class="t">CH3 gripper</text>
+
+  <rect x="1000" y="600" width="225" height="130" rx="6" class="dev"/>
+  <text x="1012" y="622" class="h">4 × drive motors (4WD)</text>
+  <text x="1012" y="644" class="t">M1 front-left  · TT gear</text>
+  <text x="1012" y="662" class="t">M2 rear-left   · TT motor</text>
+  <text x="1012" y="680" class="t">M3 rear-right  · TT motor</text>
+  <text x="1012" y="698" class="t">M4 front-right · TT gear</text>
+  <text x="1012" y="718" class="s">polarity set by MAP after wiring_test.py</text>
+
+  <rect x="1000" y="760" width="225" height="55" rx="6" class="dev"/>
+  <text x="1012" y="782" class="h">HC-SR04 ultrasonic</text>
+  <text x="1012" y="802" class="s">front centre, facing forward</text>
+
+  <rect x="1000" y="850" width="225" height="135" rx="6" class="dev"/>
+  <text x="1012" y="872" class="h">5 × inductive proximity</text>
+  <text x="1012" y="890" class="s">M12 · NPN · NO · 4 mm · 6–36 V</text>
+  <text x="1012" y="908" class="t">brown ← 20 V bus</text>
+  <text x="1012" y="926" class="t">blue  → GND (star point)</text>
+  <text x="1012" y="944" class="t">black → diode → UNO pin</text>
+  <text x="1012" y="966" class="s">P1–P4 corners facing down · P5 front</text>
+
+  <!-- ===================== LEGEND ===================== -->
+  <rect x="1250" y="72" width="230" height="226" rx="6" class="box"/>
+  <text x="1262" y="94" class="h">Legend</text>
+  <path d="M1262 114 H1300" class="w20"/><text x="1310" y="118" class="t">20 V bus</text>
+  <path d="M1262 138 H1300" class="w5"/><text x="1310" y="142" class="t">5.1 V Pi rail</text>
+  <path d="M1262 162 H1300" class="w6"/><text x="1310" y="166" class="t">6.0 V servo rail</text>
+  <path d="M1262 186 H1300" class="w7"/><text x="1310" y="190" class="t">7.4 V motor rail</text>
+  <path d="M1262 210 H1300" class="usb"/><text x="1310" y="214" class="t">USB cable</text>
+  <path d="M1262 234 H1300" class="i2c"/><text x="1310" y="238" class="t">I²C bus</text>
+  <path d="M1262 258 H1300" class="sig"/><text x="1310" y="262" class="t">logic / sensor signal</text>
+  <text x="1262" y="286" class="s">GND: star point, not drawn</text>
+
+  <!-- ===================== CHASSIS TOP VIEW ===================== -->
+  <text x="1365" y="345" text-anchor="middle" class="h">Placement (top view)</text>
+  <text x="1365" y="368" text-anchor="middle" class="t">▲ FRONT</text>
+  <rect x="1300" y="380" width="130" height="190" rx="10" fill="#eceff1" stroke="#455a64" stroke-width="1.5"/>
+  <rect x="1280" y="392" width="18" height="46" rx="3" fill="#37474f"/>
+  <rect x="1280" y="512" width="18" height="46" rx="3" fill="#37474f"/>
+  <rect x="1432" y="512" width="18" height="46" rx="3" fill="#37474f"/>
+  <rect x="1432" y="392" width="18" height="46" rx="3" fill="#37474f"/>
+  <text x="1262" y="420" class="s">M1</text>
+  <text x="1262" y="540" class="s">M2</text>
+  <text x="1455" y="540" class="s">M3</text>
+  <text x="1455" y="420" class="s">M4</text>
+  <rect x="1335" y="381" width="40" height="9" fill="#1565c0"/>
+  <text x="1380" y="390" class="s">US</text>
+  <circle cx="1352" cy="402" r="5" fill="#2e7d32"/>
+  <text x="1360" y="406" class="s">P5</text>
+  <circle cx="1314" cy="396" r="6" fill="#2e7d32"/>
+  <text x="1306" y="416" class="s">P1</text>
+  <circle cx="1416" cy="396" r="6" fill="#2e7d32"/>
+  <text x="1405" y="416" class="s">P2</text>
+  <circle cx="1314" cy="555" r="6" fill="#2e7d32"/>
+  <text x="1306" y="545" class="s">P3</text>
+  <circle cx="1416" cy="555" r="6" fill="#2e7d32"/>
+  <text x="1405" y="545" class="s">P4</text>
+  <rect x="1392" y="426" width="16" height="12" fill="#8e8e8e"/>
+  <text x="1384" y="451" class="s">CAM</text>
+  <circle cx="1365" cy="480" r="24" fill="#ffffff" stroke="#7b1fa2" stroke-width="2"/>
+  <text x="1365" y="484" text-anchor="middle" class="s">ARM</text>
+  <text x="1365" y="590" text-anchor="middle" class="s">footprint ≤ 20 × 16 cm · not to scale</text>
+  <text x="1365" y="606" text-anchor="middle" class="s">P1–P4 face down · P5 + US face forward</text>
+
+  <!-- ===================== PROXIMITY INPUT DETAIL ===================== -->
+  <rect x="20" y="480" width="235" height="255" rx="6" class="note"/>
+  <text x="32" y="502" class="h">Proximity input (× 5)</text>
+  <text x="40" y="530" class="s" fill="#c62828">+20 V (brown)</text>
+  <path d="M85 536 V560" class="w20"/>
+  <rect x="40" y="560" width="90" height="56" rx="4" class="dev"/>
+  <text x="85" y="584" text-anchor="middle" class="t">sensor</text>
+  <text x="85" y="600" text-anchor="middle" class="s">NPN NO</text>
+  <path d="M85 616 V640" class="blk"/>
+  <text x="94" y="640" class="s">GND (blue)</text>
+  <path d="M75 642 H95 M79 647 H91 M83 652 H87" class="blk"/>
+  <path d="M130 588 H158" class="blk"/>
+  <text x="132" y="580" class="s">black</text>
+  <polygon points="182,578 182,598 162,588" fill="#111"/>
+  <path d="M160 578 V598" class="blk"/>
+  <path d="M182 588 H222" class="sig"/>
+  <text x="138" y="630" class="s">D: cathode → sensor</text>
+  <text x="196" y="580" class="s">UNO</text>
+  <text x="32" y="672" class="s">UNO pin: INPUT_PULLUP (≈35 kΩ)</text>
+  <text x="32" y="688" class="s">metal → LOW · edge → HIGH</text>
+  <text x="32" y="704" class="s">broken wire → HIGH = edge (safe)</text>
+  <text x="32" y="720" class="s">LOW must be &lt; 1.3 V, else Schottky</text>
+
+  <!-- ===================== NOTES ===================== -->
+  <rect x="20" y="755" width="235" height="285" rx="6" class="note"/>
+  <text x="32" y="777" class="h">Notes</text>
+  <text x="32" y="798" class="s">GND star point = terminal block beside the</text>
+  <text x="32" y="813" class="s">bucks. Join: PD trigger −, all buck IN−/OUT−,</text>
+  <text x="32" y="828" class="s">Pi GND, PCA9685 GND, EXT_PWR −, sensor</text>
+  <text x="32" y="843" class="s">blue wires, HC-SR04 GND, R2.</text>
+  <text x="32" y="866" class="s">Set every buck output with a multimeter</text>
+  <text x="32" y="881" class="s">BEFORE connecting any load.</text>
+  <text x="32" y="904" class="s">100 nF ceramic at each buck output.</text>
+  <text x="32" y="919" class="s">Never power the Pi from GPIO 5 V and its</text>
+  <text x="32" y="934" class="s">USB-C port at the same time.</text>
+  <text x="32" y="957" class="s">Wire: 18 AWG bus + servo rail, 20–22 AWG</text>
+  <text x="32" y="972" class="s">motors, 24–26 AWG signals.</text>
+  <text x="32" y="995" class="s">Old 20k/10k battery divider: REMOVE</text>
+  <text x="32" y="1010" class="s">(would put ≈ 6.7 V on A2 at 20 V).</text>
+</svg>

@@ -22,7 +22,8 @@ class RobotController:
         self.arm_ok: bool = True
         self.mission: Any = None                     # set by app.py
         self.holding = None                          # bottle number in the gripper, or None
-        self.sensors = {"dist_cm": None, "batt_v": None, "batt_pct": None, "link_age_s": None, "comms_ok": True}
+        self.sensors = {"dist_cm": None, "batt_v": None, "batt_pct": None, "link_age_s": None, "comms_ok": True,
+                        "edge_front": False, "edge_rear": False, "contact": False, "prox": None}
         self.heading_deg = 0.0                       # dead reckoning: sum of commanded turns
         self.radar = deque(maxlen=300)               # (time, heading at sample, distance)
         self.log = deque(maxlen=120)
@@ -51,19 +52,50 @@ class RobotController:
         if not b.get("enabled", True) or adc is None:
             return None, None
         v = adc / 1023.0 * 5.0 * b["divider_ratio"]
+        if b.get("mode") == "supply":            # regulated USB-PD bus: volts only, no state of charge
+            return round(v, 2), None
         per_cell = v / b["cells"]
         pct = (per_cell - b["empty_v_per_cell"]) / (b["full_v_per_cell"] - b["empty_v_per_cell"]) * 100.0
         return round(v, 2), max(0.0, min(100.0, pct))
 
+    PROX_NAMES = (("FL", 0x01), ("FR", 0x02), ("RL", 0x04), ("RR", 0x08), ("COL", 0x10))
+
+    @classmethod
+    def _prox(cls, st):
+        """Decode firmware 2.1 proximity bits: corners without metal = table edge; COL with metal = column contact."""
+        bits, en = st.get("prox"), st.get("prox_en")
+        if bits is None or not en:
+            return {"edge_front": False, "edge_rear": False, "contact": False, "prox": None}
+        bits, en = int(bits), int(en)
+        no_metal = ~bits & en
+        return {"edge_front": bool(no_metal & 0x03), "edge_rear": bool(no_metal & 0x0C),
+                "contact": bool(en & 0x10 and bits & 0x10),
+                "prox": {n: ("off" if not en & b else ("metal" if bits & b else "none")) for n, b in cls.PROX_NAMES}}
+
     def _sensor_loop(self):
         low_warned = False
+        supply_warned = False
         while self._run:
             st = self.link.status()
             age = st.get("age_s")
             dist = st.get("dist_cm")
             v, pct = self._battery(st.get("batt_adc"))
             comms = (age is not None and age < self.cfg["safety"]["comms_watchdog_s"]) or self.link.simulated
-            self.sensors.update(dist_cm=dist, batt_v=v, batt_pct=pct, link_age_s=age, comms_ok=comms)
+            self.sensors.update(dist_cm=dist, batt_v=v, batt_pct=pct, link_age_s=age, comms_ok=comms, **self._prox(st))
+            b = self.cfg["battery"]
+            if b.get("mode") == "supply" and b.get("enabled", True) and v is not None and comms:
+                if v < float(b.get("supply_min_v", 17.0)):
+                    if not supply_warned:
+                        supply_warned = True
+                        self.say(f"Supply voltage low ({v:.1f} V) - power bank sagging or nearly empty", "error")
+                        self.memory.event("safety", {"rule": "supply_low", "v": v}, "error")
+                        self.light.set("low_battery")
+                        self.link.stop()
+                        self.emit("supply_low")
+                        if self.mission is not None and self.mission.state not in ("IDLE", "PAUSED", "COMPLETE", "FAILED"):
+                            self.mission.pause("supply voltage low")
+                else:
+                    supply_warned = False
             if st.get("estop") and not self.guard.estop:       # the firmware latched an e-stop on its own
                 self.emergency_stop("Arduino reported an emergency stop")
             if not comms and not self.guard.estop:
@@ -205,7 +237,14 @@ class RobotController:
             self.moving = False
             self.last_motion_end = time.time()
             self.light.set("estop" if self.guard.estop else "stopped")
-        done = 1.0 if reason in ("time", "MOVE_DONE", "done") else (0.5 if reason == "obstacle" else 0.0)
+        if reason == "contact":                 # front sensor touching the steel column: treat as an obstacle
+            self.say("Front sensor is touching the column", "warn")
+            reason = "obstacle"
+        if reason == "edge":
+            self.say(f"Table edge detected - {direction} drive stopped", "error")
+            self.memory.event("safety", {"rule": "table_edge", "direction": direction}, "error")
+            self.emit("edge")
+        done = 1.0 if reason in ("time", "MOVE_DONE", "done") else (0.5 if reason in ("obstacle", "edge") else 0.0)
         if reason == "obstacle" and before is not None and before < 150:
             # stopped early by the obstacle limit: the ultrasonic tells how far we actually went
             after = self.link.status().get("dist_cm")
@@ -223,6 +262,8 @@ class RobotController:
         if reason == "obstacle":
             self.emit("obstacle")
         self._radar_sample()
+        if reason == "edge":
+            return {"ok": False, "reason": "edge: table edge detected"}
         return {"ok": reason not in ("refused", "estop", "timeout"), "reason": reason}
 
     def stop(self):
@@ -426,6 +467,12 @@ class RobotController:
             "mode": self.mode, "estop": self.guard.estop, "estop_reason": self.guard.estop_reason,
             "dist_cm": self.sensors["dist_cm"], "battery_pct": self.sensors["batt_pct"],
             "battery_v": self.sensors["batt_v"], "comms_ok": self.sensors["comms_ok"],
+            "power_mode": self.cfg["battery"].get("mode", "battery"),
+            "supply_ok": (self.sensors["batt_v"] is None
+                          or self.sensors["batt_v"] >= float(self.cfg["battery"].get("supply_min_v", 17.0))),
+            "prox": self.sensors.get("prox"),
+            "edge": {"front": self.sensors.get("edge_front", False), "rear": self.sensors.get("edge_rear", False),
+                     "contact": self.sensors.get("contact", False)},
             "holding": self.holding, "moving": self.moving, "light": self.light.state,
             "light_rgb": [round(c, 2) for c in self.light.rgb], "arm": self.arm.snapshot(),
             "heading_deg": round(self.heading_deg % 360, 1),

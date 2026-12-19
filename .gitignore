@@ -76,4 +76,8 @@ CLAUDE.md
 GEMINI.md
 AGENT.md
 
-
+# ESP-IDF (esp32/*)
+esp32/*/build/
+esp32/*/managed_components/
+esp32/*/sdkconfig
+esp32/*/sdkconfig.old

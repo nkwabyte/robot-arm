@@ -136,3 +136,13 @@ def test_disabled_monitor_never_reports():
         assert _pulse(m, f, f.copy(), 60, 60).ok
     assert m.number_conflict([_b(3, 4.0), _b(5, 1.0)], 3, 0.0, "APPROACH", "bottle").ok
     assert m.platform_check(1.0, "DROP").ok
+
+
+def test_number_conflict_ignores_neighbours_of_a_workbench_spot():
+    m, _ = _mon()
+    target = {"stable_number": 5, "bearing_deg": 1.5, "vote_share": 1.0, "source": "workbench"}
+    neighbour = {"stable_number": 25, "bearing_deg": 0.2, "vote_share": 1.0, "source": "workbench"}
+    assert m.number_conflict([target, neighbour], 5, 0.0, "TRANSPORT", "slot").ok
+    # an OCR-read slot in the same situation is still treated as a possible misread
+    ocr = [dict(target, source=None), dict(neighbour, source=None)]
+    assert not m.number_conflict(ocr, 5, 0.0, "TRANSPORT", "slot").ok

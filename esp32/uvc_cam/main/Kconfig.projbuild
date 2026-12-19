@@ -1,0 +1,106 @@
+menu "FEF-AI 4SD camera"
+
+    choice FEF_CAM_PINMAP
+        prompt "Camera pin map"
+        default FEF_CAM_PINMAP_AUTO
+        help
+            Which GPIOs the camera connector uses. AUTO tries the known maps in order at boot and keeps the
+            first one whose sensor answers; the serial log prints which one it found. Once a board is
+            identified you can select its map directly.
+
+        config FEF_CAM_PINMAP_AUTO
+            bool "Auto-detect (try the known maps)"
+        config FEF_CAM_PINMAP_FREENOVE
+            bool "Freenove / GOOUUU ESP32-S3-CAM (same as ESP32-S3-EYE)"
+        config FEF_CAM_PINMAP_XIAO
+            bool "Seeed XIAO ESP32S3 Sense"
+        config FEF_CAM_PINMAP_CUSTOM
+            bool "Custom (enter the pins below)"
+    endchoice
+
+    if FEF_CAM_PINMAP_CUSTOM
+        config FEF_CAM_PIN_PWDN
+            int "PWDN pin (-1 = not connected)"
+            range -1 48
+            default -1
+        config FEF_CAM_PIN_RESET
+            int "RESET pin (-1 = not connected)"
+            range -1 48
+            default -1
+        config FEF_CAM_PIN_XCLK
+            int "XCLK pin"
+            range 0 48
+            default 15
+        config FEF_CAM_PIN_SIOD
+            int "SIOD / SDA pin"
+            range 0 48
+            default 4
+        config FEF_CAM_PIN_SIOC
+            int "SIOC / SCL pin"
+            range 0 48
+            default 5
+        config FEF_CAM_PIN_D0
+            int "D0 / Y2 pin"
+            range 0 48
+            default 11
+        config FEF_CAM_PIN_D1
+            int "D1 / Y3 pin"
+            range 0 48
+            default 9
+        config FEF_CAM_PIN_D2
+            int "D2 / Y4 pin"
+            range 0 48
+            default 8
+        config FEF_CAM_PIN_D3
+            int "D3 / Y5 pin"
+            range 0 48
+            default 10
+        config FEF_CAM_PIN_D4
+            int "D4 / Y6 pin"
+            range 0 48
+            default 12
+        config FEF_CAM_PIN_D5
+            int "D5 / Y7 pin"
+            range 0 48
+            default 18
+        config FEF_CAM_PIN_D6
+            int "D6 / Y8 pin"
+            range 0 48
+            default 17
+        config FEF_CAM_PIN_D7
+            int "D7 / Y9 pin"
+            range 0 48
+            default 16
+        config FEF_CAM_PIN_VSYNC
+            int "VSYNC pin"
+            range 0 48
+            default 6
+        config FEF_CAM_PIN_HREF
+            int "HREF pin"
+            range 0 48
+            default 7
+        config FEF_CAM_PIN_PCLK
+            int "PCLK pin"
+            range 0 48
+            default 13
+    endif
+
+    config FEF_CAM_XCLK_HZ
+        int "Camera XCLK frequency (Hz)"
+        range 8000000 24000000
+        default 20000000
+
+    config FEF_CAM_JPEG_QUALITY
+        int "JPEG quality at 640x480 (lower = better image, bigger frames)"
+        range 6 40
+        default 12
+
+    config FEF_CAM_VFLIP
+        bool "Flip image vertically (camera mounted upside down)"
+        default n
+
+    config FEF_CAM_HMIRROR
+        bool "Mirror image horizontally"
+        default n
+
+endmenu

@@ -248,6 +248,63 @@ class WorkbenchOverlay:
             return None
         return self.project_point(node["u"], node["v"])
 
+    def slot_markers(self, frame_w: int, frame_h: int, marker_cm: float = 6.0, p2w=None,
+                     margin: float = 1.0) -> list[dict]:
+        """Workbench spots as mission slot `markers` (same dict shape the other detectors produce).
+
+        Spot identity comes from the locked map registration, not from OCR, so every spot is reported with
+        full confidence (`source="workbench"`). Spots slightly outside the picture are kept (planar
+        extrapolation, up to `margin` x the frame size) so TRANSPORT can turn toward a spot it cannot see yet.
+        The box is a `marker_cm`-wide square around the spot; its pixel width gives the range estimate
+        (VisionSystem._geometry) unless the floor calibration `p2w` measures it directly.
+        """
+        if not self.locked or self.H is None or not self.nodes:
+            return []
+        grid = self.data.get("grid") or {}
+        px_per_cm = float(grid.get("dx_px", 87.88)) / float(self.data.get("grid_pitch_cm", 10.0))
+        half = 0.5 * float(marker_cm) * px_per_cm
+        ids = list(self.nodes.keys())
+        offs = ((0.0, 0.0), (-half, 0.0), (half, 0.0), (0.0, -half), (0.0, half))
+        src = np.array([[self.nodes[i]["u"] + du, self.nodes[i]["v"] + dv, 1.0]
+                        for i in ids for du, dv in offs], dtype=np.float64)
+        P = (src @ self.H.T).reshape(len(ids), len(offs), 3)
+        w = P[:, :, 2]
+        safe_w = np.where(np.abs(w) < 1e-9, 1e-9, w)
+        xy = P[:, :, :2] / safe_w[:, :, None]
+        # findHomography's overall sign is arbitrary: points in front of the camera share the sign of the
+        # spots that project inside the frame (the stickers the lock was fitted on)
+        cx, cy = xy[:, 0, 0], xy[:, 0, 1]
+        inside = (cx >= 0) & (cx < frame_w) & (cy >= 0) & (cy < frame_h)
+        if not inside.any():
+            return []
+        sign = 1.0 if np.median(w[inside, 0]) > 0 else -1.0
+        out = []
+        for k, nid in enumerate(ids):
+            if not np.all(w[k] * sign > 0):
+                continue                                    # behind the camera
+            x, y = float(cx[k]), float(cy[k])
+            if not (-margin * frame_w <= x <= (1 + margin) * frame_w and -margin * frame_h <= y <= (1 + margin) * frame_h):
+                continue
+            bw = max(2.0, float(np.hypot(*(xy[k, 2] - xy[k, 1]))))
+            bh = max(2.0, float(np.hypot(*(xy[k, 4] - xy[k, 3]))))
+            rng = None
+            if p2w is not None and getattr(p2w, "H", None) is not None:
+                try:
+                    wx, wy = p2w.map(x, y)
+                    if wy > 0:
+                        rng = round(float(math.hypot(wx, wy)), 1)
+                except Exception:
+                    rng = None
+            out.append({
+                "id": int(nid), "number": int(nid), "stable_number": int(nid), "number_conf": 1.0,
+                "vote_share": 1.0, "hits": 99, "source": "workbench", "group": self.nodes[nid].get("group"),
+                "in_view": bool(inside[k]),
+                "box": [int(round(x - bw / 2)), int(round(y - bh / 2)), int(round(x + bw / 2)), int(round(y + bh / 2))],
+                "spot_px": [round(x, 1), round(y, 1)],
+                "range_cm_est": rng,
+            })
+        return out
+
     def draw_overlay(self, frame: np.ndarray, target_id: int | None = None,
                      show_all_ids: bool = False) -> np.ndarray:
         """Draw the projected `workbench-format.png` grid, edge spots, cylinder ring & target bullseye."""

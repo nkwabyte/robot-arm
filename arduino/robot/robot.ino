@@ -1,9 +1,10 @@
 /*
-  FEF-AI 4SD ROBOT - Arduino UNO firmware v2.0
+  FEF-AI 4SD ROBOT - Arduino UNO firmware v2.1
   ----------------------------------------------------------------------------------------------
   Role: hardware controller behind the Raspberry Pi. Drives four DC motors (HW-130 / L293D
   motor shield), samples the HC-SR04 ultrasonic sensor non-blockingly via PCINT9 (A1), filters
-  battery ADC (A2), and enforces independent safety limits and hardware watchdog protection.
+  the supply-sense ADC (A2), reads 5 inductive proximity sensors (4 table-edge + 1 column
+  contact), and enforces independent safety limits and hardware watchdog protection.
   Arm servos are NOT on this board — they run from the Pi PCA9685 over I2C (0x40).
 
   Library:  "Adafruit Motor Shield library" (AFMotor.h) -> Arduino IDE: Sketch > Include Library
@@ -17,7 +18,16 @@
      TRIM <a b c d>        -> per-motor PWM trim scale 0.50..1.25 (or 50..125 %)
      MOT <n> <s> <ms>      -> raw single-motor wiring test (1..4, bypasses MAP/ramp)
      LIM <cm>              -> forward obstacle limit (clamped 5.0..60.0 cm)
+     PRX <mask>            -> enable proximity sensors, bit0..4 = FL FR RL RR COL (0..31, default 0)
      STOP | ESTOP | CLEAR  -> halt / latch E-stop / clear latch
+
+  Proximity sensors (v2.1, NPN NO inductive, each via a diode, pin INPUT_PULLUP):
+     LOW = metal under/in front of the sensor, HIGH = no metal (edge) or broken wire (fail-safe).
+     FL D2, FR D9, RL D10, RR A3 point down at the table; COL A4 points forward at the column.
+     Front edge (FL|FR) or column contact -> no forward motion; rear edge (RL|RR) -> no reverse;
+     any edge -> no pivot turn. A move that becomes unsafe stops at once (no ramp) and reports
+     {"event":"EDGE","prox":<bits>} or {"event":"CONTACT","prox":<bits>}. MOT (wheels-lifted
+     wiring test) ignores the sensors.
 */
 
 #include <AFMotor.h>
@@ -29,7 +39,15 @@
 // ---- wiring / configuration ------------------------------------------------------------------
 const uint8_t TRIG_PIN = A0;
 const uint8_t ECHO_PIN = A1;                 // PC1 / PCINT9
-const uint8_t BATT_PIN = A2;
+const uint8_t BATT_PIN = A2;              // 20 V bus via 47k/10k divider (supply sense)
+
+// Proximity sensors: bit order FL, FR, RL, RR, COL
+const uint8_t PROX_PINS[5] = {2, 9, 10, A3, A4};
+const uint8_t PROX_FL = 0x01, PROX_FR = 0x02, PROX_RL = 0x04, PROX_RR = 0x08, PROX_COL = 0x10;
+const uint8_t PROX_FRONT_EDGE = PROX_FL | PROX_FR;
+const uint8_t PROX_REAR_EDGE  = PROX_RL | PROX_RR;
+const unsigned long PROX_PERIOD_MS = 2UL;  // sample period
+const uint8_t PROX_DEBOUNCE        = 3;    // consecutive equal samples (~6 ms)
 
 AF_DCMotor motor1(1), motor2(2), motor3(3), motor4(4);
 AF_DCMotor *motors[4] = {&motor1, &motor2, &motor3, &motor4};
@@ -48,7 +66,7 @@ const unsigned long SONAR_TIMEOUT_MS = 15UL; // ~2.5 m max echo wait (non-blocki
 const unsigned long RAMP_STEP_MS   = 10UL;   // slew-rate update period
 const int RAMP_DELTA               = 30;     // max PWM change per 10 ms (~70 ms 0->200)
 const unsigned long BATT_PERIOD_MS = 50UL;
-const char FW_NAME[]               = "robot 2.0";
+const char FW_NAME[]               = "robot 2.1";
 
 // ---- PCINT9 (A1) non-blocking echo state -----------------------------------------------------
 volatile bool          echoHigh      = false;
@@ -85,6 +103,12 @@ float distFiltered   = -1.0f;
 float distLatest     = -1.0f;
 
 int   battAdcFiltered = 0;
+
+uint8_t proxEnabled  = 0;                    // PRX mask, set by the Pi at start-up
+uint8_t proxMetal    = 0;                    // debounced: bit set = metal detected
+uint8_t proxRawPrev  = 0;
+uint8_t proxStable   = 0;
+unsigned long lastProxMs = 0;
 char  lineBuf[64];
 uint8_t lineLen      = 0;
 bool  lineDrop       = false;
@@ -195,6 +219,48 @@ bool obstacleAhead() {
   return distFiltered >= 0.0f && distFiltered < activeLimit();
 }
 
+// ---- proximity helpers -----------------------------------------------------------------------
+void updateProx(unsigned long now) {
+  if (now - lastProxMs < PROX_PERIOD_MS) return;
+  lastProxMs = now;
+  uint8_t raw = 0;
+  for (uint8_t i = 0; i < 5; i++) {
+    if (digitalRead(PROX_PINS[i]) == LOW) raw |= (uint8_t)(1 << i);
+  }
+  if (raw == proxRawPrev) {
+    if (proxStable < PROX_DEBOUNCE) proxStable++;
+    if (proxStable >= PROX_DEBOUNCE) proxMetal = raw;
+  } else {
+    proxRawPrev = raw;
+    proxStable = 1;
+  }
+}
+
+// enabled corner sensors that see no metal (= table edge, or a broken wire)
+uint8_t edgeBits() { return (uint8_t)(~proxMetal & proxEnabled & (PROX_FRONT_EDGE | PROX_REAR_EDGE)); }
+bool columnContact() { return (proxEnabled & PROX_COL) && (proxMetal & PROX_COL); }
+
+// 0 = allowed, 1 = blocked by an edge, 2 = blocked by column contact
+uint8_t proxBlocks(int l, int r) {
+  bool fwd = (l > 0 && r >= 0) || (r > 0 && l >= 0);
+  bool back = (l < 0 && r <= 0) || (r < 0 && l <= 0);
+  uint8_t edge = edgeBits();
+  if (fwd) {
+    if (edge & PROX_FRONT_EDGE) return 1;
+    if (columnContact()) return 2;
+    return 0;
+  }
+  if (back) return (edge & PROX_REAR_EDGE) ? 1 : 0;
+  if (l != 0 || r != 0) return edge ? 1 : 0;   // pivot: every corner sweeps outward
+  return 0;
+}
+
+void sendEventProx(uint8_t why) {
+  Serial.print(why == 2 ? F("{\"event\":\"CONTACT\",\"prox\":") : F("{\"event\":\"EDGE\",\"prox\":"));
+  Serial.print(proxMetal);
+  Serial.println('}');
+}
+
 // ---- JSON telemetry --------------------------------------------------------------------------
 void sendAck(const char *cmd, bool ok, const char *err = NULL) {
   Serial.print(F("{\"ack\":\""));
@@ -227,6 +293,10 @@ void sendStatus() {
   Serial.print(curRight);
   Serial.print(F(",\"limit_cm\":"));
   Serial.print(limitCm, 1);
+  Serial.print(F(",\"prox\":"));
+  Serial.print(proxMetal);
+  Serial.print(F(",\"prox_en\":"));
+  Serial.print(proxEnabled);
   Serial.print(F(",\"up_ms\":"));
   Serial.print(millis());
   Serial.println('}');
@@ -263,6 +333,9 @@ void handleDrive(const char *args) {
   ms = constrain(ms, 0L, (long)MAX_MOVE_MS);
   bool forward = (l > 0 && r >= 0) || (r > 0 && l >= 0);
   if (forward && obstacleAhead()) { sendAck("DRV", false, "OBSTACLE"); return; }
+  uint8_t pb = proxBlocks((int)l, (int)r);
+  if (pb == 1) { sendAck("DRV", false, "EDGE"); return; }
+  if (pb == 2) { sendAck("DRV", false, "CONTACT"); return; }
 
   targetLeft = (int)l;
   targetRight = (int)r;
@@ -323,6 +396,14 @@ void handleLimit(const char *args) {
   sendAck("LIM", true);
 }
 
+void handleProx(const char *args) {
+  char *end;
+  long m = strtol(args, &end, 10);
+  if (end == args || m < 0 || m > 31) { sendAck("PRX", false, "BAD_ARGS"); return; }
+  proxEnabled = (uint8_t)m;
+  sendAck("PRX", true);
+}
+
 void handleMotorTest(const char *args) {
   char *end;
   long n = strtol(args, &end, 10);
@@ -375,6 +456,8 @@ void handleLine(char *line) {
     handleMap(line + 4);
   } else if (strncmp(line, "TRIM ", 5) == 0) {
     handleTrim(line + 5);
+  } else if (strncmp(line, "PRX ", 4) == 0) {
+    handleProx(line + 4);
   } else if (strncmp(line, "MOT ", 4) == 0) {
     handleMotorTest(line + 4);
   } else {
@@ -412,6 +495,7 @@ void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   digitalWrite(TRIG_PIN, LOW);
+  for (uint8_t i = 0; i < 5; i++) pinMode(PROX_PINS[i], INPUT_PULLUP);
 
   // Enable Pin Change Interrupt on A1 (PCINT9 / PC1)
   PCICR  |= _BV(PCIE1);
@@ -434,6 +518,7 @@ void loop() {
   unsigned long now = millis();
 
   updateSonar(now);
+  updateProx(now);
   updateRamp(now);
 
   if (now - lastBattMs >= BATT_PERIOD_MS) {
@@ -444,7 +529,11 @@ void loop() {
 
   if (moving) {
     bool forward = !motorTestMode && ((targetLeft > 0 && targetRight >= 0) || (targetRight > 0 && targetLeft >= 0));
-    if (forward && obstacleAhead()) {
+    uint8_t pb = motorTestMode ? 0 : proxBlocks(targetLeft, targetRight);
+    if (pb) {
+      stopMotors();                          // immediate: no slew ramp at a table edge
+      sendEventProx(pb);
+    } else if (forward && obstacleAhead()) {
       stopMotors();
       sendEventObstacle();
     } else if ((long)(now - moveEndMs) >= 0) {

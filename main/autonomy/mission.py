@@ -256,7 +256,14 @@ class Mission:
 
     def _track_nav(self, r):
         """Navigation-error safety rule: several drive pulses in a row that fail for a reason other than an
-        obstacle (link timeout, refused, Arduino error) -> stop and pause instead of driving blind."""
+        obstacle (link timeout, refused, Arduino error) -> stop and pause instead of driving blind.
+        Table edge (proximity sensors) -> pause at once: autonomous recovery next to a drop is not attempted."""
+        if str(r.get("reason", "")).startswith("edge"):
+            self.nav_fail = 0
+            self.ctrl.stop()
+            self.ctrl.say("Table edge detected - mission paused. Drive the robot back onto the table, then resume.", "error")
+            self.pause("table edge")
+            return r
         if str(r.get("reason", "")).startswith("obstacle"):
             r = dict(r, reason="obstacle")         # firmware stop or validator refusal: an obstacle, not a fault
         if r.get("ok") or r.get("reason") == "obstacle":

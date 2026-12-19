@@ -12,7 +12,7 @@ from .autonomy.planner import AIPlanner, to_controller_action
 from .core.memory import Memory
 from .core.registry import ObjectRegistry
 from .core.safety import SafetyGuard
-from .core.settings import resolve
+from .core.settings import prox_mask, resolve
 from .hardware.arm import ArmController
 from .hardware.pca9685 import NullPCA9685, PCA9685
 from .hardware.rgb_light import StatusLight
@@ -56,6 +56,14 @@ class Robot:
                 link.set_motor_trim(cfg["motors"].get("trim", [1.0, 1.0, 1.0, 1.0]))
             except LinkError as exc:
                 print(f"[drive] NOTE: motor TRIM not applied ({exc}); upgrade to arduino/robot 2.0 to enable trim.")
+            mask = prox_mask(cfg)
+            try:
+                link.set_proximity(mask)
+                print(f"[safety] proximity sensors enabled: mask {mask}" if mask else
+                      "[safety] proximity sensors DISABLED (config proximity.enabled = false)")
+            except LinkError as exc:
+                print(f"[safety] WARNING: proximity sensors not configured ({exc}). Flash arduino/robot/robot.ino "
+                      "2.1 - without it the table-edge stop is inactive.")
             try:
                 p = cfg["pca9685"]
                 pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])
@@ -98,6 +106,8 @@ class Robot:
                 self.workbench = WorkbenchOverlay(mp, max_reproj_px=float(wb_cfg.get("max_reproj_px", 4.0)))
         if self.workbench is not None:
             self.feed.post_annotate = self._annotate_workbench
+            if not self.simulated:
+                self.vision.workbench = self.workbench      # vial mode: slots come from the map registration
         self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
         self.mission = Mission(cfg, self.ctrl, self.feed, self.memory, self.registry, self.nav)
         self.mission.targeting = self.targeting
@@ -204,8 +214,8 @@ class Robot:
         if not self.workbench_overlay_on or self.workbench is None:
             return img
         raw = self.feed.frame
-        if not self.simulated and raw is not None:
-            self.workbench.refine(raw)
+        if not self.simulated and raw is not None and self.vision.workbench is not self.workbench:
+            self.workbench.refine(raw)                       # (VisionSystem.inspect already refines in vial mode)
         if not self.workbench.locked and self.workbench.H is None:
             return img
         tid = self.workbench_target or (self.ctrl.holding if self.ctrl.holding and self.ctrl.holding > 0 else None)

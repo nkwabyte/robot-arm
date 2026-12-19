@@ -202,6 +202,18 @@ if [[ "$SKIP_OS" -eq 0 ]]; then
           sudo raspi-config nonint do_i2c 0 || true
         fi
       fi
+      # Pi 5 is powered by a plain 5.1 V buck (no USB-PD negotiation): allow full USB current for the
+      # ESP32-S3-CAMs and the UNO (docs/HARDWARE_BUILD.md D7).
+      BOOT_CFG=/boot/firmware/config.txt
+      [[ -f "$BOOT_CFG" ]] || BOOT_CFG=/boot/config.txt
+      if [[ -f "$BOOT_CFG" ]] && ! grep -q '^usb_max_current_enable=1' "$BOOT_CFG"; then
+        echo "[install] Setting usb_max_current_enable=1 in $BOOT_CFG (takes effect after reboot)..."
+        if [[ "$DRY_RUN" -eq 1 ]]; then
+          echo "[dry-run] echo usb_max_current_enable=1 | sudo tee -a $BOOT_CFG"
+        else
+          echo "usb_max_current_enable=1" | sudo tee -a "$BOOT_CFG" >/dev/null
+        fi
+      fi
       echo "[install] Adding $USER to hardware groups (dialout,i2c,gpio,audio,video)..."
       if [[ "$DRY_RUN" -eq 1 ]]; then
         echo "[dry-run] sudo usermod -aG dialout,i2c,gpio,audio,video $USER"

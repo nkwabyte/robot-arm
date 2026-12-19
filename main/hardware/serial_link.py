@@ -1,23 +1,29 @@
-"""USB serial link to the Arduino UNO (motor driver shield + ultrasonic + battery sense).
+"""USB serial link to the Arduino UNO (motor driver shield + ultrasonic + supply sense + proximity sensors).
 
 Protocol: one ASCII line per message, '\\n' terminated, 115200 baud.
 
   Pi -> Arduino                              Arduino -> Pi (JSON, one per line)
   ---------------------------------------    ------------------------------------------------------
   PING                                       {"ack":"PING","ok":true}
-  STATUS?                                    {"type":"status","fw":"robot 2.0","dist_cm":23.4,"batt_adc":612,
-                                              "estop":false,"moving":false,"left":0,"right":0,"limit_cm":10.0,"up_ms":1234}
+  STATUS?                                    {"type":"status","fw":"robot 2.1","dist_cm":23.4,"batt_adc":612,
+                                              "estop":false,"moving":false,"left":0,"right":0,"limit_cm":10.0,
+                                              "prox":15,"prox_en":31,"up_ms":1234}
   DRV <left> <right> <ms>                    {"ack":"DRV","ok":true}  ... later {"event":"MOVE_DONE","reason":"time"}
         left/right -255..255, ms 0..2000                                     or  {"event":"OBSTACLE","dist_cm":8.1}
+                                                                             or  {"event":"EDGE","prox":13}
+                                                                             or  {"event":"CONTACT","prox":31}
+                                             refused: {"ack":"DRV","ok":false,"err":"OBSTACLE|EDGE|CONTACT|ESTOP"}
   STOP                                       {"ack":"STOP","ok":true}
   ESTOP / CLEAR                              {"ack":"ESTOP","ok":true}  (CLEAR releases the latch)
   LIM <cm>                                   forward obstacle limit (firmware never goes below 5 cm)
   MAP <m1> <m2> <m3> <m4>                    real motor wiring, each L, L-, R or R- (firmware 1.1+)
   TRIM <t1> <t2> <t3> <t4>                   per-motor PWM scale 0.50..1.25 (firmware 2.0+)
   MOT <n> <speed> <ms>                       spin one motor alone (wiring test, firmware 1.1+)
+  PRX <mask>                                 enable proximity sensors, bit0..4 = FL FR RL RR COL (firmware 2.1+)
 
 The Arduino stops by itself when a move's time is up, when the ultrasonic distance falls below the limit
-during forward motion, and when it has not heard from the Pi for 3 s while moving.
+during forward motion, when an enabled proximity sensor reports a table edge / column contact in the direction
+of motion (firmware 2.1+), and when it has not heard from the Pi for 3 s while moving.
 """
 import json
 import threading
@@ -60,6 +66,7 @@ class ArduinoLink:
         self._saved_map = None
         self._saved_trim = None
         self._saved_limit = None
+        self._saved_prox = None
         threading.Thread(target=self._reader, daemon=True).start()
         threading.Thread(target=self._poller, daemon=True).start()
         self.send("PING")
@@ -93,6 +100,8 @@ class ArduinoLink:
                 self.send("TRIM " + " ".join(f"{float(t):.2f}" for t in self._saved_trim))
             if self._saved_limit is not None:
                 self.send(f"LIM {float(self._saved_limit):.1f}")
+            if self._saved_prox is not None:
+                self.send(f"PRX {int(self._saved_prox)}")
         except LinkError:
             pass
 
@@ -128,7 +137,8 @@ class ArduinoLink:
                         self.fw = msg.get("fw") or self.fw
                         boot_seen = True
                 self._cond.notify_all()
-            if boot_seen and (self._saved_map or self._saved_trim or self._saved_limit is not None):
+            if boot_seen and (self._saved_map or self._saved_trim or self._saved_limit is not None
+                              or self._saved_prox is not None):
                 threading.Thread(target=self._resync, daemon=True).start()
 
     def _poller(self):
@@ -164,7 +174,8 @@ class ArduinoLink:
         return s
 
     def drive(self, left, right, ms, wait=True):
-        """Run both sides for `ms`. Returns the reason the move ended: time | obstacle | stopped | estop."""
+        """Run both sides for `ms`. Returns the reason the move ended:
+        time | obstacle | edge | contact | stopped | estop | comm_timeout | timeout (or a refusal reason)."""
         t0 = time.time()
         reply = self.send(f"DRV {int(left)} {int(right)} {int(ms)}")
         if not reply.get("ok"):
@@ -175,9 +186,11 @@ class ArduinoLink:
         with self._cond:
             while time.time() < end:
                 for ev in self._events:
-                    if ev.get("event") in ("MOVE_DONE", "OBSTACLE") and ev["t"] >= t0:
+                    if ev.get("event") in ("MOVE_DONE", "OBSTACLE", "EDGE", "CONTACT") and ev["t"] >= t0:
                         self._events.remove(ev)
-                        return ev.get("reason", ev["event"].lower()) if ev["event"] == "MOVE_DONE" else "obstacle"
+                        if ev["event"] == "MOVE_DONE":
+                            return ev.get("reason", "move_done")
+                        return ev["event"].lower()
                 self._cond.wait(0.05)
         return "timeout"
 
@@ -215,6 +228,14 @@ class ArduinoLink:
         reply = self.send("TRIM " + " ".join(f"{t:.2f}" for t in self._saved_trim))
         if not reply.get("ok"):
             raise LinkError(f"Arduino refused the motor trim: {reply.get('err')}")
+        return True
+
+    def set_proximity(self, mask):
+        """Enable proximity sensors (bit0..4 = FL FR RL RR COL). Raises LinkError on firmware older than 2.1."""
+        self._saved_prox = int(mask) & 0x1F
+        reply = self.send(f"PRX {self._saved_prox}")
+        if not reply.get("ok"):
+            raise LinkError(f"Arduino refused PRX: {reply.get('err')} (firmware 2.1+ needed)")
         return True
 
     def test_motor(self, n, speed, ms):

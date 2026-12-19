@@ -12,7 +12,7 @@
 |---|---|---|
 | **Main Compute** | **Raspberry Pi 5** (64-bit OS, Python ≥ 3.11) or Docker (`sim` / `pi`) | `OMP_NUM_THREADS=3`, `OPENBLAS_NUM_THREADS=3`, `cv2.setNumThreads(3)`; runs pure OpenCV `cv2.dnn` ONNX perception (zero PyTorch at runtime), ByteTrack, A* navigation, `SafetyGuard`, Flask SSE + REST dashboard, and voice/LLM |
 | **Low-Level MCU** | **Arduino UNO** (`robot 2.0` — [`arduino/robot/robot.ino`](../arduino/robot/robot.ino)) + **HW-130 V0.0.4** (L293D shield) | USB serial (`/dev/ttyACM0` or `rfc2217://localhost:4000` for Wokwi, `115200` baud). Shield uses `D3–D8, D11, D12` (`AFMotor.h`) |
-| **Drive Motors** | 4WD differential chassis (`M1`–`M4`) | Mixed front TT + rear `25GA-370` DC motors calibrated at boot via `MAP` (`motors.map`) and balanced via `TRIM` (`motors.trim`, `0.50–1.25`) + `10 ms` PWM slew-rate ramp |
+| **Drive Motors** | 4WD differential chassis (`M1`–`M4`) | Four TT gear motors (D19 in `docs/HARDWARE_BUILD.md`) calibrated at boot via `MAP` (`motors.map`) and balanced via `TRIM` (`motors.trim`, `0.50–1.25`) + `10 ms` PWM slew-rate ramp |
 | **Ultrasonic** | **HC-SR04** on front bumper | `TRIG` → `A0`, `ECHO` → `A1` (`PCINT9` non-blocking interrupt capture every `30 ms`, `15 ms` timeout, ~`90 ms` 3-sample median window) |
 | **Robot Arm** | 4-DOF metal-bracket arm (`MG996R` servos) | Base yaw turntable, shoulder pitch, elbow pitch, parallel-jaw gripper |
 | **Servo Driver** | **PCA9685** 16-channel 12-bit PWM (`0x40`) | Pi I2C bus `1` (`50 Hz`, `500–2500 µs`); channels `0–3` = `base, shoulder, elbow, gripper`; synchronized proportional interpolation (`ArmController.move_to`) |

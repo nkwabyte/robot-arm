@@ -1,6 +1,6 @@
 # Arduino UNO & Motor Shield Reference
 
-Firmware source: [`arduino/robot/robot.ino`](robot/robot.ino) (`FW_NAME = "robot 2.0"`).
+Firmware source: [`arduino/robot/robot.ino`](robot/robot.ino) (`FW_NAME = "robot 2.1"`). Build wiring & decisions: [`docs/HARDWARE_BUILD.md`](../docs/HARDWARE_BUILD.md).
 
 > **Sketch Folder Rule:** Arduino IDE and `arduino-cli` require the `.ino` filename to match its parent folder (`arduino/robot/robot.ino`).
 
@@ -30,8 +30,13 @@ Because the L293D shield uses two 74HC595 shift-register outputs + 4 PWM channel
 | `D4, D7, D8, D12` | 74HC595 Latch/Clk/En/Data | Output (`M1`–`M4` dir) | Reserved by `AFMotor` |
 | `A0` (`TRIG_PIN`) | HC-SR04 Ultrasonic `TRIG` | Digital Output | Non-blocking `10 µs` trigger pulse every `30 ms` |
 | `A1` (`ECHO_PIN`) | HC-SR04 Ultrasonic `ECHO` | Digital Input (`PCINT9`) | Pin Change Interrupt (`PC1`) measures echo duration with zero CPU stall (`15 ms` timeout) |
-| `A2` (`BATT_PIN`) | Battery Voltage Sense | Analog Input (`0..1023`) | External `20 kΩ` (`V+`→`A2`) + `10 kΩ` (`A2`→`GND`) divider (`ratio = 3.0`); 8-sample EMA filtered every `50 ms` |
-| `D2, D9, D10, D13, A3–A5` | Spare GPIOs / Analog | Unused | `D9/D10` are wired on shield for `SERVO1/SERVO2` (unused here); `A4/A5` = UNO I2C |
+| `A2` (`BATT_PIN`) | **20 V supply sense** | Analog Input (`0..1023`) | `47 kΩ` (20 V bus→`A2`) + `10 kΩ` (`A2`→`GND`), ratio `5.7` (≈ 3.5 V at 20 V); 8-sample EMA every `50 ms`. ⚠️ The old `20 kΩ / 10 kΩ` battery divider must NOT be used on the 20 V bus (≈ 6.7 V on `A2`) |
+| `D2` | P1 proximity, front-left edge | Input `INPUT_PULLUP` via diode | LOW = metal (table), HIGH = edge / broken wire |
+| `D9` | P2 proximity, front-right edge | Input `INPUT_PULLUP` via diode | Signal pin of `SERVO_2` header (servos are on the PCA9685) |
+| `D10` | P3 proximity, rear-left edge | Input `INPUT_PULLUP` via diode | Signal pin of `SERVO_1` header |
+| `A3` | P4 proximity, rear-right edge | Input `INPUT_PULLUP` via diode | |
+| `A4` | P5 proximity, front column contact | Input `INPUT_PULLUP` via diode | LOW = touching the steel column |
+| `D13, A5` | Spare | Unused | |
 
 ---
 
@@ -44,11 +49,12 @@ All commands are uppercase ASCII terminated with `\n` (or `\r`). `lineBuf` capac
 | Command | Acknowledgement | Notes / Constraints |
 |---|---|---|
 | `PING` | `{"ack":"PING","ok":true}` | Startup link verification (`ArduinoLink.__init__`) |
-| `STATUS?` | `{"type":"status","fw":"robot 2.0","dist_cm":...,"batt_adc":...,"estop":...,"moving":...,"left":...,"right":...,"limit_cm":...,"up_ms":...}` | Polled every `0.2 s` (`5 Hz`); `batt_adc` is EMA-filtered; `dist_cm` is `null` when out of range |
-| `DRV <l> <r> <ms>` | `{"ack":"DRV","ok":true}` | `l`, `r` clamped `-255..255`; `ms` clamped `0..2000`. Slew-ramped (`RAMP_DELTA = 30 / 10 ms`) to avoid tipping vials. Refused if `estopLatched` (`"ESTOP"`), bad args (`"BAD_ARGS"`), or forward/arcing into `obstacleAhead()` (`"OBSTACLE"`) |
+| `STATUS?` | `{"type":"status","fw":"robot 2.1","dist_cm":...,"batt_adc":...,"estop":...,"moving":...,"left":...,"right":...,"limit_cm":...,"prox":...,"prox_en":...,"up_ms":...}` | Polled every `0.2 s` (`5 Hz`); `batt_adc` is EMA-filtered; `dist_cm` is `null` when out of range; `prox` = debounced bits with metal detected, `prox_en` = enabled mask |
+| `DRV <l> <r> <ms>` | `{"ack":"DRV","ok":true}` | `l`, `r` clamped `-255..255`; `ms` clamped `0..2000`. Slew-ramped (`RAMP_DELTA = 30 / 10 ms`) to avoid tipping vials. Refused if `estopLatched` (`"ESTOP"`), bad args (`"BAD_ARGS"`), forward/arcing into `obstacleAhead()` (`"OBSTACLE"`), toward a table edge (`"EDGE"`), or forward while the column sensor is touching (`"CONTACT"`) |
 | `MAP <m1> <m2> <m3> <m4>` | `{"ack":"MAP","ok":true}` | Assigns side & inversion per motor (`L`, `L-`, `R`, `R-`; default `L L R R`). Calls `stopMotors()` |
 | `TRIM <t1> <t2> <t3> <t4>` | `{"ack":"TRIM","ok":true}` | Per-motor PWM trim factor (`0.50..1.25` scale or `50..125` %) to match mixed front/rear motors |
 | `MOT <n> <speed> <ms>` | `{"ack":"MOT","ok":true}` | Spins raw motor `n` (`1..4`, bypassing `MAP`/ramp) at `-255..255` for `0..2000 ms` (used by `tools/wiring_test.py`) |
+| `PRX <mask>` | `{"ack":"PRX","ok":true}` | **v2.1.** Enables proximity sensors: bit0 FL, bit1 FR, bit2 RL, bit3 RR, bit4 COL (`0..31`). **Boot default `0` (all ignored)**; the Pi sends the mask from `config.json → proximity` at start-up and after every `BOOT` |
 | `LIM <cm>` | `{"ack":"LIM","ok":true}` | Validated with `strtod`; forward obstacle limit clamped between `5.0` and `60.0 cm` |
 | `STOP` | `{"ack":"STOP","ok":true}` | Immediately zeroes PWM; emits `MOVE_DONE` (`"stopped"`) if a move was active |
 | `ESTOP` | `{"ack":"ESTOP","ok":true}` | Immediately zeroes PWM, latches `estopLatched = true`, emits `MOVE_DONE` (`"estop"`) if moving |
@@ -56,10 +62,11 @@ All commands are uppercase ASCII terminated with `\n` (or `\r`). `lineBuf` capac
 
 ### Asynchronous Events & Errors (Arduino → Pi)
 
-* **Startup banner:** `{"event":"BOOT","fw":"robot 2.0"}` (`ArduinoLink` automatically re-syncs saved `MAP`, `TRIM`, and `LIM` on reconnect or `BOOT`)
+* **Startup banner:** `{"event":"BOOT","fw":"robot 2.1"}` (`ArduinoLink` automatically re-syncs saved `MAP`, `TRIM`, `LIM` and `PRX` on reconnect or `BOOT`)
 * **Move finished:** `{"event":"MOVE_DONE","reason":"time" | "stopped" | "estop" | "comm_timeout"}`
 * **Mid-move obstacle abort:** `{"event":"OBSTACLE","dist_cm":8.1}` (instant `stopMotors()`, bypasses ramp)
-* **Error codes (`"ok":false,"err":...`):** `"BAD_ARGS"`, `"ESTOP"`, `"OBSTACLE"`, `"TOO_LONG"` (line `>= 64` chars), `"UNKNOWN_COMMAND"`
+* **Mid-move table edge / column contact (v2.1):** `{"event":"EDGE","prox":13}` / `{"event":"CONTACT","prox":31}` (instant stop, bypasses ramp)
+* **Error codes (`"ok":false,"err":...`):** `"BAD_ARGS"`, `"ESTOP"`, `"OBSTACLE"`, `"EDGE"`, `"CONTACT"`, `"TOO_LONG"` (line `>= 64` chars), `"UNKNOWN_COMMAND"`
 
 ---
 
@@ -75,6 +82,8 @@ All commands are uppercase ASCII terminated with `\n` (or `\r`). `lineBuf` capac
 | `RAMP_STEP_MS` / `RAMP_DELTA` | `10 ms` / `30` | Smooth acceleration for `DRV` (~`70 ms` `0->200` PWM); bypassed on `STOP`, `ESTOP`, and `OBSTACLE` |
 | AVR Hardware Watchdog | `WDTO_2S` (`2 s`) | Resets UNO cleanly (`stopMotors()` in `setup()`) if the loop locks up; Pi `ArduinoLink` auto-resyncs on `BOOT` |
 | Latched E-Stop | `estopLatched` | Blocks all `DRV` and `MOT` commands until `CLEAR` |
+| Proximity debounce | `2 ms` × `3` samples | ~`6 ms` to accept a new sensor state |
+| Edge rules (v2.1) | `proxBlocks()` | Front edge (FL/FR) or column contact → no forward; rear edge (RL/RR) → no reverse; any edge → no pivot. `MOT` (wheels-lifted wiring test) ignores the sensors |
 
 ---
 
@@ -95,7 +104,7 @@ arduino-cli upload -p /dev/ttyACM0 --fqbn arduino:avr:uno arduino/robot
 ### Serial Smoke Test (`115200` baud, Newline `\n`)
 ```text
 PING                    -> {"ack":"PING","ok":true}
-STATUS?                 -> {"type":"status","fw":"robot 2.0","dist_cm":...,"estop":false,...}
+STATUS?                 -> {"type":"status","fw":"robot 2.1","dist_cm":...,"estop":false,...,"prox":...,"prox_en":0,...}
 TRIM 0.85 0.85 1.0 1.0  -> {"ack":"TRIM","ok":true}
 MOT 1 120 400           -> spins M1 briefly (wheels off the ground)
 ESTOP                   -> latches ESTOP (next DRV returns "err":"ESTOP")
@@ -148,6 +157,7 @@ Because Wokwi has no native graphical L293D shield widget, [`diagram.json`](robo
 |---|---|---|
 | `/dev/ttyACM0` permission denied on Pi | User lacks serial group | Run `sudo usermod -aG dialout "$USER"` and re-login (or run `./scripts/setup_pi.sh`) |
 | First `PING` fails right after USB open | Arduino UNO auto-resets via DTR (~`2 s` bootloader delay) | `ArduinoLink` sleeps `2.0 s` on connect; close other Serial Monitors holding the port |
-| Battery locks out robot on bench (`low_battery`) | `A2` floating / unwired | Wire the `20 kΩ / 10 kΩ` divider to `A2`, or set `"battery": {"enabled": false}` in `config.json` for bench tests |
+| Battery locks out robot on bench (`low_battery`) | `A2` floating / unwired | Wire the `47 kΩ / 10 kΩ` supply divider to `A2`, or set `"battery": {"enabled": false}` in `config.json` for bench tests |
+| Every `DRV` refused with `EDGE` | Sensors enabled but not seeing metal (wheels lifted, sensors unwired, or mounted too high) | For wheels-lifted bench tests set `"proximity": {"enabled": false}`; otherwise check wiring and mounting height (`docs/HARDWARE_BUILD.md` §5) |
 | Forward drives backward / pulls to one side | Mixed polarity or unequal motor speeds | Re-run `tools/wiring_test.py`, then tune `"motors": {"trim": [t1, t2, t3, t4]}` in `config.json` |
 | Random UNO resets when driving all 4 motors | Brownout on shared USB/5 V rail | Power HW-130 `EXT_PWR` strictly from battery pack, remove `PWR` jumper when USB-powered |

@@ -100,3 +100,43 @@ def test_camera_manager_single_and_dual_switching():
     assert cm2.set_active("front") == "front"
     cm2.release()
     assert cm2.sources["front"].released and cm2.sources["wrist"].released
+
+
+def test_workbench_slot_markers_from_locked_map():
+    wb = cv2.imread(str(ROOT / "data" / "assets" / "workbench.jpg"))
+    H, W = wb.shape[:2]
+    ov = WorkbenchOverlay(ROOT / "data" / "workbench_map.json", max_reproj_px=4.0)
+    assert ov.slot_markers(W, H) == []                      # nothing until the map is locked
+    assert ov.auto_lock(wb) is True
+
+    markers = {m["stable_number"]: m for m in ov.slot_markers(W, H, marker_cm=6.0)}
+    for nid in (6, 26, 105, 407, 508):
+        m = markers[nid]
+        sx, sy = ov.project_spot(nid)
+        x1, y1, x2, y2 = m["box"]
+        assert abs((x1 + x2) / 2 - sx) <= 1.0 and abs((y1 + y2) / 2 - sy) <= 1.0
+        assert m["in_view"] and m["source"] == "workbench" and m["vote_share"] == 1.0
+        assert x2 > x1 and y2 > y1
+    # perspective: a spot nearer the camera (row 5xx) looks wider than one at the radiator (row 1..11)
+    w = lambda n: markers[n]["box"][2] - markers[n]["box"][0]
+    assert w(508) > w(6)
+
+
+def test_vision_inspect_reports_workbench_slots_in_vial_mode():
+    from main.vision.system import VisionSystem
+    cfg = load_config()
+    v = cfg["vision"]
+    v["detector"] = "vial"
+    v["vial_model"] = v["vial_backup_model"] = "output/models/__missing__.onnx"   # no detector needed here
+    vs = VisionSystem(cfg)
+    wb = cv2.imread(str(ROOT / "data" / "assets" / "workbench.jpg"))
+    obs = vs.inspect(wb)
+    assert obs["markers"] == []                             # no workbench attached: unchanged behaviour
+
+    vs.workbench = WorkbenchOverlay(ROOT / "data" / "workbench_map.json", max_reproj_px=4.0)
+    obs = vs.inspect(wb)
+    slots = {m["stable_number"]: m for m in obs["markers"]}
+    assert vs.workbench.locked and 6 in slots and 407 in slots
+    s6, s407 = slots[6], slots[407]
+    assert abs(s6["bearing_deg"]) < 5                       # spot 6 is on the photo's centre line
+    assert s6["range_cm_est"] > s407["range_cm_est"] > 0    # 407 is closer to the camera than 6

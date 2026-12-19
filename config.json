@@ -179,10 +179,22 @@
     },
     "common_anode": false
   },
+  "proximity": {
+    "enabled": true,
+    "sensors": [
+      "FL",
+      "FR",
+      "RL",
+      "RR",
+      "COL"
+    ]
+  },
   "battery": {
     "enabled": true,
+    "mode": "supply",
+    "divider_ratio": 5.7,
+    "supply_min_v": 17.0,
     "cells": 2,
-    "divider_ratio": 3.0,
     "empty_v_per_cell": 3.3,
     "full_v_per_cell": 4.15
   },

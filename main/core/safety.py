@@ -121,6 +121,15 @@ class SafetyGuard:
         if ms is None:
             ms = s["pulse_ms"]
         a["ms"] = int(max(50, min(s["max_pulse_ms"], ms)))
+        # proximity sensors (firmware 2.1): the Arduino enforces the same rules; this refuses early with a reason
+        if d == "forward" and ctx.get("edge_front"):
+            return Verdict(False, "edge: table edge ahead", a)
+        if d == "back" and ctx.get("edge_rear"):
+            return Verdict(False, "edge: table edge behind", a)
+        if turning and (ctx.get("edge_front") or ctx.get("edge_rear")):
+            return Verdict(False, "edge: at the table edge - drive straight away from it before turning", a)
+        if d == "forward" and ctx.get("contact"):
+            return Verdict(False, "obstacle: front sensor touching the column", a)
         dist = ctx.get("dist_cm")
         if d == "forward" and dist is not None:
             floor = self.cfg["safety"]["approach_min_cm"] if a.get("approach") else self.cfg["safety"]["obstacle_stop_cm"]
