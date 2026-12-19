@@ -190,6 +190,9 @@ Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/
 | D17 | 2026-12-19 | **Camera firmware:** ESP-IDF project `esp32/uvc_cam` (Espressif `usb_device_uvc` + `esp32-camera`), MJPEG 640×480; auto-detects the camera pin map at boot | One firmware for all three boards; the wrist board's pin map wasn't confirmed, so the firmware tries the known maps and logs which one answered |
 | D18 | 2026-12-19 | **Cameras: the 2 GOOUUU OV5640 boards are front + wrist; the Heemol OV3660 board is the spare.** The antennas are not fitted | The Heemol board's 16 pins (5V, GND, IO46, IO45, IO42, IO1, IO21, IO14 / 3V3, IO2, IO0, GND, 3V3, U0R, U0T, EN) don't include GPIO19/20 (native USB), so it can't be a USB webcam and its baseboard is serial-only. The webcam firmware doesn't use Wi-Fi, so the antennas aren't needed (fit one before ever enabling Wi-Fi) |
 | D19 | 2026-12-19 | **Drive: 4 identical TT gear motors** (buy 2 more TT motors + matching wheels); the 25GA-370s become spares | Two coaxial 25GA-370s need ≈ 130 mm across a 100 mm deck (§14.1). Identical motors give a symmetric wheelbase, even turning, near-equal trims, and lower current for the L293D (R2) |
+| D20 | 2026-12-19 | **Edge sensors P1–P4 moved outside the wheels** onto 4 bolt-on corner outriggers at (±91, ±95) (§14.0e); robot becomes 214 × 214 mm | Inboard sensors (±88, ±39) sat 41 mm inside the tyres, so a wheel could drop off a side or angled edge before any sensor saw it |
+| D21 | 2026-12-19 | **PSB holder** moved forward to x 31.7–84.5 so it clears the bank strap (§15.4) | At the first position it sat on the strap and the arm's M4 nuts were over the J11 plug |
+| D22 | 2026-12-19 | **PSB is demo-only; the prototype is built without it.** Holder moved to its own Fusion file "PSB holder (demo)" | The custom board is to show how much simpler the wiring would be, not part of this prototype |
 
 ## 8. Open Items
 
@@ -425,13 +428,13 @@ v4 details the upper deck (§14.0b); v5 adds the arm adapter and wrist camera cr
 
 | Item | v1 value |
 |---|---|
-| Overall | **202 × 160 mm**, arm-base top at 159 mm; no part overlaps (checked in Fusion) |
+| Overall | **214 × 214 mm** since v7 (sensor outriggers; was 202 × 160 mm), arm-base top at 159 mm; no part overlaps (checked in Fusion) |
 | Decks | Two printable plates 200 × 100 × 4 mm (fit a 220 mm bed); lower deck at 52 mm, upper deck at 110 mm, six M3 standoffs: (±75, ±46) + (60, ±46) beside the arm (added in v4 to stiffen the upper deck under the arm) |
 | Lower deck | Power bank flat and central (centre at x = −7 mm, clear of the rear sensor bosses); PD trigger, fuse, switch and GND block in front of it; HC-SR04 at the front edge |
 | Under the lower deck | Four TT motors (flush with the sides, mirrored front/rear), P5 column sensor facing forward between the TT motors |
 | Hung under the upper deck | Buck2 (6 V / 8 A) under the Pi; Buck1 (5.1 V) and Buck3 (7.4 V) beside it, one each side; PCA9685 across the middle. The area under the arm is kept clear for the arm-bolt nuts (v5) |
 | Upper deck | Raspberry Pi 5 (rear), UNO + HW-130 (middle), arm base Ø 80 mm (front) |
-| Edge sensors P1–P4 | Through 12.5 mm holes in 22 mm bosses at (±88, ±39), face 2 mm above the plate, 22 mm ahead/behind the wheel contact points |
+| Edge sensors P1–P4 | **v7:** on four corner outriggers at (±91, ±95), face 2 mm above the plate: 25 mm ahead/behind the wheel contact points **and 15 mm outside the tyres** (§14.0e). v1–v6 had them inboard at (±88, ±39) |
 | Wheels | 65 × 26 mm assumed; axles at ±66 mm (symmetric wheelbase 132 mm), track 134 mm |
 
 ### 14.0 Lower deck (deck 1) — print-ready, v3 (2026-12-19)
@@ -451,7 +454,7 @@ Built on the assumed sizes; re-run the script after measuring (it rebuilds the m
 | Feature | Detail |
 |---|---|
 | Plate | 200 × 100 × 4 mm, 6 mm corner radius |
-| Edge-sensor bosses | 4 × Ø 22 mm, 4 mm high (deck 8 mm thick there), Ø 12.5 mm holes for the M12 sensors + nuts |
+| Edge-sensor bosses | Removed in v7 (sensors moved to the corner outriggers, §14.0e); 8 × Ø 3.4 mm outrigger bolt holes at (±96, ±34) and (±96, ±46) instead |
 | Power-bank cradle | 8 mm walls on both long sides and the rear, open at the front for the cables; 4 strap slots (22 × 3.5 mm) for a hook-and-loop strap |
 | Motor brackets | L brackets under the deck on the inner side of each TT motor: 37 mm wall with 2 vertical M3 slots (14 mm long, so the bolts fit whatever the real hole height is) + 10 mm flange bolted to the deck. Slot positions along the motor are **assumed** (4 and 20 mm from the axle) |
 | P5 bracket | L bracket under the front edge, horizontal Ø 12.5 mm hole, axis 12 mm below the deck |
@@ -531,6 +534,28 @@ on the bed); then the beam, ribs and tabs all start on the bed and need no suppo
 | Clearances | 4.5 mm to the front wheels; the ultrasonic beam passes above it (deck top and up); the front edge sensors stay behind it |
 
 Overall robot length is now 207 mm (rear edge −100 to bumper +107).
+
+### 14.0e Edge sensors outside the wheels — corner outriggers, v7 (2026-12-19)
+
+**Why:** with P1–P4 at (±88, ±39) they sat 41 mm *inside* the tyres (outer edge y = ±80). Straight on, a sensor
+crossed an edge 22 mm before the wheel, but at any approach angle above ≈ 28° (turning near an edge, driving along
+it) a wheel went over first. The sensors now sit beyond the wheel footprint in both directions, so a sensor always
+crosses an edge first, whatever the angle.
+
+| Feature | Detail |
+|---|---|
+| Sensor position | (±91, ±95), face 2 mm above the plate: 25 mm ahead/behind the wheel contact (x ±66), 15 mm outside the tyres (y ±80) |
+| Outrigger | Printed, one per corner, bolted on top of the lower deck corner: 6 mm pad (x 92–107, y 30–83) that passes **over** the tyre (the tyre top is below z 52 from x 92 outwards), a 4 mm wall dropping beyond the bumper end (y 83–107), and an 8 mm tab at z 34–42 with a Ø 12.5 mm hole; the sensor is clamped with its two nuts, one each side of the tab |
+| Modelled as | Sketch-based features in Fusion, component "Sensor outriggers x4 (printable)": side-profile sketch extruded 24 mm + top-view pad sketch; all sizes are user parameters `outr_*`; the other three corners are mirrors |
+| Prints | 2 × **A** (front-left P1, rear-right P4) + 2 × **B** (front-right P2, rear-left P3, mirror image); ≈ 12 cm³ each. Print on the outer side face (x = 107 face on the bed): the profile is then flat, no supports |
+| Fixing | 2 × M3 × 16 + nuts per corner (8 total) through the pad and new deck holes at (±96, ±34), (±96, ±46) |
+| Clearances | 2.5 mm outrigger-to-tyre (closest), sensor 9 mm from the tyre and 14 mm from the bumper; the front outriggers end flush with the bumper face (x 107), so the bumper still touches the column first; no interference anywhere |
+| Lower deck | The 4 sensor bosses and their M12 holes are removed (v7 features in Fusion) |
+| Cost | Robot is now **214 × 214 mm** (was 207 × 160). Check against the work table |
+| Firmware | No change: the UNO only reads the five inputs; no geometry in code |
+
+The tyre clearance uses the **assumed** 65 × 26 mm wheel; measure the real wheels (§14.2) before printing. If the
+gap is too small, raise `outr_tab_y0` and `outr_sy` together in Fusion → Change Parameters.
 
 ### 14.1 Problem found: the two rear 25GA-370 motors don't fit side by side — resolved by D19 (option C)
 
@@ -614,7 +639,23 @@ Buy the parts in `psb_bom.csv` (all common through-hole; terminals in MKDS 1,5 /
   between the rear sensor bosses, and too tall under the upper deck). Instead it lies flat, parts up, on top of the power
   bank under the front half of the upper deck (x ≈ 16–64 mm), power terminals to the rear, held with hook-and-loop
   squares. Parts must stay ≤ 17 mm tall, and the arm adapter bolts become **M4 × 14** (not × 16) so their ends clear it.
-  A printed holder isn't modelled yet.
+- **PSB is demo-only for now (2026-12-19):** the prototype is wired without the PSB (loose parts, manual Appendix E3).
+  The PSB and its holder are kept to show what a custom board would simplify. The holder was moved out of the `robot`
+  design into its own Fusion file **"PSB holder (demo)"** (same project, with its 3 sketches and 18 `psbh_*`/`psb_*`
+  parameters); `cad/stl/psb_holder.stl` stays for a demo print.
+- **PSB holder (decided 2026-12-19, now in the separate "PSB holder (demo)" file):** a printed tray that sits
+  on the power bank, moved **forward** so it clears the bank strap (strap crosses the bank top at x 9–31):
+  - Holder x 31.7–84.5, y ±37.3; board in its pocket at x ≈ 34.1–82.1 (≈ 20 mm overhang past the bank front, above
+    the PD trigger, 13.6 mm gap). Power terminals still to the rear, sensor terminals to the front.
+  - Built from a front-view sketch ("Holder front profile") extruded back 52.8 mm: 2.5 mm base on the bank, 2 mm skirts
+    reaching 10 mm down the bank sides (0.3 mm gap), board guide walls + end walls forming a pocket (0.4 mm gap), two
+    6 mm × 3 mm standoffs under H1/H2 at x 66.1 with blind 2.6 mm pilots for M3 × 6 self-tapping screws.
+  - All sizes are Fusion user parameters (`psbh_*`, `psb_*`, `bank_w`, `bank_top_z`); change them there.
+  - Checks: no interference with any part; 18.3 mm from the board top to the upper deck underside; the arm adapter's
+    M4 nuts are no longer above the board (so the J11 Dupont plug fits).
+  - ~14 cm³ PETG; prints standing on its front face (the sketched profile on the bed, 52.8 mm tall), so the skirts
+    and pocket need no supports; only the two small standoffs print sideways. Held on the bank by the skirts
+    plus two hook-and-loop squares.
 - Board was laid out from library footprints; check the bought terminal blocks and fuse holder match those footprints (pitch 5.08 / 3.5 / 22.5 mm) before ordering.
 
 ### 15.5 Assembly manual

@@ -5,7 +5,13 @@ v3 print-ready: motor walls and the P5 tab are separate bolt-on brackets, so the
 v4 detailed upper deck (deck 2): Pi 5 + UNO bosses, arm bolt circle, 6 standoffs (2 added beside the arm);
 v5 arm adapter (base-servo pocket) + wrist camera cradle; board bosses now blind pilot holes; bucks/PCA moved clear of
 the arm bolts;
-v6 front bumper: guards the front wheels, P5 senses the column through a 1.2 mm skin.
+v6 front bumper: guards the front wheels, P5 senses the column through a 1.2 mm skin;
+v7 edge sensors P1-P4 moved OUTSIDE the wheels on four bolt-on corner outriggers (a wheel could reach a side edge
+before an inboard sensor): deck-1 sensor bosses and M12 holes removed, 8 M3 outrigger bolt holes added.
+
+Since v7 the outriggers ("Sensor outriggers x4") and the PSB holder are sketch-based parametric features built directly
+in the Fusion design (user parameters outr_* / psbh_*), not by this script; this script still holds the base layout.
+If you re-run it, re-create those two from HARDWARE_BUILD.md §14 / §15.4.
 
 Run in Fusion (Utilities > Scripts and Add-Ins, or via the Fusion MCP connector). Creates a NEW unsaved design with
 the detailed lower deck, a plain upper deck and placeholder boxes for every part, so the arrangement can be checked before any part is
@@ -36,7 +42,9 @@ DIM = {
     "buck8a_l": 60, "buck8a_w": 51, "buck8a_h": 22,    # Buck2 (servo 6 V, >= 8 A)
     "arm_base_d": 80, "arm_base_h": 45, "arm_cx": 62,
     "prox_d": 12, "prox_len": 55, "prox_gap": 2,       # M12 sensor, face 2 mm above the plate
-    "prox_x": 88, "prox_y": 39,       # 22 mm ahead/behind the wheel contact; room for the M12 nut boss
+    "prox_x": 91, "prox_y": 95,       # v7: on the corner outriggers, 25 mm ahead/behind the wheel contact, 15 mm outside the tyre
+    "old_prox_x": 88, "old_prox_y": 39,                # v1-v6 boss position: still sets the cradle wall ends and the grid gaps
+    "outr_bolts": ((96, 34), (96, 46)),                # v7: M3 bolts per corner (mirrored to all four), pad + deck
     "us_w": 45, "us_h": 20, "us_t": 11, "us_lift": 5, "us_hole_d": 16.5, "us_hole_pitch": 26,
     "standoff_d": 6, "standoff_x": 75, "standoff_y": 46,
     "standoff_mid_x": 60,   # extra pair beside the arm (stiffens deck 2 under the arm load)
@@ -328,22 +336,18 @@ def deck1_detailed(d):
     L, W = d["plate_l"], d["plate_w"]
     hw = W / 2.0
     plate = rounded_plate(L, W, d["corner_r"], z0, t)
-    prox = [(sx * d["prox_x"], sy * d["prox_y"]) for sx in (1, -1) for sy in (1, -1)]
+    prox = [(sx * d["old_prox_x"], sy * d["old_prox_y"]) for sx in (1, -1) for sy in (1, -1)]   # no bosses since v7
     so = standoffs(d)
-
-    # sensor bosses on top
-    for x, y in prox:
-        add(plate, cyl((x, y, zt), (x, y, zt + d["boss_h"]), d["boss_d"]))
 
     # power-bank cradle: two long walls (stop short of the rear bosses) + rear wall; front open for the cables
     bx0 = d["bank_cx"] - d["bank_l"] / 2.0 - d["cradle_gap"]
     bx1 = d["bank_cx"] + d["bank_l"] / 2.0 + d["cradle_gap"]
     iy = d["bank_w"] / 2.0 + d["cradle_gap"]
     ct = d["cradle_t"]
-    wall_x0 = -d["prox_x"] + d["boss_d"] / 2.0 + 2
+    wall_x0 = -d["old_prox_x"] + d["boss_d"] / 2.0 + 2
     for sy in (1, -1):
         add(plate, box((wall_x0 + bx1) / 2.0, sy * (iy + ct / 2.0), zt, bx1 - wall_x0, ct, d["cradle_h"]))
-    rear_half = d["prox_y"] - d["boss_d"] / 2.0 - 1
+    rear_half = d["old_prox_y"] - d["boss_d"] / 2.0 - 1
     add(plate, box(bx0 - ct / 2.0, 0, zt, ct, 2 * rear_half, d["cradle_h"]))
 
     # ultrasonic wall on top of the front edge, two transducer holes
@@ -360,8 +364,10 @@ def deck1_detailed(d):
     for x, y in bolts:                                      # countersunk M3 for the bolt-on brackets
         cut(plate, cyl((x, y, zc0), (x, y, zt + 0.01), 3.4))
         cut(plate, TBM.createCylinderOrCone(P(x, y, zt - 1.55), mm(1.7), P(x, y, zt + 0.01), mm(3.3)))
-    for x, y in prox:
-        cut(plate, cyl((x, y, zc0), (x, y, zc1), 12.5))
+    for bx, by in d["outr_bolts"]:                          # v7: corner outrigger bolts (M3, nut under the deck)
+        for sx in (1, -1):
+            for sy in (1, -1):
+                cut(plate, cyl((sx * bx, sy * by, zc0), (sx * bx, sy * by, zc1), 3.4))
     for x, y in so:
         cut(plate, cyl((x, y, zc0), (x, y, zc1), 3.4))
     for sx_ in (-65, 20):                                   # strap slots beside the cradle

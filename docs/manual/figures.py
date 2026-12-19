@@ -125,10 +125,12 @@ def trect(ax, cx, cy, lx, ly, **kw):
 
 # DIM values used (from cad/fusion/robot_layout.py)
 D = dict(L=200, W=100, axle=66, wheel_d=65, wheel_w=26, wheel_gap=4, tt_l=70, tt_w=22.5, tt_end=11,
-         bank_l=137, bank_w=70, bank_cx=-7, prox=(88, 39), so=[(75, 46), (75, -46), (-75, 46), (-75, -46),
+         bank_l=137, bank_w=70, bank_cx=-7, prox=(91, 95), so=[(75, 46), (75, -46), (-75, 46), (-75, -46),
                                                                  (60, 46), (60, -46)],
          arm_cx=62, arm_pcd=72, pi_cx=-68, pi=(56, 85), uno_x1=19, uno=(53, 69))
-SENS = {"P1": (88, 39), "P2": (88, -39), "P3": (-88, 39), "P4": (-88, -39)}
+SENS = {"P1": (91, 95), "P2": (91, -95), "P3": (-91, 95), "P4": (-91, -95)}   # v7: on the corner outriggers
+OUTR_PAD = (92, 107, 30, 83)      # x0, x1, y0, y1 of the deck pad (front-left; mirrored)
+OUTR_TAB = (79, 107, 83, 107)     # drop wall + sensor tab
 MOT = {"M1": (1, 1), "M2": (-1, 1), "M3": (-1, -1), "M4": (1, -1)}     # (sx, sy): FL, RL, RR, FR
 
 
@@ -159,6 +161,16 @@ def motors(ax, ls="--", label=True, fs=9):
 def front_arrow(ax, y_top=118, x=0):
     arrow(ax, (x, y_top), (x, y_top + 18), color="#444", lw=2.5, ms=18)
     ax.text(x, y_top + 22, "FRONT", ha="center", va="bottom", fontsize=10, fontweight="bold", color="#444")
+
+
+def outriggers(ax, fc="#9e9e9e", label=False):
+    """The four corner outriggers in a top view (pad on the deck + tab outside the wheel)."""
+    for sx in (1, -1):
+        for sy in (1, -1):
+            for x0, x1, y0, y1 in (OUTR_PAD, OUTR_TAB):
+                trect(ax, sx * (x0 + x1) / 2, sy * (y0 + y1) / 2, x1 - x0, y1 - y0, fc=fc, ec="#555", z=4, alpha=0.9)
+            for by in (34, 46):
+                circ(ax, *T(sx * 96, sy * by), 3.4, fc="white", ec="#333", z=5)
 
 
 def side_labels(ax, y=0):
@@ -194,6 +206,7 @@ def fig_orientation():
     deck_outline(ax, fc="#f4f4f4")
     wheels(ax)
     motors(ax)
+    outriggers(ax)
     for n, (x, y) in SENS.items():
         px, py = T(x, y)
         circ(ax, px, py, 14, fc=SIG, ec="#0b3c66", z=5)
@@ -207,12 +220,12 @@ def fig_orientation():
     # legend text
     notes = ["M1 front-left    M4 front-right", "M2 rear-left      M3 rear-right",
              "P1 front-left edge   P2 front-right edge", "P3 rear-left edge     P4 rear-right edge",
-             "P5 column contact (behind the bumper)"]
+             "P5 column contact (behind the bumper)", "Grey: corner outriggers - P1-P4 sit OUTSIDE the wheels"]
     for i, t in enumerate(notes):
-        ax.text(-95, -128 - 9 * i, t, fontsize=8.5, family="DejaVu Sans Mono", ha="left")
+        ax.text(-110, -128 - 9 * i, t, fontsize=8.5, family="DejaVu Sans Mono", ha="left")
     ax.text(0, 0, "seen from ABOVE", ha="center", va="center", fontsize=9, color="#777", style="italic")
-    ax.set_xlim(-100, 100)
-    ax.set_ylim(-170, 145)
+    ax.set_xlim(-115, 115)
+    ax.set_ylim(-180, 145)
     return save(fig, "orientation.png")
 
 
@@ -221,11 +234,11 @@ def fig_deck1():
     deck_outline(ax)
     wheels(ax)
     motors(ax)            # under the deck: dashed
-    # sensor bosses
+    # corner outriggers (bolted on top) + the sensors they carry
+    outriggers(ax)
     for n, (x, y) in SENS.items():
         px, py = T(x, y)
-        circ(ax, px, py, 22, fc="#dcdcdc", z=3)
-        circ(ax, px, py, 12.5, fc="white", z=4, label=n, fs=7)
+        circ(ax, px, py, 12.5, fc=SIG, ec="#0b3c66", z=6, label=n, fs=7, )
     # cradle + bank
     bx0, bx1 = D["bank_cx"] - D["bank_l"] / 2 - 1, D["bank_cx"] + D["bank_l"] / 2 + 1
     trect(ax, (bx0 + bx1) / 2, 0, bx1 - bx0, D["bank_w"] + 2, fc="#fafafa", ec="#555", z=3)
@@ -249,7 +262,7 @@ def fig_deck1():
     front_arrow(ax, 112)
     side_labels(ax)
     # callouts
-    callout(ax, T(-88, 39), (-150, -118), "Edge-sensor bosses P1-P4 (step A3)", n=1, ha="left")
+    callout(ax, T(-91, 95), (-150, -128), "Corner outriggers + sensors P1-P4 (step A3)", n=1, ha="left")
     callout(ax, T(75, 46), (-150, 128), "6 standoff holes (step A7)", n=2)
     callout(ax, T(66, 30), (-150, 60), "TT motors + brackets\nunder the deck (step A2)", n=3)
     callout(ax, T(-65, -41), (60, -140), "Strap slots", n=4)
@@ -318,43 +331,54 @@ def fig_motor_corner():
 
 
 def fig_sensor_mount():
-    fig = plt.figure(figsize=(8.6, 4.4))
-    ax = fig.add_axes([0, 0, 0.55, 1])
+    """Front-left corner, cut at the sensor (x = 91), looking from the front: page x = robot y (outwards to the
+    right), page y = z."""
+    fig = plt.figure(figsize=(10.4, 4.8))
+    ax = fig.add_axes([0, 0, 0.6, 1])
     ax.set_aspect("equal")
     ax.axis("off")
-    rect(ax, -40, -3, 80, 3, fc="#999", ec="#666")
-    ax.text(0, -5, "metal plate (table)", ha="center", va="top", fontsize=7.5, color="#555")
-    for sgn in (-1, 1):                                     # deck (z 52-56) + boss (z 56-60), hole 12.5
-        x_in = sgn * 6.25
-        rect(ax, min(x_in, sgn * 40), 52, 40 - 6.25, 4, fc=PRINT)
-        rect(ax, min(x_in, sgn * 11), 56, 4.75, 4, fc="#d6d6d6")
-    ax.text(-26, 54, "lower deck", ha="center", va="center", fontsize=7)
-    ax.text(-22, 62, "boss", ha="center", va="bottom", fontsize=7)
-    rect(ax, -6, 2, 12, 68, fc="#c0c6cc", ec="#333", z=3)                       # sensor body
-    for z in range(4, 69, 3):
-        ax.plot([-6, 6], [z, z + 1.2], color="#8a9099", lw=0.6, zorder=4)
-    rect(ax, -9.5, 60, 19, 4, fc="#888", ec="#333", z=5, label="nut", fs=6.5, tc="white")
-    rect(ax, -9.5, 48, 19, 4, fc="#888", ec="#333", z=5, label="nut", fs=6.5, tc="white")
-    rect(ax, -6, 0.0, 12, 2, fc="none", ec=HL, lw=1.0, ls=":", z=6)
-    callout(ax, (6, 1), (24, 14), "2 mm gap (steel plate)\n1-1.5 mm if aluminium", n=3, fs=8)
-    callout(ax, (8, 62), (24, 76), "Top nut on the boss", n=1)
-    callout(ax, (8, 50), (24, 40), "Bottom nut under the deck:\nturn to set the height", n=2)
-    ax.plot([0, 0, -12, -12], [70, 76, 82, 92], color="#555", lw=2)
-    ax.text(-12, 94, "cable up to the PSB", ha="center", fontsize=7.5)
-    ax.set_xlim(-42, 70)
-    ax.set_ylim(-10, 104)
-    ax.text(-40, 101, "Edge sensor P1-P4, side view (cut, not to scale)", fontsize=9, fontweight="bold")
-    ax2 = fig.add_axes([0.57, 0.05, 0.42, 0.9])
+    rect(ax, 10, -3, 105, 3, fc="#999", ec="#666")
+    ax.text(30, -5, "metal plate (table)", ha="center", va="top", fontsize=7.5, color="#555")
+    rect(ax, 10, 52, 40, 4, fc=PRINT, label="lower deck", fs=7)
+    rect(ax, 54, 0, 26, 65, fc="none", ec="#777", ls="--", lw=1.0, z=1)                     # wheel (behind)
+    rect(ax, 54, 11.7, 26, 41.6, fc="#3a3a3a", ec="#111", z=1)                               # wheel cut at x 91
+    ax.text(67, 32, "wheel", color="white", ha="center", va="center", rotation=90, fontsize=8, zorder=2)
+    rect(ax, 30, 56, 53, 6, fc="#bdbdbd", ec="#333", z=3)                                     # pad
+    rect(ax, 83, 34, 24, 28, fc="none", ec="#555", ls="--", lw=1.0, z=2)                    # drop wall (behind)
+    for y0, y1 in ((83, 88.75), (101.25, 107)):
+        rect(ax, y0, 34, y1 - y0, 8, fc="#bdbdbd", ec="#333", z=3)                           # tab, cut at hole
+    for y in (34, 46):
+        rect(ax, y - 0.8, 48, 1.6, 16, fc="#555", ec="#333", z=6)
+        rect(ax, y - 2.8, 62, 5.6, 2, fc="#555", ec="#333", z=6)
+        rect(ax, y - 2.8, 48.6, 5.6, 3.4, fc="#888", ec="#333", z=6)
+    rect(ax, 89, 2, 12, 55, fc="#c0c6cc", ec="#333", z=4)                                     # sensor
+    for z in range(4, 56, 3):
+        ax.plot([89, 101], [z, z + 1.2], color="#8a9099", lw=0.6, zorder=5)
+    rect(ax, 85.5, 42, 19, 4, fc="#888", ec="#333", z=6, label="nut", fs=6.5, tc="white")
+    rect(ax, 85.5, 30, 19, 4, fc="#888", ec="#333", z=6, label="nut", fs=6.5, tc="white")
+    rect(ax, 89, 0, 12, 2, fc="none", ec=HL, lw=1.0, ls=":", z=7)
+    ax.plot([95, 95, 88, 70], [57, 66, 72, 76], color="#555", lw=2)
+    ax.text(62, 77, "cable to the PSB", ha="center", fontsize=7.5)
+    callout(ax, (40, 61), (28, 80), "Outrigger pad on the deck\ncorner: 2 x M3 x 16 + nuts", n=1, ha="center")
+    callout(ax, (104, 46), (120, 70), "Top nut on the tab", n=2)
+    callout(ax, (104, 32), (120, 46), "Bottom nut: turn to\nset the height", n=3)
+    callout(ax, (101, 1), (120, 14), "2 mm gap (steel)\n1-1.5 mm if aluminium", n=4, fs=8)
+    callout(ax, (80, 20), (120, 28), "15 mm outside the tyre", n=5, fs=8)
+    ax.set_xlim(8, 162)
+    ax.set_ylim(-10, 100)
+    ax.text(10, 97, "Front-left corner, cut through P1, seen from the FRONT", fontsize=9, fontweight="bold")
+    ax.text(10, 91.5, "(robot centre on the left)", fontsize=7.5, color="#555")
+    ax2 = fig.add_axes([0.63, 0.05, 0.37, 0.9])
     ax2.axis("off")
-    steps = ["1  Screw the bottom nut onto the sensor first,\n    about halfway up the thread.",
-             "2  Push the sensor up through the boss hole from\n    UNDER the deck, face pointing at the table.",
-             "3  Screw the top nut on from above (on the boss).",
-             "4  Stand the deck on a flat steel sheet, slide a\n    2 mm drill shank under the sensor face, and\n"
+    steps = ["1  Bolt each outrigger on top of its deck corner:\n    2 x M3 x 16, nuts under the deck. Prints A go\n"
+             "    front-left + rear-right, prints B the other two.",
+             "2  Screw the bottom nut onto the sensor, about\n    halfway up the thread.",
+             "3  Push the sensor up through the tab hole from\n    BELOW, face pointing at the table.",
+             "4  Screw the top nut on from above.",
+             "5  Stand the robot on a flat steel sheet, slide a\n    2 mm drill shank under the sensor face, and\n"
              "    move the nuts until the face just touches it.",
-             "5  Tighten both nuts by hand + 1/4 turn with a\n    spanner (plastic deck: don't overtighten).",
-             "6  The sensor's own LED should light over steel.",
-             "If the thread doesn't reach above the boss (body\nlength is still to be measured, 14.2): use the bottom\n"
-             "nut only + a drop of hot glue, and send me the\nlength so the boss can be re-printed thinner."]
+             "6  Tighten both nuts by hand + 1/4 turn (plastic\n    tab: don't overtighten).",
+             "7  The sensor's own LED should light over steel."]
     ax2.text(0, 1, "\n\n".join(steps), va="top", fontsize=8.4, linespacing=1.28)
     return save(fig, "sensor_mount.png")
 
@@ -397,7 +421,13 @@ def fig_stack():
     rect(ax, 7, 14, 70, 37, fc="#f2c14e", ec="#8a6d00", z=2, alpha=0.9)
     rect(ax, -100, 52, 200, 4, fc=PRINT, z=3, label="lower deck  z 52-56", fs=7)
     rect(ax, -75.5, 56, 137, 28.6, fc=BOUGHT, ec="#335", z=3, label="power bank", fs=8)
-    rect(ax, 16, 86.2, 48, 12, fc="#2e7d32", ec="#1b5e20", z=4, label="PSB", fs=8, tc="white", bold=True)
+    rect(ax, 31.7, 84.6, 52.8, 2.5, fc=PRINT, ec="#333", z=4)                              # PSB holder base
+    for x in (31.7, 82.5):
+        rect(ax, x, 87.1, 2, 4.6, fc=PRINT, ec="#333", z=4)                                  # holder end walls
+    rect(ax, 34.1, 90.1, 48, 12, fc="#2e7d32", ec="#1b5e20", z=4, label="PSB", fs=8, tc="white", bold=True)
+    for sx in (1, -1):                                                                        # outrigger sensors
+        rect(ax, sx * 91 - 6, 2, 12, 55, fc="#c0c6cc", ec="#333", z=0)
+        rect(ax, min(sx * 79, sx * 107), 34, 28, 8, fc="#bdbdbd", ec="#555", z=0)
     for x in (-75, 60, 75):
         rect(ax, x - 3, 56, 6, 54, fc="#bbb", ec="#666", z=2)
     rect(ax, -100, 110, 200, 4, fc=PRINT, z=3, label="upper deck  z 110-114", fs=7)
@@ -416,8 +446,8 @@ def fig_stack():
         rect(ax, x - 1, 104.6, 2, 5.4, fc="#555", ec="#333", z=6)
         rect(ax, x - 2.8, 106.8, 5.6, 3.2, fc="#888", ec="#333", z=6)
     callout(ax, (75, 104), (-60, 178), "6 standoffs, 54 mm (30 + 24)", n=1, ha="center")
-    callout(ax, (40, 92), (125, 15), "PSB flat on the bank, parts up\n(provisional, step C1)", n=2)
-    callout(ax, (30.8, 106), (120, 135), "Arm bolts M4 x 14: nut must\nclear the PSB by >= 2 mm", n=3)
+    callout(ax, (60, 96), (125, 15), "PSB in its printed holder on\nthe bank, parts up (step C1)", n=2)
+    callout(ax, (30.8, 106), (120, 135), "Arm bolts M4 x 14 + nuts", n=3)
     callout(ax, (-78, 99), (-225, 95), "Hung under the upper deck:\nBuck2 centre, Buck1 left,\n"
                                      "Buck3 right, PCA9685 across", n=4)
     callout(ax, (90.5, 71), (140, 70), "HC-SR04", n=5)
@@ -472,11 +502,11 @@ def fig_deck2():
                   fs=7.5)
             trect(ax, 2.5, 0, 25, 62, fc="#cfe8cf", ec=I2C, lw=1.6, z=6, label="PCA9685", fs=8)
             ax.text(*T(62, 0), "keep\nclear", ha="center", va="center", fontsize=7, zorder=6)
-            trect(ax, 39.5, 0, 48, 59, fc="none", ec="#2e7d32", ls="--", lw=2.0, z=7)
-            ax.text(*T(39.5, -27), "PSB", ha="center", va="center", fontsize=9, fontweight="bold",
+            trect(ax, 58.1, 0, 48, 59, fc="none", ec="#2e7d32", ls="--", lw=2.0, z=7)
+            ax.text(*T(58.1, -22), "PSB", ha="center", va="center", fontsize=9, fontweight="bold",
                     color="#2e7d32", zorder=8)
-            callout(ax, T(39.5, 29.5), (-150, 40), "Green dashed: PSB lies on the\npower bank BELOW, terminals\n"
-                                                 "row to the rear (C1)", n=6, fs=7.5)
+            callout(ax, T(58.1, 29.5), (-150, 40), "Green dashed: PSB in its holder\non the power bank BELOW,\n"
+                                                 "terminal row to the rear (C1)", n=6, fs=7.5)
             callout(ax, T(62, 36), (20, 135), "Arm nuts hang here (grey)", n=4, fs=8)
             callout(ax, T(-50, -20), (25, -118), "Hang each module from the M3 grid\n"
                                                 "on 5 mm spacers, parts facing down", n=5, fs=7.5)

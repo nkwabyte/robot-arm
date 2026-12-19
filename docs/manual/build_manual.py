@@ -165,7 +165,7 @@ def cover():
           P("Vial-sorting robot  -  Assembly &amp; wiring manual", "sub"), Spacer(1, 8 * mm)]
     st += fig("overview_labeled.png", None)
     st += [Spacer(1, 4 * mm),
-           P(f"Manual {VERSION}, {DATE}. Built from the project files: CAD layout v6, schematic + PSB v1, "
+           P(f"Manual {VERSION}, {DATE}. Built from the project files: CAD layout v7, schematic + PSB v1, "
              "UNO firmware 2.1, wiring tables approved 2026-12-19 (HARDWARE_BUILD.md section 10).", "cap"),
            Spacer(1, 6 * mm)]
     rows = [["Part", "What you do", "Page area"],
@@ -194,8 +194,10 @@ def part0():
                   "You can do all of Part A and most of Part C without them; power-up (D) needs them"],
                  ["PSB (power &amp; sensor board)", "Designed and checked, order files ready, NOT ordered",
                   "No PSB yet? Appendix E3 shows the same circuit with terminal strips"],
-                 ["PSB position", "Provisional: lying flat on the power bank (C1). No printed holder yet",
-                  "Hold it with hook-and-loop squares; arm bolts become M4 x 14"],
+                 ["PSB holder", "Designed (psb_holder.stl) from the ASSUMED power-bank size, not printed yet",
+                  "Measure the bank (70 mm wide?) before printing it (C1)"],
+                 ["Edge-sensor outriggers", "New in v7: P1-P4 moved outside the wheels. Wheel size ASSUMED",
+                  "Check the 2.5 mm tyre gap with your real wheels (A3); robot is now 214 x 214 mm"],
                  ["Rocker switch, front camera", "No printed mounts yet",
                   "Temporary fixing given in C1 and C9"],
                  ["Camera firmware", "Compiles, not flashed (needs the USB data cables)",
@@ -223,7 +225,7 @@ def part0():
                        ["PCA9685 16-channel servo board", "1", "Under the upper deck, across the middle"],
                        ["4-DOF MG996R arm kit (4 servos)", "1", "Arm adapter on the upper deck, front"],
                        ["TT gear motors + 65 mm wheels", "4+4", "Under the lower deck, one per corner"],
-                       ["M12 NPN NO proximity sensors (FLUMARK) + their nuts", "5", "P1-P4 corners, P5 front"],
+                       ["M12 NPN NO proximity sensors (FLUMARK) + their nuts", "5", "P1-P4 on the corner outriggers, P5 front"],
                        ["HC-SR04 ultrasonic sensor", "1", "Front wall of the lower deck"],
                        ["Nobis N2961 90 W power bank", "1", "Cradle on the lower deck"],
                        ["USB-C PD trigger board, fixed 20 V", "1", "Lower deck, in front of the bank"],
@@ -249,10 +251,12 @@ def part0():
                  ["Raspberry Pi 5", "M2.5 x 8 self-tapping", "4"],
                  ["UNO", "M3 x 8 self-tapping", "4"],
                  ["Base servo into the arm adapter", "M3 self-tapping (servo flange)", "4"],
-                 ["Arm adapter to the upper deck", "<b>M4 x 14</b> + nut (not x 16: PSB clearance, C1)", "6"],
+                 ["Arm adapter to the upper deck", "<b>M4 x 14</b> + nut", "6"],
+                 ["Corner outriggers to the lower deck", "M3 x 16 + nut", "8"],
                  ["Bucks + PCA9685 under the upper deck", "M3 x 12 + 5 mm spacer + nut", "about 16"],
                  ["Power bank", "Hook-and-loop strap 20 mm wide", "1"],
-                 ["PSB on the bank", "Hook-and-loop squares (or foam tape)", "2"],
+                 ["PSB into its holder", "M3 x 6 self-tapping (or M3 x 8)", "2"],
+                 ["PSB holder on the bank", "Hook-and-loop squares (or foam tape)", "2"],
                  ["Sensors", "M12 nuts (supplied, 2 per sensor)", "10"],
                  ["Cables", "Zip ties 100 mm and 200 mm, heat-shrink, insulation tape", "plenty"]],
                 [72 * mm, 88 * mm, 20 * mm])
@@ -282,6 +286,9 @@ def partA():
                  ["motor_bracket_A_FL_RR.stl", "2", "On one end, L profile flat", "None"],
                  ["motor_bracket_B_FR_RL.stl", "2", "On one end, L profile flat", "None"],
                  ["p5_bracket.stl", "1", "On its side, L profile flat", "None"],
+                 ["sensor_outrigger_A_FL_RR.stl", "2", "On its outer end face (the flat 107 mm end)", "None"],
+                 ["sensor_outrigger_B_FR_RL.stl", "2", "Same (mirror image of A)", "None"],
+                 ["psb_holder.stl", "1", "Standing on its front face", "None"],
                  ["bumper.stl", "1", "Upside down (deck face on the bed)", "None"],
                  ["arm_adapter.stl", "1", "Disc down", "None"],
                  ["camera_cradle.stl", "1", "Back down", "None"]],
@@ -310,8 +317,11 @@ def partA():
         "them up through the nearest motor-wire slot (5 on the deck picture)."])
     st.append(H2("A3  Edge sensors P1-P4"))
     st += fig("sensor_mount.png", None, max_h=85 * mm)
-    st.append(P("P1 front-left, P2 front-right, P3 rear-left, P4 rear-right (bosses 1 on the deck picture). "
-                "Tag each cable P1-P4."))
+    st.append(P("P1 front-left, P2 front-right, P3 rear-left, P4 rear-right (1 on the deck picture). Each sensor "
+                "sits on a printed corner outrigger, outside the wheel, so it reaches a table edge before the wheel "
+                "does from any direction. Tag each cable P1-P4."))
+    st.append(box("The outriggers pass 2.5 mm above/beside the tyre with the ASSUMED 65 x 26 mm wheels. Fit a "
+                  "wheel and spin it by hand: if it rubs, stop and send the wheel size.", "open"))
     st.append(box("The 2 mm gap is for a <b>steel</b> plate. If the table turns out to be aluminium (open item O3), "
                   "the range drops to a third: set 1-1.5 mm instead.", "note"))
     st.append(H2("A4  Column sensor P5 and bumper"))
@@ -431,10 +441,11 @@ def partC():
     st += fig("power_overview.png", "The power path. Thick lines carry current: use 18 AWG unless noted.",
               max_h=100 * mm)
     st.append(H2("C1  PSB and power wiring"))
-    st.append(box("<b>PSB position (provisional):</b> lying flat, parts up, on top of the power bank under the front "
-                  "half of the upper deck, power terminals towards the rear (bucks), sensor terminals towards the "
-                  "front. Two hook-and-loop squares hold it, so the bank can still come out. Nothing taller than "
-                  "17 mm may stick up from it. Its printed holder will replace this.", "open"))
+    st.append(box("<b>PSB holder</b> (psb_holder.stl): it sits on the front of the power bank, its skirts down the "
+                  "bank's sides, and its front end reaches over the PD trigger. Lay the PSB in the pocket, parts "
+                  "up, <b>power terminals towards the rear</b>, and fix it with 2 x M3 x 6 self-tapping screws into "
+                  "the standoffs. Two hook-and-loop squares hold the holder on the bank, so the bank can still come "
+                  "out. Its size is based on the ASSUMED bank width (70 mm): measure before printing.", "open"))
     st += steps([
         "<b>W2/W3</b>: PD trigger + / - to PSB J1 (right = +, left = -), already done in B3.",
         "<b>W4/W5</b>: rocker switch to J2. For now fix the switch where you can reach it at the rear (hot glue or "
