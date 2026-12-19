@@ -165,16 +165,17 @@ def cover():
           P("Vial-sorting robot  -  Assembly &amp; wiring manual", "sub"), Spacer(1, 8 * mm)]
     st += fig("overview_labeled.png", None)
     st += [Spacer(1, 4 * mm),
-           P(f"Manual {VERSION}, {DATE}. Built from the project files: CAD layout v7, schematic + PSB v1, "
+           P(f"Manual {VERSION}, {DATE}. Built from the project files: CAD layout v7, "
              "UNO firmware 2.1, wiring tables approved 2026-12-19 (HARDWARE_BUILD.md section 10).", "cap"),
            Spacer(1, 6 * mm)]
     rows = [["Part", "What you do", "Page area"],
             ["0", "Read first: what's final, safety, parts, tools, orientation", "start"],
             ["A", "Mechanical: print, motors, sensors, bumper, decks, arm", "A1-A11"],
-            ["B", "Bench electronics: solder the PSB, set the bucks, test sensors", "B1-B6"],
+            ["B", "Bench electronics: build the sense board and the power bus, set the bucks", "B1-B6"],
             ["C", "Wiring on the robot: every wire, pin by pin", "C1-C10"],
             ["D", "First power-up, software bring-up, calibration", "D1-D7"],
-            ["E", "Troubleshooting, wire list, building without the PSB", "E1-E3"]]
+            ["E", "Troubleshooting and wire list", "E1-E2"],
+            ["F", "Demo only: the custom PSB (not used in this build)", "F1-F4"]]
     st += table(rows, [15 * mm, 125 * mm, 40 * mm])
     st.append(PageBreak())
     return st
@@ -190,12 +191,10 @@ def part0():
                   "Print ONE motor bracket first and test-fit it (A1). Measure the parts in HARDWARE_BUILD.md "
                   "14.2 and send the numbers; the CAD re-runs in minutes"],
                  ["Still to buy", "USB-C PD trigger 20 V (O1), 3 buck converters (O5), 2 TT motors + wheels (O6), "
-                                  "5 A e-marked USB-C cable, PSB board + parts",
+                                  "5 A e-marked USB-C cable, in-line fuse holder, 2 lever connectors",
                   "You can do all of Part A and most of Part C without them; power-up (D) needs them"],
-                 ["PSB (power &amp; sensor board)", "Designed and checked, order files ready, NOT ordered",
-                  "No PSB yet? Appendix E3 shows the same circuit with terminal strips"],
-                 ["PSB holder", "Designed (psb_holder.stl) from the ASSUMED power-bank size, not printed yet",
-                  "Measure the bank (70 mm wide?) before printing it (C1)"],
+                 ["PSB (custom power &amp; sensor board) + its holder", "Demo only, NOT part of this build",
+                  "This build uses a hand-wired sense board (B1). Part F shows the PSB for the demo"],
                  ["Edge-sensor outriggers", "New in v7: P1-P4 moved outside the wheels. Wheel size ASSUMED",
                   "Check the 2.5 mm tyre gap with your real wheels (A3); robot is now 214 x 214 mm"],
                  ["Rocker switch, front camera", "No printed mounts yet",
@@ -233,7 +232,12 @@ def part0():
                        ["Buck 5.1 V / 5 A with USB-C output (Buck1)", "1", "Under the upper deck, left"],
                        ["Buck 6.0 V / 8 A or more (Buck2)", "1", "Under the upper deck, centre"],
                        ["Buck 7.4 V / 5 A or more (Buck3)", "1", "Under the upper deck, right"],
-                       ["PSB, soldered (or the parts of Appendix E3)", "1", "On top of the power bank"],
+                       ["Sense board parts (B1): perfboard about 70 x 50 mm, 5 x 1N5817 (or 1N4148), "
+                        "47 k + 10 k resistors, 100 nF, 470 uF / 35 V, 8-pin male header, 2-way + 5 x 3-way "
+                        "screw terminals", "1 set", "On top of the power bank"],
+                       ["Lever connectors 5-way (Wago 221-415 or similar) or 5-way screw terminal strips", "2",
+                        "+20 V bus and GND bus, on the power bank"],
+                       ["In-line fuse holder 5 x 20 mm + 5 A slow-blow (T5A) fuse", "1", "In the PD trigger + wire"],
                        ["Rocker switch, 5 A DC or more", "1", "Within reach, rear (C1)"],
                        ["2 x GOOUUU ESP32-S3-CAM (OV5640)", "2", "Front camera, wrist camera"],
                        ["RGB LED (common cathode) + 3 x 330 ohm", "1+3", "Status light, on the Pi"],
@@ -255,8 +259,7 @@ def part0():
                  ["Corner outriggers to the lower deck", "M3 x 16 + nut", "8"],
                  ["Bucks + PCA9685 under the upper deck", "M3 x 12 + 5 mm spacer + nut", "about 16"],
                  ["Power bank", "Hook-and-loop strap 20 mm wide", "1"],
-                 ["PSB into its holder", "M3 x 6 self-tapping (or M3 x 8)", "2"],
-                 ["PSB holder on the bank", "Hook-and-loop squares (or foam tape)", "2"],
+                 ["Sense board + the 2 buses on the bank", "Hook-and-loop squares (or foam tape)", "3"],
                  ["Sensors", "M12 nuts (supplied, 2 per sensor)", "10"],
                  ["Cables", "Zip ties 100 mm and 200 mm, heat-shrink, insulation tape", "plenty"]],
                 [72 * mm, 88 * mm, 20 * mm])
@@ -288,7 +291,6 @@ def partA():
                  ["p5_bracket.stl", "1", "On its side, L profile flat", "None"],
                  ["sensor_outrigger_A_FL_RR.stl", "2", "On its outer end face (the flat 107 mm end)", "None"],
                  ["sensor_outrigger_B_FR_RL.stl", "2", "Same (mirror image of A)", "None"],
-                 ["psb_holder.stl", "1", "Standing on its front face", "None"],
                  ["bumper.stl", "1", "Upside down (deck face on the bed)", "None"],
                  ["arm_adapter.stl", "1", "Disc down", "None"],
                  ["camera_cradle.stl", "1", "Back down", "None"]],
@@ -375,7 +377,7 @@ def partA():
         "rests on the tower. Fix the flange with 4 M3 self-tapping screws into the end walls.",
         "Feed the servo cable down through the pocket slot and the deck's 25 mm cable hole.",
         "Bolt the adapter to the upper deck with <b>6 x M4 x 14</b> + nuts underneath. The bolt must not stick out "
-        "more than 2 mm below the nut (PSB clearance).",
+        "more than 2 mm below the nut (the sense board sits underneath).",
         "Build the rest of the arm on the base servo following the arm kit's own instructions, but <b>don't fit "
         "the servo horns' final screws</b> until the servos have been centred in D6.",
         "Zip-tie the camera cradle to the gripper's servo bracket (two short slots) and the wrist camera board "
@@ -383,7 +385,7 @@ def partA():
     st.append(box("The adapter assumes the arm's base is a standard MG996R. If the kit has its own base plate, "
                   "only the adapter changes; send me its hole pattern.", "open"))
     st.append(H2("A11  Close the stack (after Part C wiring under the upper deck)"))
-    st.append(P("Route the cables that go up (motor wires, J11 lead, sensor wires to the PSB, camera cables) through "
+    st.append(P("Route the cables that go up (motor wires, J11 lead from the sense board, camera cables) through "
                 "the two cable slots, set the upper deck on the six posts, and screw it down with 6 x M3 x 10 "
                 "countersunk screws."))
     st.append(PageBreak())
@@ -392,33 +394,53 @@ def partA():
 
 def partB():
     st = H1("B  Bench electronics", "#2e7d32")
-    st.append(H2("B1  Solder the PSB"))
-    st += fig("psb_solder.png", None, max_h=110 * mm)
-    st.append(P("Parts: see <b>electronics/robot/psb_bom.csv</b>. Solder each part, check the joint is shiny and "
-                "cone-shaped, cut the legs. The silkscreen 'K', '+' and square pads mark the orientation."))
-    st.append(H2("B2  The PSB's connections"))
-    st += fig("psb_map.png", "PSB from the parts side. Top row = power (5.08 mm terminals), bottom row = sensors "
-                             "(3.5 mm terminals).", max_h=150 * mm)
-    st.append(box("On the top-row terminals, seen from the parts side with the terminals pointing away from you: "
-                  "<b>LEFT screw = GND (-), RIGHT screw = +20 V</b>. The back of the board has the same labels "
-                  "under each terminal.", "warn"))
-    st += fig("j11_map.png", "J11: the 8-pin header that carries the sensor signals and the 20 V sense to the UNO.",
-              max_h=85 * mm)
-    st.append(H2("B3  First power-up of the PSB and setting the bucks"))
+    st.append(H2("B1  Build the sense board"))
+    st.append(P("The sense board carries what the five sensors and the UNO need: the sensor terminals, one diode "
+                "per sensor, the 20 V sense divider and a bulk capacitor. It is a hand-wired version of the "
+                "custom PSB's sensor half (Part F), with the same header pin order."))
+    st += fig("sense_board.png", None, max_h=110 * mm)
     st += steps([
-        "With nothing else connected: wire the PD trigger <b>+</b> to J1's <b>right</b> screw and <b>-</b> to "
-        "J1's <b>left</b> screw (18 AWG red / black). Wire the rocker switch's two contacts to J2. Fuse in.",
-        "Bank on, switch on. The green LED D6 lights. Measure J3: <b>19.5-20.5 V</b> between the right (+) and "
-        "left (-) screw. No LED: see E1.",
-        "Switch off. Wire Buck1's IN+ / IN- to J3 (+ right, - left). Switch on, turn Buck1's trimmer until its "
-        "output reads <b>5.10-5.15 V</b> with nothing connected. Switch off.",
-        "Same for Buck2 on J4: <b>6.0 V</b>. Same for Buck3 on J5: <b>7.4 V</b>.",
+        "Perfboard about 70 x 50 mm. Two bare tinned wires along the top edge: the <b>+20 V rail</b> and the "
+        "<b>GND rail</b>. A 2-way screw terminal 'IN' at their left end (W38 / W39 come in here).",
+        "<b>470 uF / 35 V</b> across the rails: long leg (+) to +20 V, the stripe to GND.",
+        "Five 3-way terminals along the bottom edge, P1 ... P5: '+' to the +20 V rail, '-' to the GND rail. "
+        "Use insulated wire: each '+' link crosses the GND rail.",
+        "One diode per 'S': the <b>band</b> (cathode) towards the terminal, the other end to header <b>J11</b> "
+        "pin 1 ... 5. 1N5817 is best, 1N4148 works.",
+        "<b>R1 47 k</b> from +20 V to J11 pin 6; <b>R2 10 k</b> and <b>100 nF</b> from pin 6 to GND. Pin 7 to "
+        "GND. Pin 8 stays free.",
+        "Meter check, no power: +20 V rail to GND rail no steady beep; pin 6 to GND about 8.3 k; diode test from "
+        "each 'S' to its header pin reads 0.2-0.6 V one way and nothing the other way."])
+    st.append(box("Diode direction matters: the <b>band</b> goes towards the sensor terminal 'S'. Wrong way round, "
+                  "the UNO pin never goes LOW and the robot sees an 'edge' everywhere (safe, but it won't move).",
+                  "warn"))
+    st.append(H2("B2  The power bus"))
+    st += steps([
+        "Cut the PD trigger's <b>+</b> wire (W2, 18 AWG red) and put the <b>in-line fuse holder</b> in it, close to "
+        "the trigger. Fuse in.",
+        "<b>W4</b>: fuse holder -> one switch contact. <b>W5</b>: other switch contact -> the <b>+20 V bus</b> "
+        "(first lever connector, mark it red).",
+        "<b>W3</b>: PD trigger <b>-</b> -> the <b>GND bus</b> (second lever connector, mark it black).",
+        "Lever connectors: strip 11 mm, lift the lever, push the wire fully in, close the lever, tug to check. "
+        "Each connector takes 5 wires: the +20 V bus gets W5, Buck1/2/3 IN+ and W38; the GND bus gets W3, "
+        "Buck1/2/3 IN- and W39."])
+    st.append(box("Insulate the fuse holder's and the switch's joints with heat-shrink. The fuse protects every "
+                  "wire after it, so nothing may join the + wire between the trigger and the fuse.", "warn"))
+    st.append(H2("B3  First power-up and setting the bucks"))
+    st += steps([
+        "Nothing else on the buses yet. Bank on, switch on. Measure between the +20 V bus and the GND bus: "
+        "<b>19.5-20.5 V</b>. Nothing: see E1.",
+        "Switch off. Buck1 IN+ / IN- (W6 / W7) into the buses. Switch on, turn Buck1's trimmer until its output "
+        "reads <b>5.10-5.15 V</b> with nothing connected. Switch off.",
+        "Same for Buck2 (W8 / W9): <b>6.0 V</b>. Same for Buck3 (W10 / W11): <b>7.4 V</b>.",
+        "Sense board: W38 (+) and W39 (-), 20 AWG, from the buses into its 'IN' terminal. Switch on and measure "
+        "J11 pin 6 to pin 7: about <b>3.5 V</b> (20 V x 10 / 57). Switch off.",
         "Mark each buck with its voltage on tape. Now mount them (A8)."])
     st.append(box("If your Buck1 has a fixed 5 V USB-C output with no trimmer, skip its adjustment but check it "
                   "reads at least 5.05 V; the Pi warns below 4.8 V under load.", "note"))
     st.append(H2("B4  Sensor bench test"))
     st += fig("sensor_wiring.png", None, max_h=70 * mm)
-    st += steps(["Wire each sensor to its terminal (P1 to J6 ... P5 to J10): <b>brown</b> to '+', <b>blue</b> to '-', "
+    st += steps(["Wire each sensor to its sense-board terminal (P1 ... P5): <b>brown</b> to '+', <b>blue</b> to '-', "
                  "<b>black</b> to 'S'.",
                  "Switch on and hold a piece of steel 2 mm in front of each sensor: its own LED lights. The UNO "
                  "check comes in D4."])
@@ -440,20 +462,18 @@ def partC():
                 "refer to the wire list in E2."))
     st += fig("power_overview.png", "The power path. Thick lines carry current: use 18 AWG unless noted.",
               max_h=100 * mm)
-    st.append(H2("C1  PSB and power wiring"))
-    st.append(box("<b>PSB holder</b> (psb_holder.stl): it sits on the front of the power bank, its skirts down the "
-                  "bank's sides, and its front end reaches over the PD trigger. Lay the PSB in the pocket, parts "
-                  "up, <b>power terminals towards the rear</b>, and fix it with 2 x M3 x 6 self-tapping screws into "
-                  "the standoffs. Two hook-and-loop squares hold the holder on the bank, so the bank can still come "
-                  "out. Its size is based on the ASSUMED bank width (70 mm): measure before printing.", "open"))
+    st.append(H2("C1  Power bus and sense board on the robot"))
+    st.append(P("The two lever connectors and the sense board lie on top of the power bank, front half, under the "
+                "arm adapter. Fix each with a hook-and-loop square so the bank can still come out. Header J11 "
+                "points to the rear. Nothing may stick up more than 17 mm from the bank: the arm's nuts are above."))
     st += steps([
-        "<b>W2/W3</b>: PD trigger + / - to PSB J1 (right = +, left = -), already done in B3.",
-        "<b>W4/W5</b>: rocker switch to J2. For now fix the switch where you can reach it at the rear (hot glue or "
-        "a zip tie to a rear standoff).",
-        "<b>W6-W11</b>: J3 -> Buck1 IN, J4 -> Buck2 IN, J5 -> Buck3 IN (right = +, left = -). Leave some slack: "
-        "the bucks hang from the upper deck.",
-        "Sensor cables P1-P5 into J6-J10 as in B4. Extend short cables with 22 AWG, soldered and heat-shrunk.",
-        "<b>W22</b>: J11 -> UNO, an 8-wire female-female Dupont lead up through a cable slot (pin map in B2)."])
+        "<b>W2-W5</b>: fuse and switch, already done in B2. Fix the switch where you can reach it at the rear "
+        "(hot glue or a zip tie to a rear standoff).",
+        "<b>W6-W11</b>: buses -> Buck1/2/3 IN. Leave some slack: the bucks hang from the upper deck.",
+        "<b>W38 / W39</b>: buses -> sense board 'IN', as in B3.",
+        "<b>W17-W21</b>: sensor cables P1-P5 into the sense board terminals as in B4. Extend short cables with "
+        "22 AWG, soldered and heat-shrunk.",
+        "<b>W22</b>: J11 -> UNO, a female-female Dupont lead (7 wires) up through a cable slot (pin map in B1)."])
     st.append(H2("C2  Raspberry Pi GPIO"))
     st += fig("pi_header.png", "Pin 1 is the square pad at the end of the header away from the USB ports. "
                                "Only the coloured pins are used.", max_h=120 * mm)
@@ -501,15 +521,17 @@ def partC():
                   "can turn its full range.", "open"))
     st.append(H2("C10  Final wiring check (bank still unplugged)"))
     st += check_table([["Check", "Expected"],
-                       ["Meter on continuity: PSB J3 '+' to J3 '-'", "No steady beep"],
+                       ["Meter on continuity: +20 V bus to GND bus", "No steady beep"],
                        ["Buck1, Buck2, Buck3 OUT + to OUT -", "No steady beep"],
                        ["HW-130 PWR jumper", "Removed"],
-                       ["Divider resistors on the PSB", "R1 = 47 k, R2 = 10 k (colour bands)"],
+                       ["Divider resistors on the sense board", "R1 = 47 k (yellow-violet-orange), "
+                        "R2 = 10 k (brown-black-orange)"],
+                       ["Diodes on the sense board", "Band towards each 'S' terminal"],
                        ["Pi pins 2 and 4", "Nothing connected"],
                        ["Servo plugs", "Brown on the GND row, channels 0-3"],
                        ["Sensor wires", "Brown '+', blue '-', black 'S' on every terminal"],
                        ["Every wire", "Labelled at both ends, no bare copper outside a terminal"],
-                       ["Fuse", "5 A slow-blow in F1"]],
+                       ["Fuse", "5 A slow-blow in the in-line holder"]],
                       [100 * mm, 74 * mm])
     st.append(PageBreak())
     return st
@@ -519,14 +541,15 @@ def partD():
     st = H1("D  First power-up and bring-up", "#6a1b9a")
     st.append(H2("D1  One rail at a time"))
     st += steps([
-        "Unscrew Buck2's and Buck3's input wires from J4 and J5 (tape the ends). Only Buck1 -> Pi is connected.",
-        "Bank on, switch on: green LED on, the Pi boots. In a terminal on the Pi: "
+        "Pull Buck2's and Buck3's IN+ wires (W8, W10) out of the +20 V bus and tape the ends. Only Buck1 -> Pi "
+        "is connected.",
+        "Bank on, switch on: the Pi boots. In a terminal on the Pi: "
         f"{code('vcgencmd get_throttled')} must print {code('throttled=0x0')} (no under-voltage).",
         f"Install the Pi profile once: {code('./scripts/setup/install.sh --profile pi')} (sets "
         f"{code('usb_max_current_enable=1')}), then reboot.",
-        "Switch off, reconnect J4 (servo rail). Switch on: no servo should twitch hard. "
+        "Switch off, push W8 back in (servo rail). Switch on: no servo should twitch hard. "
         f"{code('i2cdetect -y 1')} must show <b>40</b> (the PCA9685).",
-        "Switch off, reconnect J5 (motor rail)."])
+        "Switch off, push W10 back in (motor rail)."])
     st.append(H2("D2  Flash and check the UNO"))
     st += steps([f"From the Pi: {code('./scripts/setup/setup_arduino.sh --flash')} (or upload "
                  f"{code('arduino/robot/robot.ino')} from the Arduino IDE).",
@@ -569,10 +592,10 @@ def partD():
 
 
 def partE():
-    st = H1("E  Troubleshooting, wire list, no-PSB option", "#455a64")
+    st = H1("E  Troubleshooting and wire list", "#455a64")
     st.append(H2("E1  Troubleshooting"))
     st += table([["Symptom", "Check, in this order"],
-                 ["Green LED on the PSB stays off", "Fuse in and intact; switch on; PD trigger output 20 V (meter); "
+                 ["No 20 V between the buses", "Fuse in and intact; switch on; PD trigger output 20 V (meter); "
                   "5 A e-marked cable; nothing else plugged into the bank; bank switched on"],
                  ["Pi shows a lightning bolt / throttled not 0x0", "Buck1 output under load (5.1-5.2 V); thin or long "
                   "USB-C lead; usb_max_current_enable set (D1)"],
@@ -584,7 +607,7 @@ def partE():
                  ["One wheel turns backwards", "Swap that motor's two wires in its M terminal"],
                  ["A sensor always reads 'edge'", "Brown/blue/black on the right screws; its LED lights over steel; "
                   "face height (A3); J11 pin on the right UNO pin"],
-                 ["UNO pin reads above 1.3 V with metal", "Diode orientation on the PSB (band to 'K'); sensor height; "
+                 ["UNO pin reads above 1.3 V with metal", "Diode orientation on the sense board (band towards 'S'); sensor height; "
                   "plate material (aluminium = closer)"],
                  ["Camera not listed by v4l2-ctl", "Cable in the board's USB (native) socket, not COM; a data cable, "
                   "not charge-only; the board was flashed"],
@@ -594,16 +617,18 @@ def partE():
     st.append(H2("E2  Wire list (label both ends)"))
     rows = [["ID", "From", "To", "Wire"],
             ["W1", "Power bank USB-C C1", "PD trigger USB-C in", "5 A e-marked USB-C"],
-            ["W2 / W3", "PD trigger + / -", "PSB J1 right (+) / left (-)", "18 AWG red / black"],
-            ["W4 / W5", "PSB J2 (2 screws)", "Rocker switch (2 contacts)", "18 AWG red"],
-            ["W6 / W7", "PSB J3 + / -", "Buck1 IN+ / IN-", "18 AWG red / black"],
-            ["W8 / W9", "PSB J4 + / -", "Buck2 IN+ / IN-", "18 AWG red / black"],
-            ["W10 / W11", "PSB J5 + / -", "Buck3 IN+ / IN-", "18 AWG red / black"],
+            ["W2", "PD trigger +", "In-line fuse holder", "18 AWG red"],
+            ["W3", "PD trigger -", "GND bus", "18 AWG black"],
+            ["W4", "In-line fuse holder", "Rocker switch contact 1", "18 AWG red"],
+            ["W5", "Rocker switch contact 2", "+20 V bus", "18 AWG red"],
+            ["W6 / W7", "+20 V bus / GND bus", "Buck1 IN+ / IN-", "18 AWG red / black"],
+            ["W8 / W9", "+20 V bus / GND bus", "Buck2 IN+ / IN-", "18 AWG red / black"],
+            ["W10 / W11", "+20 V bus / GND bus", "Buck3 IN+ / IN-", "18 AWG red / black"],
             ["W12", "Buck1 USB-C out", "Pi 5 USB-C power", "USB-C lead / pigtail"],
             ["W13 / W14", "Buck2 OUT+ / OUT-", "PCA9685 V+ terminal + / - (+2200 uF)", "18 AWG red / black"],
             ["W15 / W16", "Buck3 OUT+ / OUT-", "HW-130 EXT_PWR +M / GND", "20 AWG red / black"],
-            ["W17-W21", "Sensors P1-P5 brown/blue/black", "PSB J6-J10 + / - / S", "sensor cable (+22 AWG)"],
-            ["W22", "PSB J11 pins 1-7", "UNO D2, D9 (SERVO_2 S), D10 (SERVO_1 S), A3, A4, A2, GND", "Dupont F-F x 7"],
+            ["W17-W21", "Sensors P1-P5 brown/blue/black", "Sense board P1-P5 + / - / S", "sensor cable (+22 AWG)"],
+            ["W22", "Sense board J11 pins 1-7", "UNO D2, D9 (SERVO_2 S), D10 (SERVO_1 S), A3, A4, A2, GND", "Dupont F-F x 7"],
             ["W23", "Pi pins 1, 3, 5, 9", "PCA9685 VCC, SDA, SCL, GND", "Dupont F-F x 4"],
             ["W24", "Pi pins 26, 24, 22, 20", "RGB LED R, G, B (via 330 ohm), common", "Dupont F-F x 4"],
             ["W25", "HC-SR04 VCC, Trig, Echo, GND", "Shield 5V row, A0, A1, GND row", "Dupont F-F x 4"],
@@ -612,26 +637,47 @@ def partE():
             ["W34", "UNO USB-B", "Pi USB2 black, bottom", "USB-A <-> USB-B"],
             ["W35", "Front camera USB (native)", "Pi USB3 blue, top", "USB-C <-> USB-A data"],
             ["W36", "Wrist camera USB (native)", "Pi USB2 black, top", "USB-C <-> USB-A data"],
-            ["W37", "USB webcam (optional)", "Pi USB3 blue, bottom", "its own cable"]]
+            ["W37", "USB webcam (optional)", "Pi USB3 blue, bottom", "its own cable"],
+            ["W38 / W39", "+20 V bus / GND bus", "Sense board IN + / -", "20 AWG red / black"]]
     st += table(rows, [17 * mm, 52 * mm, 76 * mm, 35 * mm])
-    st.append(H2("E3  Building it without the PSB"))
-    st.append(P("Same circuit, loose parts. Use lever connectors (Wago 221) or screw terminal strips:"))
-    st += table([["PSB part", "Loose replacement"],
-                 ["F1 fuse", "In-line 5x20 fuse holder in the PD trigger + wire, T5A fuse"],
-                 ["J2 switch", "Rocker switch in series after the fuse"],
-                 ["20 V bus (J3-J5 '+', sensor '+')", "One 6-8 way connector: switch output, 3 x buck IN+, "
-                  "5 x sensor brown, R1"],
-                 ["GND (back pour)", "A second connector: PD trigger -, 3 x buck IN-, 5 x sensor blue, R2, UNO GND"],
-                 ["C1, C4", "One 470 uF / 35 V (or 2 x 220 uF) across the two connectors: stripe to GND"],
-                 ["R1, R2, C2 (sense)", "47 k from 20 V to UNO A2, 10 k from A2 to GND, 100 nF from A2 to GND, "
-                  "soldered on a scrap of perfboard"],
-                 ["D1-D5", "One diode per sensor in the BLACK wire: band (cathode) towards the sensor, the other "
-                  "end to the UNO pin. 1N5817 (or 1N4148: then do the D4 check carefully). Heat-shrink over it"],
-                 ["D6 + R3", "Optional: green LED + 10 k from 20 V to GND"]],
-                [50 * mm, 130 * mm])
     st.append(Spacer(1, 6))
-    st.append(P("Design files: HARDWARE_BUILD.md (sections 4, 5, 10, 11, 14, 15), electronics/robot/ "
-                "(schematic, PSB, order files), cad/stl/ (print files).", "small"))
+    st.append(P("Design files: HARDWARE_BUILD.md (sections 4, 5, 10, 11, 14), cad/stl/ (print files).", "small"))
+    st.append(PageBreak())
+    return st
+
+
+def partF():
+    st = H1("F  Demo only: the custom PSB", "#00796b")
+    st.append(box("<b>Not part of this build.</b> The prototype runs on the sense board and the lever-connector "
+                  "buses of Part B. This part shows what a custom printed circuit board would replace, for the "
+                  "demo. Nothing here needs to be built.", "note"))
+    st.append(H2("F1  What the PSB replaces"))
+    st += table([["In this build (loose parts)", "With the PSB"],
+                 ["Hand-wired perfboard: every link soldered by hand", "All links in copper, labels on the board"],
+                 ["Two lever connectors as +20 V and GND buses", "Screw terminals J1-J5 on one board"],
+                 ["In-line fuse holder in the trigger's + wire", "Fuse holder F1 on the board"],
+                 ["Switch wired between the fuse and the bus", "Switch plugs into J2"],
+                 ["Board and buses held on the bank with hook-and-loop", "One printed holder (psb_holder.stl)"],
+                 ["Faults: check each hand-made joint", "Faults: board tested once, then swap"]],
+                [90 * mm, 90 * mm])
+    st.append(P("Board files: electronics/robot/ (schematic PDF, KiCad board, gerbers zip, parts list "
+                "psb_bom.csv). The printed holder is in its own Fusion file, 'PSB holder (demo)'."))
+    st.append(H2("F2  The board's connections"))
+    st += fig("psb_map.png", "PSB from the parts side. Top row = power (5.08 mm terminals), bottom row = sensors "
+                             "(3.5 mm terminals).", max_h=140 * mm)
+    st += fig("j11_map.png", "J11: same pin order as the sense board's J11, so the UNO side stays the same.",
+              max_h=80 * mm)
+    st.append(H2("F3  Soldering order"))
+    st += fig("psb_solder.png", None, max_h=110 * mm)
+    st.append(H2("F4  Swapping it in later"))
+    st += table([["Loose build", "Goes to on the PSB"],
+                 ["PD trigger + / - (W2 / W3)", "J1: right = +, left = -"],
+                 ["Rocker switch (W4 / W5)", "J2"],
+                 ["Buck1 / Buck2 / Buck3 IN (W6-W11)", "J3 / J4 / J5: right = +, left = -"],
+                 ["Sensors P1-P5 (W17-W21)", "J6-J10: + / - / S"],
+                 ["J11 Dupont lead to the UNO (W22)", "J11: unchanged"],
+                 ["Sense board, both buses, in-line fuse holder, W38 / W39", "Not needed"]],
+                [90 * mm, 90 * mm])
     return st
 
 
@@ -658,7 +704,7 @@ def build():
     doc = SimpleDocTemplate(OUT, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=13 * mm,
                             bottomMargin=16 * mm, title="FEF-AI 4SD robot - Assembly manual",
                             author="FEF-AI 4SD project", subject="Assembly and wiring")
-    story = cover() + part0() + partA() + partB() + partC() + partD() + partE()
+    story = cover() + part0() + partA() + partB() + partC() + partD() + partE() + partF()
     doc.build(glue(story), onFirstPage=on_first, onLaterPages=on_page)
     print("wrote", OUT)
 

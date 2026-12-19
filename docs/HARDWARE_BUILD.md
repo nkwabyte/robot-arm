@@ -231,14 +231,14 @@ drawing and a table ever disagree, the table wins and the drawing gets fixed.
 | From | To | Wire | Notes |
 |---|---|---|---|
 | Power bank USB-C **C1** (C2 identical; use only one, nothing else plugged in) | PD trigger USB-C in | USB-C cable rated 5 A (e-marked) | Needed for 20 V / 4.5 A; a 3 A cable caps the bank at 60 W |
-| PD trigger `+` | F1 fuse (5 A slow-blow) → SW1 → 20 V bus | 18 AWG | C1 + C4 2 × 220 µF / 35 V across the bus (on the PSB, §15) |
+| PD trigger `+` | In-line fuse holder (5 A slow-blow) → rocker switch → **+20 V bus** (5-way lever connector) | 18 AWG | PD trigger `−` → **GND bus** (second lever connector). 470 µF / 35 V on the sense board |
 | 20 V bus | Buck 1 IN+ · Buck 2 IN+ · Buck 3 IN+ | 18 AWG | |
 | Buck 1 OUT (5.1 V) | Pi 5 USB-C power-in | USB-C output / pigtail | |
 | Buck 2 OUT (6.0 V) | PCA9685 `V+` terminal block | 18 AWG | C2 2200 µF / 16 V at the terminal |
 | Buck 3 OUT (7.4 V) | HW-130 `EXT_PWR` `+M` / `GND` | 20 AWG | **PWR jumper removed** |
-| 20 V bus | P1–P5 brown wires | 22 AWG | Via the PSB sensor terminals J6–J10 (§15) |
-| 20 V bus → R1 47 kΩ → A2 → R2 10 kΩ → GND | UNO A2 | 24 AWG | Old 20 kΩ / 10 kΩ divider removed |
-| **GND star point** | PD trigger −, all buck IN−/OUT−, Pi (through USB-C), PCA9685 GND, EXT_PWR −, P1–P5 blue, HC-SR04 GND, R2 | 18 AWG trunk | One terminal block beside the bucks |
+| 20 V bus / GND bus | Sense board `IN` (W38 / W39) → P1–P5 brown / blue | 20 AWG feed, 22 AWG sensors | Sense board terminals P1–P5 (manual B1); the PSB (§15) is demo-only |
+| 20 V bus → R1 47 kΩ → A2 → R2 10 kΩ → GND | UNO A2 | 24 AWG | On the sense board, J11 pin 6. Old 20 kΩ / 10 kΩ divider removed |
+| **GND bus** | PD trigger −, all buck IN−, sense board GND (P1–P5 blue, R2, J11 pin 7 → UNO GND) | 18 AWG | Buck OUT− return through each load; HC-SR04 GND on the UNO |
 
 **Before the first power-up:** set every buck output with a multimeter with no load connected, then connect loads one rail at a time (Pi first, then PCA9685, then motors).
 
@@ -302,8 +302,8 @@ Do **not** connect anything to the `+5V` (middle) pins of the `SERVO_1/2` header
 
 | Sensor wire | Goes to |
 |---|---|
-| Brown | 20 V bus |
-| Blue | GND star point |
+| Brown | Sense board terminal `+` (+20 V rail) |
+| Blue | Sense board terminal `-` (GND rail) |
 | Black | **Cathode** of the diode; the diode's **anode** goes to the UNO pin |
 
 **Bench check for each sensor before mounting:** power it, hold steel at 2 mm and measure the UNO pin voltage.
@@ -319,13 +319,14 @@ sensor's saturation voltage; if it reads higher, swap in a Schottky diode (1N581
 | Buck 5.1 V / 5 A, USB-C output | 1 | O5 |
 | Buck 6.0 V / ≥ 8 A | 1 | O5 |
 | Buck 7.4 V / ≥ 5 A | 1 | O5 |
-| Fuse holder + 5 A slow-blow fuse | 1 | Check stock |
+| In-line 5 × 20 mm fuse holder + 5 A slow-blow fuse | 1 | Check stock |
 | Rocker switch ≥ 5 A DC | 1 | In stock |
-| Capacitors: 470 µF/35 V, 2200 µF/16 V, 3 × 100 nF | 1 + 1 + 3 | In stock |
-| Diodes 1N4148 (or Schottky) | 5 | In stock |
+| Capacitors: 470 µF/35 V, 2200 µF/16 V, 100 nF | 1 + 1 + 1 | In stock |
+| Diodes 1N5817 Schottky (or 1N4148) | 5 | In stock |
 | Resistors 47 kΩ, 10 kΩ, 3 × 330 Ω | 1 + 1 + 3 | Check stock |
 | RGB LED, common cathode | 1 | Check stock |
-| Terminal blocks (20 V strip, GND star) | 2 | Check stock |
+| Lever connectors 5-way (Wago 221-415) or 5-way terminal strips: +20 V bus, GND bus | 2 | Check stock |
+| Sense board: perfboard ~70 × 50 mm, 8-pin male header, 2-way + 5 × 3-way screw terminals, 100 nF | 1 set | Check stock |
 | Wire: 18, 20–22, 24–26 AWG | — | Check stock |
 
 ---

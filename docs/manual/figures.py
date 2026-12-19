@@ -358,7 +358,7 @@ def fig_sensor_mount():
     rect(ax, 85.5, 30, 19, 4, fc="#888", ec="#333", z=6, label="nut", fs=6.5, tc="white")
     rect(ax, 89, 0, 12, 2, fc="none", ec=HL, lw=1.0, ls=":", z=7)
     ax.plot([95, 95, 88, 70], [57, 66, 72, 76], color="#555", lw=2)
-    ax.text(62, 77, "cable to the PSB", ha="center", fontsize=7.5)
+    ax.text(62, 77, "cable to the sense board", ha="center", fontsize=7.5)
     callout(ax, (40, 61), (28, 80), "Outrigger pad on the deck\ncorner: 2 x M3 x 16 + nuts", n=1, ha="center")
     callout(ax, (104, 46), (120, 70), "Top nut on the tab", n=2)
     callout(ax, (104, 32), (120, 46), "Bottom nut: turn to\nset the height", n=3)
@@ -421,10 +421,8 @@ def fig_stack():
     rect(ax, 7, 14, 70, 37, fc="#f2c14e", ec="#8a6d00", z=2, alpha=0.9)
     rect(ax, -100, 52, 200, 4, fc=PRINT, z=3, label="lower deck  z 52-56", fs=7)
     rect(ax, -75.5, 56, 137, 28.6, fc=BOUGHT, ec="#335", z=3, label="power bank", fs=8)
-    rect(ax, 31.7, 84.6, 52.8, 2.5, fc=PRINT, ec="#333", z=4)                              # PSB holder base
-    for x in (31.7, 82.5):
-        rect(ax, x, 87.1, 2, 4.6, fc=PRINT, ec="#333", z=4)                                  # holder end walls
-    rect(ax, 34.1, 90.1, 48, 12, fc="#2e7d32", ec="#1b5e20", z=4, label="PSB", fs=8, tc="white", bold=True)
+    rect(ax, 30, 84.6, 50, 10, fc="#f3e9c6", ec="#9c8a4a", z=4, label="sense board", fs=7)
+    rect(ax, 10, 84.6, 16, 8, fc="#e0e0e0", ec="#333", z=4, label="buses", fs=6.5)
     for sx in (1, -1):                                                                        # outrigger sensors
         rect(ax, sx * 91 - 6, 2, 12, 55, fc="#c0c6cc", ec="#333", z=0)
         rect(ax, min(sx * 79, sx * 107), 34, 28, 8, fc="#bdbdbd", ec="#555", z=0)
@@ -446,7 +444,7 @@ def fig_stack():
         rect(ax, x - 1, 104.6, 2, 5.4, fc="#555", ec="#333", z=6)
         rect(ax, x - 2.8, 106.8, 5.6, 3.2, fc="#888", ec="#333", z=6)
     callout(ax, (75, 104), (-60, 178), "6 standoffs, 54 mm (30 + 24)", n=1, ha="center")
-    callout(ax, (60, 96), (125, 15), "PSB in its printed holder on\nthe bank, parts up (step C1)", n=2)
+    callout(ax, (55, 92), (125, 15), "Sense board + the two lever-\nconnector buses on the bank (C1)", n=2)
     callout(ax, (30.8, 106), (120, 135), "Arm bolts M4 x 14 + nuts", n=3)
     callout(ax, (-78, 99), (-225, 95), "Hung under the upper deck:\nBuck2 centre, Buck1 left,\n"
                                      "Buck3 right, PCA9685 across", n=4)
@@ -502,11 +500,11 @@ def fig_deck2():
                   fs=7.5)
             trect(ax, 2.5, 0, 25, 62, fc="#cfe8cf", ec=I2C, lw=1.6, z=6, label="PCA9685", fs=8)
             ax.text(*T(62, 0), "keep\nclear", ha="center", va="center", fontsize=7, zorder=6)
-            trect(ax, 58.1, 0, 48, 59, fc="none", ec="#2e7d32", ls="--", lw=2.0, z=7)
-            ax.text(*T(58.1, -22), "PSB", ha="center", va="center", fontsize=9, fontweight="bold",
+            trect(ax, 55, 0, 50, 70, fc="none", ec="#2e7d32", ls="--", lw=2.0, z=7)
+            ax.text(*T(55, -24), "sense\nboard", ha="center", va="center", fontsize=8.5, fontweight="bold",
                     color="#2e7d32", zorder=8)
-            callout(ax, T(58.1, 29.5), (-150, 40), "Green dashed: PSB in its holder\non the power bank BELOW,\n"
-                                                 "terminal row to the rear (C1)", n=6, fs=7.5)
+            callout(ax, T(55, 35), (-150, 40), "Green dashed: sense board on\nthe power bank BELOW, header\n"
+                                              "J11 to the rear (C1)", n=6, fs=7.5)
             callout(ax, T(62, 36), (20, 135), "Arm nuts hang here (grey)", n=4, fs=8)
             callout(ax, T(-50, -20), (25, -118), "Hang each module from the M3 grid\n"
                                                 "on 5 mm spacers, parts facing down", n=5, fs=7.5)
@@ -623,44 +621,52 @@ def _block(ax, x, y, w, h, title, fc, sub=None, tc="#111"):
 
 
 def fig_power():
-    fig, ax = new(10, 6.4)
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 64)
-    _block(ax, 7, 52, 12, 8, "POWER BANK", BOUGHT, "Nobis 90 W\none USB-C port")
-    _block(ax, 25, 52, 12, 8, "PD TRIGGER", BOUGHT, "set to 20 V")
-    _block(ax, 50, 46, 22, 20, "PSB", "#d8efd9", "J1 in -> F1 5 A fuse\n-> J2 switch -> 20 V bus\n"
-                                               "J3 J4 J5 out to bucks\nJ6-J10 sensors, J11 UNO")
-    _block(ax, 50, 26, 10, 6, "ROCKER\nSWITCH", BOUGHT)
-    _block(ax, 82, 58, 14, 7, "BUCK1  5.1 V", "#ffe3c4")
-    _block(ax, 82, 46, 14, 7, "BUCK2  6.0 V", "#e8dcf5")
-    _block(ax, 82, 34, 14, 7, "BUCK3  7.4 V", "#ead9d3")
-    _block(ax, 82, 22, 14, 7, "5 x PROXIMITY", "#d6e6f5", "P1-P5")
-    _block(ax, 82, 6, 16, 8, "UNO via J11", "#fff6d6", "D2 D9 D10 A3 A4 A2 GND")
-    _block(ax, 97.5, 58, 5, 7, "Pi 5\nUSB-C", "#c8e6c9", None)
-    _block(ax, 97.5, 46, 5, 7, "PCA\nV+", "#c8e6c9", None)
-    _block(ax, 97.5, 34, 5, 7, "HW130\nEXT", "#c8e6c9", None)
-    arrow(ax, (13, 52), (19, 52), color=GND, lw=3)
-    ax.text(16, 55.2, "5 A USB-C\ncable", ha="center", fontsize=7)
-    wire(ax, [(31, 53), (39, 53)], C20, lw=3)
-    wire(ax, [(31, 51), (39, 51)], GND, lw=3)
-    ax.text(35, 56, "+  /  -", ha="center", fontsize=8)
-    wire(ax, [(46, 36), (46, 29)], C20, lw=2.5)
-    wire(ax, [(54, 36), (54, 29)], C20, lw=2.5)
-    ax.text(57, 32.5, "J2", fontsize=8)
-    for y in (58, 46, 34):
-        wire(ax, [(61, y + 1), (75, y + 1)], C20, lw=2.5)
-        wire(ax, [(61, y - 1), (75, y - 1)], GND, lw=2.5)
-    ax.text(68, 60.3, "J3", fontsize=8)
-    ax.text(68, 48.3, "J4", fontsize=8)
-    ax.text(68, 36.3, "J5", fontsize=8)
-    wire(ax, [(61, 40), (66, 40), (66, 22), (75, 22)], SIG, lw=2.0)
-    ax.text(67, 24, "J6-J10\n(3 wires each)", fontsize=7.5)
-    wire(ax, [(56, 36), (56, 6), (74, 6)], SIG, lw=2.0)
-    ax.text(57, 9, "J11", fontsize=8)
-    wire(ax, [(89, 58), (95, 58)], C51, lw=3)
-    wire(ax, [(89, 46), (95, 46)], C6, lw=3)
-    wire(ax, [(89, 34), (95, 34)], C74, lw=3)
-    ax.text(50, -2, "Red = +20 V, black = GND, orange 5.1 V, purple 6.0 V, brown 7.4 V, blue = signals",
+    """Power path of the prototype: no PSB. Fuse + switch in the + lead, two lever-connector buses."""
+    fig, ax = new(10.5, 6.6)
+    ax.set_xlim(0, 134)
+    ax.set_ylim(-5, 72)
+    _block(ax, 8, 60, 15, 10, "POWER BANK", BOUGHT, "Nobis 90 W\none USB-C port")
+    _block(ax, 30, 60, 14, 10, "PD TRIGGER", BOUGHT, "set to 20 V")
+    _block(ax, 48, 67, 13, 7, "FUSE 5 A", "#fff3c4", "in-line, slow")
+    _block(ax, 64, 67, 11, 7, "SWITCH", BOUGHT, "rocker")
+    rbox(ax, 78, 55, 8, 16, "+20 V\nBUS\n\nlever\nconn.", "#ffd9d9", ec=C20, fs=7.5)
+    rbox(ax, 78, 29, 8, 16, "GND\nBUS\n\nlever\nconn.", "#e0e0e0", ec=GND, fs=7.5)
+    _block(ax, 109, 62, 15, 7, "BUCK1  5.1 V", "#ffe3c4")
+    _block(ax, 109, 50, 15, 7, "BUCK2  6.0 V", "#e8dcf5")
+    _block(ax, 109, 38, 15, 7, "BUCK3  7.4 V", "#ead9d3")
+    _block(ax, 127, 62, 8, 7, "Pi 5\nUSB-C", "#c8e6c9", None)
+    _block(ax, 127, 50, 8, 7, "PCA\nV+", "#c8e6c9", None)
+    _block(ax, 127, 38, 8, 7, "HW-130\nEXT", "#c8e6c9", None)
+    _block(ax, 78, 8, 28, 11, "SENSE BOARD", "#d8efd9", "(perfboard, B1)\n5 diodes, divider, 470 uF")
+    _block(ax, 118, 15, 26, 7, "5 x PROXIMITY  P1-P5", "#d6e6f5", None)
+    _block(ax, 118, 3, 26, 8, "UNO", "#fff6d6", "D2 D9 D10 A3 A4 A2 GND")
+    arrow(ax, (15.5, 60), (23, 60), color=GND, lw=3)
+    ax.text(19.2, 54.5, "5 A USB-C\ncable (W1)", ha="center", va="top", fontsize=7)
+    wire(ax, [(37, 62), (39, 62), (39, 67), (41.5, 67)], C20, lw=3)
+    ax.text(36, 68.5, "W2", fontsize=7)
+    wire(ax, [(54.5, 67), (58.5, 67)], C20, lw=3)
+    ax.text(55, 69, "W4", fontsize=7)
+    wire(ax, [(69.5, 67), (78, 67), (78, 63)], C20, lw=3)
+    ax.text(71, 69, "W5", fontsize=7)
+    wire(ax, [(37, 58), (40, 58), (40, 29), (74, 29)], GND, lw=3)
+    ax.text(41, 31, "W3", fontsize=7)
+    for (y_bus, y_b, xv, n) in ((60, 63.5, 85, "W6"), (55, 51.5, 87.5, "W8"), (50, 39.5, 90, "W10")):
+        wire(ax, [(82, y_bus), (xv, y_bus), (xv, y_b), (101.5, y_b)], C20, lw=2.4)
+        ax.text(xv - 0.6, y_b + 0.9, n, fontsize=6.5, ha="right")
+    for (y_bus, y_b, xv, n) in ((34, 60.5, 98, "W7"), (29, 48.5, 95.5, "W9"), (24, 36.5, 93, "W11")):
+        wire(ax, [(82, y_bus), (xv, y_bus), (xv, y_b), (101.5, y_b)], GND, lw=2.4)
+    wire(ax, [(74, 52), (60, 52), (60, 10), (64, 10)], C20, lw=2.0)
+    wire(ax, [(78, 21), (78, 13.5)], GND, lw=2.0)
+    ax.text(52, 17, "W38 (+)", fontsize=7, color=C20)
+    ax.text(79, 17, "W39 (-)", fontsize=7)
+    wire(ax, [(92, 10), (105, 15)], SIG, lw=2.0)
+    ax.text(93, 14.4, "W17-21", fontsize=7)
+    wire(ax, [(92, 6), (105, 3)], SIG, lw=2.0)
+    ax.text(95, 1.2, "W22", fontsize=7)
+    wire(ax, [(116.5, 62), (123, 62)], C51, lw=3)
+    wire(ax, [(116.5, 50), (123, 50)], C6, lw=3)
+    wire(ax, [(116.5, 38), (123, 38)], C74, lw=3)
+    ax.text(67, -4, "Red = +20 V, black = GND, orange 5.1 V, purple 6.0 V, brown 7.4 V, blue = signals",
             ha="center", fontsize=8.5)
     return save(fig, "power_overview.png")
 
@@ -851,33 +857,33 @@ def fig_sensor_wiring():
     fig, ax = new(10, 4.8)
     ax.set_xlim(0, 120)
     ax.set_ylim(0, 56)
-    # sensor
     rect(ax, 2, 22, 30, 10, fc="#c0c6cc", ec="#333", label="M12 proximity sensor", fs=8)
     rect(ax, 0, 23, 2, 8, fc="#ff8a80", ec="#333")
     for y, c, t in ((30, "#795548", "BROWN  +V"), (27, "#1565c0", "BLUE    0 V"), (24, "#111", "BLACK  signal")):
         wire(ax, [(32, y), (60, y)], c, lw=3)
         ax.text(36, y + 1.2, t, fontsize=7.5, color=c)
-    # terminal
-    rect(ax, 60, 21, 14, 12, fc="#2e7d32", ec="#1b5e20", z=3)
+    rect(ax, 60, 21, 14, 12, fc="#d8efd9", ec="#1b5e20", z=3)
     for i, (y, t) in enumerate(((30, "+"), (27, "-"), (24, "S"))):
         circ(ax, 64, y, 2, fc="#ddd", ec="#333", z=4)
-        ax.text(68.5, y, t, color="white", fontsize=9, fontweight="bold", va="center", zorder=5)
-    ax.text(67, 36, "PSB J6-J10", ha="center", fontsize=8.5, fontweight="bold")
-    # diode + UNO
-    ax.text(84, 31, "on the PSB:\ndiode D1-D5\n(no extra parts)", ha="center", fontsize=7.5)
+        ax.text(68.5, y, t, color="#111", fontsize=9, fontweight="bold", va="center", zorder=5)
+    ax.text(67, 36, "sense board\nterminal P1..P5", ha="center", fontsize=8.5, fontweight="bold")
+    ax.text(84, 31, "on the sense board:\none diode per sensor", ha="center", fontsize=7.5)
     wire(ax, [(74, 24), (80, 24)], "#111", lw=2)
-    ax.add_patch(Polygon([(84, 24), (80, 26), (80, 22)], fc="#111", zorder=5))
-    ax.plot([80, 80], [22, 26], color="#111", lw=2)
+    ax.add_patch(Polygon([(80, 24), (84, 26), (84, 22)], fc="#111", zorder=5))
+    ax.plot([80, 80], [22, 26], color="#111", lw=2.6)
+    ax.text(80, 19.6, "band", ha="center", fontsize=7)
     wire(ax, [(84, 24), (96, 24)], SIG, lw=2)
-    rbox(ax, 106, 24, 18, 8, "J11 -> UNO pin\n(INPUT_PULLUP)", "#fff6d6", fs=8)
-    table = ["P1 front-left  -> J6 -> D2", "P2 front-right -> J7 -> D9", "P3 rear-left   -> J8 -> D10",
-             "P4 rear-right  -> J9 -> A3", "P5 column      -> J10 -> A4"]
+    rbox(ax, 107, 24, 22, 8, "header J11 -> UNO pin\n(INPUT_PULLUP)", "#fff6d6", fs=7.6)
+    table = ["P1 front-left  -> J11 pin 1 -> D2", "P2 front-right -> J11 pin 2 -> D9",
+             "P3 rear-left   -> J11 pin 3 -> D10", "P4 rear-right  -> J11 pin 4 -> A3",
+             "P5 column      -> J11 pin 5 -> A4"]
     for i, t in enumerate(table):
         ax.text(2, 14 - i * 3.2, t, fontsize=8.5, family="DejaVu Sans Mono")
-    ax.text(60, 14, "LOW at the UNO pin = metal under the sensor.\nA broken wire reads HIGH = 'edge' = robot "
+    ax.text(62, 14, "LOW at the UNO pin = metal under the sensor.\nA broken wire reads HIGH = 'edge' = robot "
                     "stops (safe).\nCable too short? Extend with 22 AWG, solder +\nheat-shrink, "
                     "keep the colours.", fontsize=8.3, va="top")
     ax.text(2, 40, "Sensor (5 x the same)", fontsize=9, fontweight="bold")
+    ax.set_xlim(0, 120)
     ax.set_ylim(0, 44)
     return save(fig, "sensor_wiring.png")
 
@@ -996,9 +1002,79 @@ def fig_psb_solder():
     return save(fig, "psb_solder.png")
 
 
+def fig_sense_board():
+    """Hand-wired perfboard that replaces the PSB in the prototype. Layout guide, not to scale."""
+    fig = plt.figure(figsize=(8.0, 5.6))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_aspect("equal")
+    ax.axis("off")
+    rect(ax, 0, 0, 104, 64, fc="#f3e9c6", ec="#9c8a4a", lw=1.5, z=0)
+    for gx in range(3, 104, 4):
+        for gy in range(3, 64, 4):
+            ax.plot(gx, gy, ".", color="#c8b77a", ms=1.6, zorder=0)
+    red, blk = 58, 52
+    wire(ax, [(9, red), (86, red)], C20, lw=3.2, z=3)
+    wire(ax, [(9, blk), (100, blk), (100, 8), (95, 8)], GND, lw=3.2, z=3)
+    ax.text(30, red + 2, "+20 V rail (bare tinned wire)", fontsize=7.5, color=C20)
+    ax.text(30, blk - 3.4, "GND rail", fontsize=7.5, color=GND)
+    rect(ax, 1, 49, 6, 12, fc="#2e7d32", ec="#1b5e20", z=4)                         # feed terminal
+    for y, c in ((red, C20), (blk, GND)):
+        circ(ax, 4, y, 2.2, fc="#ddd", z=5)
+        wire(ax, [(4, y), (9, y)], c, lw=3.2, z=3)
+    ax.text(4, 63, "IN", ha="center", fontsize=7.5, fontweight="bold")
+    circ(ax, 15, (red + blk) / 2, 5.4, fc="#283593", ec="#111", z=5)                 # 470 uF
+    ax.text(15, (red + blk) / 2, "470u", color="white", ha="center", va="center", fontsize=5.8, zorder=6)
+    for y in (red, blk):
+        circ(ax, 15, y, 1.2, fc="#111", ec="#111", z=6)
+    xs = [10 + 15 * i for i in range(5)]
+    hdr_x, pin_y = 88, [44 - 3.2 * k for k in range(8)]
+    for i, x0 in enumerate(xs):
+        rect(ax, x0 - 2.5, 1, 12, 8, fc="#2e7d32", ec="#1b5e20", z=4)
+        for k, (dx, t, c) in enumerate(((0, "+", C20), (3.5, "-", GND), (7, "S", SIG))):
+            circ(ax, x0 + dx, 5, 2.0, fc="#ddd", z=5)
+            ax.text(x0 + dx, 10.6, t, ha="center", fontsize=7, fontweight="bold", zorder=6)
+        ax.text(x0 + 3.5, -2.2, f"P{i + 1}", ha="center", va="top", fontsize=8.5, fontweight="bold")
+        wire(ax, [(x0, 6), (x0, red)], C20, lw=1.5, z=2)
+        wire(ax, [(x0 + 3.5, 6), (x0 + 3.5, blk)], GND, lw=1.5, z=2)
+        circ(ax, x0, red, 1.2, fc="#111", ec="#111", z=6)
+        circ(ax, x0 + 3.5, blk, 1.2, fc="#111", ec="#111", z=6)
+        sx = x0 + 7                                                                   # diode, band at the bottom
+        wire(ax, [(sx, 6), (sx, 15)], "#111", lw=1.5, z=3)
+        rect(ax, sx - 1.3, 15, 2.6, 7, fc="#222", ec="#111", z=5)
+        rect(ax, sx - 1.3, 15, 2.6, 1.4, fc="#ddd", ec="#111", z=6)
+        wire(ax, [(sx, 22), (sx, pin_y[i]), (hdr_x, pin_y[i])], SIG, lw=1.5, z=3)
+    # header J11
+    rect(ax, hdr_x - 2, pin_y[-1] - 2, 4, pin_y[0] - pin_y[-1] + 4, fc="#222", ec="#111", z=5)
+    for k, y in enumerate(pin_y):
+        circ(ax, hdr_x, y, 1.6, fc="#e0c060", ec="#7a6000", z=6)
+        ax.text(hdr_x - 3.4, y + 0.9, str(k + 1), ha="right", fontsize=6.5, zorder=7)
+    ax.text(hdr_x, pin_y[0] + 4.4, "J11", ha="center", fontsize=8, fontweight="bold")
+    # divider: R1 from +20 V to node, R2 + 100 nF node to GND; node -> pin 6; pin 7 -> GND
+    nx = 95
+    wire(ax, [(86, red), (nx, red), (nx, 47)], C20, lw=1.5, z=3)
+    rect(ax, nx - 1.3, 36, 2.6, 11, fc="#e6c98a", ec="#7a5c1a", z=5, label="R1", fs=5.5, rot=90)
+    wire(ax, [(nx, 36), (nx, pin_y[5])], SIG, lw=1.5, z=3)
+    wire(ax, [(nx, pin_y[5]), (hdr_x, pin_y[5])], SIG, lw=1.5, z=3)
+    circ(ax, nx, pin_y[5], 1.2, fc="#111", ec="#111", z=6)
+    rect(ax, nx - 1.3, 14, 2.6, 11, fc="#e6c98a", ec="#7a5c1a", z=5, label="R2", fs=5.5, rot=90)
+    wire(ax, [(nx, pin_y[5]), (nx, 25)], SIG, lw=1.5, z=3)
+    wire(ax, [(nx, 14), (nx, 8)], GND, lw=1.5, z=3)
+    wire(ax, [(nx, 29), (98, 29)], SIG, lw=1.2, z=3)
+    rect(ax, 97.2, 25.5, 1.6, 3.5, fc="#f9a825", ec="#7a5c1a", z=5)
+    wire(ax, [(98, 25.5), (98, 20), (100, 20)], GND, lw=1.2, z=3)
+    ax.text(101.5, 31, "100n", fontsize=6, rotation=90, va="bottom")
+    wire(ax, [(hdr_x, pin_y[6]), (91.5, pin_y[6]), (91.5, 8), (95, 8)], GND, lw=1.5, z=3)
+    for x, y in ((100, 20), (95, 8)):
+        circ(ax, x, y, 1.2, fc="#111", ec="#111", z=6)
+    ax.set_xlim(-3, 108)
+    ax.set_ylim(-7, 68)
+    ax.text(0, 66.5, "Sense board, parts side (layout guide, not to scale). Dots = soldered joints; crossings without a dot do NOT touch", fontsize=8.5, fontweight="bold")
+    return save(fig, "sense_board.png")
+
+
 ALL = [fig_cover_labels, fig_orientation, fig_deck1, fig_motor_corner, fig_sensor_mount, fig_p5_bumper,
        fig_stack, fig_deck2, fig_psb_map, fig_j11, fig_power, fig_pi, fig_pca, fig_hw130, fig_sensor_wiring,
-       fig_ultrasonic, fig_usb, fig_rgb, fig_psb_solder]
+       fig_ultrasonic, fig_usb, fig_rgb, fig_psb_solder, fig_sense_board]
 
 if __name__ == "__main__":
     for f in ALL:
