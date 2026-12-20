@@ -24,12 +24,18 @@ from .vision.workbench import WorkbenchOverlay
 
 
 class Robot:
-    def __init__(self, cfg, simulate=False, sim_bottles=5, sim_seed=1, sim_speed=30.0, sim_numbers=None):
+    def __init__(self, cfg, simulate=False, sim_bottles=5, sim_seed=1, sim_speed=30.0, sim_numbers=None, webots=None):
+        """webots = host of a running Webots simulation (run.py --webots): the real hardware code paths are used,
+        talking to the simulated UNO, PCA9685 and cameras (see main/hardware/webots.py)."""
         self.cfg = cfg = copy.deepcopy(cfg)
         cfg["simulate"] = simulate or cfg.get("simulate", False)
         self.simulated = cfg["simulate"]
+        self.webots = webots if not self.simulated else None
+        if self.webots:
+            from .hardware import webots as wb
+            wb.apply_config(cfg, self.webots)
         self.world = None
-        self.memory = Memory(":memory:" if self.simulated else resolve(cfg, cfg["memory"]["db_path"]))
+        self.memory = Memory(":memory:" if (self.simulated or self.webots) else resolve(cfg, cfg["memory"]["db_path"]))
         self.guard = SafetyGuard(cfg, simulated=self.simulated)
         self.light = StatusLight(cfg)
         self.arm_ok = True
@@ -65,8 +71,11 @@ class Robot:
                 print(f"[safety] WARNING: proximity sensors not configured ({exc}). Flash arduino/robot/robot.ino "
                       "2.1 - without it the table-edge stop is inactive.")
             try:
-                p = cfg["pca9685"]
-                pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])
+                if self.webots:
+                    pca = wb.WebotsPCA(self.webots)
+                else:
+                    p = cfg["pca9685"]
+                    pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])
             except Exception as exc:
                 print(f"[arm] PCA9685 not available ({exc}). Arm actions are DISABLED.")
                 pca, self.arm_ok = NullPCA9685(), False
@@ -93,6 +102,9 @@ class Robot:
         self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))
         if self.world is not None and self.targeting.p2w is None:
             self._sim_floor_calibration()
+        if self.webots:                                      # never the real camera's calibration file
+            self.targeting.p2w = wb.front_camera_p2w(cfg)
+            self.targeting.calibration = "simulated camera (Webots)"
         self.ctrl.p2w = self.targeting.p2w
         if self.vision.vial is not None:
             self.vision.vial.p2w = self.targeting.p2w
@@ -279,6 +291,10 @@ class Robot:
         if self.world is not None:
             with self.world.lock:
                 snap["sim_truth"] = {"robot": [round(self.world.x, 1), round(self.world.y, 1), round(self.world.psi, 1)]}
+        elif self.webots and hasattr(self.arm.pca, "pose"):
+            p = self.arm.pca.pose()
+            if p:
+                snap["sim_truth"] = {"robot": [p["x_cm"], p["y_cm"], p["heading_deg"]], "source": "webots"}
         snap["last_command"] = self.last_command
         snap["arm_ok"] = self.arm_ok
         snap["history"] = self.memory.history(5)

@@ -88,3 +88,8 @@ electronics/tools/freerouting/
 electronics/**/*-backups/
 electronics/**/.history/
 electronics/**/fp-info-cache
+
+# Webots: generated check worlds and per-user project files
+sim/webots/worlds/_*.wbt
+sim/webots/worlds/.*.wbproj
+sim/webots/worlds/.*.jpg

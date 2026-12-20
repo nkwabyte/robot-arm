@@ -4,6 +4,7 @@
   python run.py                       real robot: camera + Arduino + arm + web control page (starts in MANUAL mode)
   python run.py --simulate            no hardware: virtual arena, same code paths (try this first)
   python run.py --simulate --autostart --bottles 4
+  python run.py --webots                3D simulation: start Webots first (tools/sim/run_webots.sh)
   python run.py --console             also accept typed commands in this terminal ("turn left", "pick bottle 5")
   python run.py --display             show the annotated camera in a local window (q quits)
 
@@ -52,6 +53,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", help="path to config.json (default: ./config.json)")
     ap.add_argument("--simulate", action="store_true", help="run without hardware in a simulated arena")
+    ap.add_argument("--webots", nargs="?", const="127.0.0.1", metavar="HOST",
+                    help="drive the Webots 3D simulation (running on HOST, default this machine) with the real code paths")
     ap.add_argument("--bottles", type=int, default=5, help="(simulation) number of bottles")
     ap.add_argument("--seed", type=int, default=1, help="(simulation) random layout seed")
     ap.add_argument("--speed", type=float, default=30.0, help="(simulation) time acceleration factor")
@@ -75,8 +78,10 @@ def main():
     cfg = load_config(args.config, ov)
     setup_logging(cfg)
 
-    print("Starting FEF-AI 4SD robot" + (" (SIMULATION)" if args.simulate else "") + " ...", flush=True)
-    robot = Robot(cfg, simulate=args.simulate, sim_bottles=args.bottles, sim_seed=args.seed, sim_speed=args.speed)
+    print("Starting FEF-AI 4SD robot" + (" (SIMULATION)" if args.simulate else " (WEBOTS)" if args.webots else "")
+          + " ...", flush=True)
+    robot = Robot(cfg, simulate=args.simulate, sim_bottles=args.bottles, sim_seed=args.seed, sim_speed=args.speed,
+                  webots=args.webots)
 
     web = None
     if not args.no_web and cfg["web"]["enabled"]:

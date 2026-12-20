@@ -1,0 +1,1436 @@
+{
+ "params": {
+  "wb_l": {
+   "mm": 1800.0,
+   "expr": "1800 mm",
+   "comment": "Desk top length, side to side (placeholder; longer than the vial plate)"
+  },
+  "wb_w": {
+   "mm": 2820.0,
+   "expr": "col_y",
+   "comment": "Desk top depth: ends at the column centre line, like the vial plate (nothing behind the column)"
+  },
+  "wb_h": {
+   "mm": 750.0,
+   "expr": "750 mm",
+   "comment": "Floor to top of the desk plate (standard desk)"
+  },
+  "wb_top_t": {
+   "mm": 4.0,
+   "expr": "4 mm",
+   "comment": "Desk metal top plate thickness"
+  },
+  "wb_tube": {
+   "mm": 30.0,
+   "expr": "30 mm",
+   "comment": "Square steel tube size (frame)"
+  },
+  "wb_shelf_z": {
+   "mm": 300.0,
+   "expr": "300 mm",
+   "comment": "Floor to top of the MDF shelf"
+  },
+  "wb_shelf_t": {
+   "mm": 18.0,
+   "expr": "18 mm",
+   "comment": "MDF shelf thickness"
+  },
+  "vp_l": {
+   "mm": 1611.0,
+   "expr": "1611 mm",
+   "comment": "Raised vial plate length = the spot map width (1416 px at 87.88 px per 10 cm)"
+  },
+  "vp_w": {
+   "mm": 813.0,
+   "expr": "813 mm",
+   "comment": "Raised vial plate depth = the spot map height (696 px at 85.64 px per 10 cm); back edge on the column centre"
+  },
+  "vp_t": {
+   "mm": 5.0,
+   "expr": "5 mm",
+   "comment": "Raised vial plate thickness"
+  },
+  "vp_gap": {
+   "mm": 50.0,
+   "expr": "50 mm",
+   "comment": "Gap between the desk top and the vial plate"
+  },
+  "vp_rod_d": {
+   "mm": 10.0,
+   "expr": "10 mm",
+   "comment": "Threaded rods holding the vial plate (M10)"
+  },
+  "vp_rod_in": {
+   "mm": 40.0,
+   "expr": "40 mm",
+   "comment": "Rod inset from the plate edges"
+  },
+  "col_r": {
+   "mm": 200.0,
+   "expr": "200 mm",
+   "comment": "Column radius: vials on the pink spots (218 mm arc) stand against it - ASSUMED"
+  },
+  "col_h": {
+   "mm": 2000.0,
+   "expr": "2000 mm",
+   "comment": "Column height above the floor"
+  },
+  "col_gap": {
+   "mm": 5.0,
+   "expr": "5 mm",
+   "comment": "Clearance between the column and the plate cut-outs"
+  },
+  "wb_frame_d": {
+   "mm": 2400.0,
+   "expr": "2400 mm",
+   "comment": "Steel frame depth (front to the side facing the radiator)"
+  },
+  "rad_gap": {
+   "mm": 20.0,
+   "expr": "20 mm",
+   "comment": "Gap between the frame and the radiator base"
+  },
+  "rad_base_r": {
+   "mm": 400.0,
+   "expr": "400 mm",
+   "comment": "Radiator base (large shielded drum) radius - ASSUMED, larger than the column"
+  },
+  "rad_base_h": {
+   "mm": 700.0,
+   "expr": "700 mm",
+   "comment": "Radiator base height - ASSUMED (just under the desk top)"
+  },
+  "col_y": {
+   "mm": 2820.0,
+   "expr": "wb_frame_d + rad_gap + rad_base_r",
+   "comment": "Column / radiator centre, from the desk front edge"
+  },
+  "vial_d": {
+   "mm": 28.0,
+   "expr": "28 mm",
+   "comment": "Vial glass outside diameter (20 mL scintillation vial - ASSUMED)"
+  },
+  "vial_wall": {
+   "mm": 1.2,
+   "expr": "1.2 mm",
+   "comment": "Vial glass wall thickness"
+  },
+  "vial_base_t": {
+   "mm": 2.0,
+   "expr": "2 mm",
+   "comment": "Vial glass base thickness"
+  },
+  "vial_glass_h": {
+   "mm": 58.0,
+   "expr": "58 mm",
+   "comment": "Vial glass height (base to the neck top, under the cap)"
+  },
+  "vial_fill_h": {
+   "mm": 30.0,
+   "expr": "30 mm",
+   "comment": "Liquid level above the table"
+  },
+  "vial_cap_d": {
+   "mm": 30.0,
+   "expr": "30 mm",
+   "comment": "Screw cap diameter"
+  },
+  "vial_cap_h": {
+   "mm": 14.0,
+   "expr": "14 mm",
+   "comment": "Screw cap height"
+  },
+  "vial_pitch": {
+   "mm": 250.0,
+   "expr": "250 mm",
+   "comment": "Vial grid pitch on the desk top (gripper clearance)"
+  },
+  "vial_rows_y": {
+   "mm": 1200.0,
+   "expr": "1200 mm",
+   "comment": "Front vial row distance from the desk front edge"
+  },
+  "vial_label_h": {
+   "mm": 14.0,
+   "expr": "14 mm",
+   "comment": "Label band height"
+  },
+  "vial_label_z": {
+   "mm": 9.0,
+   "expr": "9 mm",
+   "comment": "Label band bottom above the vial base"
+  },
+  "vial_label_t": {
+   "mm": 0.2,
+   "expr": "0.2 mm",
+   "comment": "Label band thickness"
+  }
+ },
+ "bodies": [
+  {
+   "comp": "Shelf (MDF)",
+   "body": "Shelf",
+   "min": [
+    -870.0,
+    30.0,
+    282.0
+   ],
+   "max": [
+    870.0,
+    2370.0,
+    300.0
+   ],
+   "appearance": "Oak",
+   "faces": {
+    "Plane": 6
+   },
+   "volume_cm3": 73288.8
+  },
+  {
+   "comp": "Desk top plate (metal)",
+   "body": "Desk top",
+   "min": [
+    -900.0,
+    -0.0,
+    746.0
+   ],
+   "max": [
+    900.0,
+    2820.0,
+    750.0
+   ],
+   "appearance": "Stainless Steel - Brushed Linear Long",
+   "faces": {
+    "Plane": 7,
+    "Cylinder": 1
+   },
+   "volume_cm3": 20039.949
+  },
+  {
+   "comp": "Vial plate (10 cm grid) + rods",
+   "body": "Vial plate",
+   "min": [
+    -805.5,
+    2007.0,
+    800.0
+   ],
+   "max": [
+    805.5,
+    2820.0,
+    805.0
+   ],
+   "appearance": "Steel - Cast",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 7
+   },
+   "volume_cm3": 6218.651
+  },
+  {
+   "comp": "Vial plate (10 cm grid) + rods",
+   "body": "Rod M10 1",
+   "min": [
+    760.5,
+    2042.0,
+    750.0
+   ],
+   "max": [
+    770.5,
+    2052.0,
+    800.0
+   ],
+   "appearance": "Steel - Satin",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 3.927
+  },
+  {
+   "comp": "Vial plate (10 cm grid) + rods",
+   "body": "Rod M10 2",
+   "min": [
+    -770.5,
+    2775.0,
+    750.0
+   ],
+   "max": [
+    -760.5,
+    2785.0,
+    800.0
+   ],
+   "appearance": "Steel - Satin",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 3.927
+  },
+  {
+   "comp": "Vial plate (10 cm grid) + rods",
+   "body": "Rod M10 3",
+   "min": [
+    -770.5,
+    2042.0,
+    750.0
+   ],
+   "max": [
+    -760.5,
+    2052.0,
+    800.0
+   ],
+   "appearance": "Steel - Satin",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 3.927
+  },
+  {
+   "comp": "Vial plate (10 cm grid) + rods",
+   "body": "Rod M10 4",
+   "min": [
+    760.5,
+    2775.0,
+    750.0
+   ],
+   "max": [
+    770.5,
+    2785.0,
+    800.0
+   ],
+   "appearance": "Steel - Satin",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 3.927
+  },
+  {
+   "comp": "Radiator (ASSUMED sizes)",
+   "body": "Radiator base (shielded drum)",
+   "min": [
+    -400.0,
+    2420.0,
+    0.0
+   ],
+   "max": [
+    400.0,
+    3220.0,
+    700.0
+   ],
+   "appearance": "Stainless Steel - Satin",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 351858.377
+  },
+  {
+   "comp": "Radiator (ASSUMED sizes)",
+   "body": "Column",
+   "min": [
+    -200.0,
+    2620.0,
+    700.0
+   ],
+   "max": [
+    200.0,
+    3020.0,
+    2000.0
+   ],
+   "appearance": "Steel - Galvanized (Small)",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 163362.818
+  },
+  {
+   "comp": "Desk frame (steel tube)",
+   "body": "Leg 1",
+   "min": [
+    -900.0,
+    2370.0,
+    0.0
+   ],
+   "max": [
+    -870.0,
+    2400.0,
+    746.0
+   ],
+   "appearance": "Paint - Enamel Glossy (Black)",
+   "faces": {
+    "Plane": 6
+   },
+   "volume_cm3": 671.4
+  },
+  {
+   "comp": "Desk frame (steel tube)",
+   "body": "Leg 2",
+   "min": [
+    870.0,
+    -0.0,
+    0.0
+   ],
+   "max": [
+    900.0,
+    30.0,
+    746.0
+   ],
+   "appearance": "Paint - Enamel Glossy (Black)",
+   "faces": {
+    "Plane": 6
+   },
+   "volume_cm3": 671.4
+  },
+  {
+   "comp": "Desk frame (steel tube)",
+   "body": "Leg 3",
+   "min": [
+    -900.0,
+    -0.0,
+    0.0
+   ],
+   "max": [
+    -870.0,
+    30.0,
+    746.0
+   ],
+   "appearance": "Paint - Enamel Glossy (Black)",
+   "faces": {
+    "Plane": 6
+   },
+   "volume_cm3": 671.4
+  },
+  {
+   "comp": "Desk frame (steel tube)",
+   "body": "Leg 4",
+   "min": [
+    870.0,
+    2370.0,
+    0.0
+   ],
+   "max": [
+    900.0,
+    2400.0,
+    746.0
+   ],
+   "appearance": "Paint - Enamel Glossy (Black)",
+   "faces": {
+    "Plane": 6
+   },
+   "volume_cm3": 671.4
+  },
+  {
+   "comp": "Desk frame (steel tube)",
+   "body": "Top rails",
+   "min": [
+    -900.0,
+    -0.0,
+    716.0
+   ],
+   "max": [
+    900.0,
+    2400.0,
+    746.0
+   ],
+   "appearance": "Paint - Enamel Glossy (Black)",
+   "faces": {
+    "Plane": 24
+   },
+   "volume_cm3": 7344.0
+  },
+  {
+   "comp": "Desk frame (steel tube)",
+   "body": "Shelf rails",
+   "min": [
+    -900.0,
+    -0.0,
+    252.0
+   ],
+   "max": [
+    900.0,
+    2400.0,
+    282.0
+   ],
+   "appearance": "Paint - Enamel Glossy (Black)",
+   "faces": {
+    "Plane": 24
+   },
+   "volume_cm3": 7344.0
+  },
+  {
+   "comp": "Vial 1",
+   "body": "Glass",
+   "min": [
+    -389.0,
+    1186.0,
+    750.0
+   ],
+   "max": [
+    -361.0,
+    1214.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 1",
+   "body": "Cap",
+   "min": [
+    -390.0,
+    1185.0,
+    808.0
+   ],
+   "max": [
+    -360.0,
+    1215.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 1",
+   "body": "Liquid",
+   "min": [
+    -387.8,
+    1187.2,
+    752.0
+   ],
+   "max": [
+    -362.2,
+    1212.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 1",
+   "body": "Label",
+   "min": [
+    -389.2,
+    1185.8,
+    759.0
+   ],
+   "max": [
+    -360.8,
+    1214.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 2",
+   "body": "Glass",
+   "min": [
+    -139.0,
+    1186.0,
+    750.0
+   ],
+   "max": [
+    -111.0,
+    1214.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 2",
+   "body": "Cap",
+   "min": [
+    -140.0,
+    1185.0,
+    808.0
+   ],
+   "max": [
+    -110.0,
+    1215.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 2",
+   "body": "Liquid",
+   "min": [
+    -137.8,
+    1187.2,
+    752.0
+   ],
+   "max": [
+    -112.2,
+    1212.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 2",
+   "body": "Label",
+   "min": [
+    -139.2,
+    1185.8,
+    759.0
+   ],
+   "max": [
+    -110.8,
+    1214.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 3",
+   "body": "Glass",
+   "min": [
+    111.0,
+    1186.0,
+    750.0
+   ],
+   "max": [
+    139.0,
+    1214.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 3",
+   "body": "Cap",
+   "min": [
+    110.0,
+    1185.0,
+    808.0
+   ],
+   "max": [
+    140.0,
+    1215.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 3",
+   "body": "Liquid",
+   "min": [
+    112.2,
+    1187.2,
+    752.0
+   ],
+   "max": [
+    137.8,
+    1212.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 3",
+   "body": "Label",
+   "min": [
+    110.8,
+    1185.8,
+    759.0
+   ],
+   "max": [
+    139.2,
+    1214.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 4",
+   "body": "Glass",
+   "min": [
+    361.0,
+    1186.0,
+    750.0
+   ],
+   "max": [
+    389.0,
+    1214.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 4",
+   "body": "Cap",
+   "min": [
+    360.0,
+    1185.0,
+    808.0
+   ],
+   "max": [
+    390.0,
+    1215.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 4",
+   "body": "Liquid",
+   "min": [
+    362.2,
+    1187.2,
+    752.0
+   ],
+   "max": [
+    387.8,
+    1212.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 4",
+   "body": "Label",
+   "min": [
+    360.8,
+    1185.8,
+    759.0
+   ],
+   "max": [
+    389.2,
+    1214.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 5",
+   "body": "Glass",
+   "min": [
+    -389.0,
+    1436.0,
+    750.0
+   ],
+   "max": [
+    -361.0,
+    1464.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 5",
+   "body": "Cap",
+   "min": [
+    -390.0,
+    1435.0,
+    808.0
+   ],
+   "max": [
+    -360.0,
+    1465.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 5",
+   "body": "Liquid",
+   "min": [
+    -387.8,
+    1437.2,
+    752.0
+   ],
+   "max": [
+    -362.2,
+    1462.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 5",
+   "body": "Label",
+   "min": [
+    -389.2,
+    1435.8,
+    759.0
+   ],
+   "max": [
+    -360.8,
+    1464.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 6",
+   "body": "Glass",
+   "min": [
+    -139.0,
+    1436.0,
+    750.0
+   ],
+   "max": [
+    -111.0,
+    1464.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 6",
+   "body": "Cap",
+   "min": [
+    -140.0,
+    1435.0,
+    808.0
+   ],
+   "max": [
+    -110.0,
+    1465.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 6",
+   "body": "Liquid",
+   "min": [
+    -137.8,
+    1437.2,
+    752.0
+   ],
+   "max": [
+    -112.2,
+    1462.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 6",
+   "body": "Label",
+   "min": [
+    -139.2,
+    1435.8,
+    759.0
+   ],
+   "max": [
+    -110.8,
+    1464.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 7",
+   "body": "Glass",
+   "min": [
+    111.0,
+    1436.0,
+    750.0
+   ],
+   "max": [
+    139.0,
+    1464.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 7",
+   "body": "Cap",
+   "min": [
+    110.0,
+    1435.0,
+    808.0
+   ],
+   "max": [
+    140.0,
+    1465.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 7",
+   "body": "Liquid",
+   "min": [
+    112.2,
+    1437.2,
+    752.0
+   ],
+   "max": [
+    137.8,
+    1462.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 7",
+   "body": "Label",
+   "min": [
+    110.8,
+    1435.8,
+    759.0
+   ],
+   "max": [
+    139.2,
+    1464.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 8",
+   "body": "Glass",
+   "min": [
+    361.0,
+    1436.0,
+    750.0
+   ],
+   "max": [
+    389.0,
+    1464.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 8",
+   "body": "Cap",
+   "min": [
+    360.0,
+    1435.0,
+    808.0
+   ],
+   "max": [
+    390.0,
+    1465.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 8",
+   "body": "Liquid",
+   "min": [
+    362.2,
+    1437.2,
+    752.0
+   ],
+   "max": [
+    387.8,
+    1462.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 8",
+   "body": "Label",
+   "min": [
+    360.8,
+    1435.8,
+    759.0
+   ],
+   "max": [
+    389.2,
+    1464.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 9",
+   "body": "Glass",
+   "min": [
+    -389.0,
+    1686.0,
+    750.0
+   ],
+   "max": [
+    -361.0,
+    1714.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 9",
+   "body": "Cap",
+   "min": [
+    -390.0,
+    1685.0,
+    808.0
+   ],
+   "max": [
+    -360.0,
+    1715.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 9",
+   "body": "Liquid",
+   "min": [
+    -387.8,
+    1687.2,
+    752.0
+   ],
+   "max": [
+    -362.2,
+    1712.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 9",
+   "body": "Label",
+   "min": [
+    -389.2,
+    1685.8,
+    759.0
+   ],
+   "max": [
+    -360.8,
+    1714.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 10",
+   "body": "Glass",
+   "min": [
+    -139.0,
+    1686.0,
+    750.0
+   ],
+   "max": [
+    -111.0,
+    1714.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 10",
+   "body": "Cap",
+   "min": [
+    -140.0,
+    1685.0,
+    808.0
+   ],
+   "max": [
+    -110.0,
+    1715.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 10",
+   "body": "Liquid",
+   "min": [
+    -137.8,
+    1687.2,
+    752.0
+   ],
+   "max": [
+    -112.2,
+    1712.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 10",
+   "body": "Label",
+   "min": [
+    -139.2,
+    1685.8,
+    759.0
+   ],
+   "max": [
+    -110.8,
+    1714.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 11",
+   "body": "Glass",
+   "min": [
+    111.0,
+    1686.0,
+    750.0
+   ],
+   "max": [
+    139.0,
+    1714.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 11",
+   "body": "Cap",
+   "min": [
+    110.0,
+    1685.0,
+    808.0
+   ],
+   "max": [
+    140.0,
+    1715.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 11",
+   "body": "Liquid",
+   "min": [
+    112.2,
+    1687.2,
+    752.0
+   ],
+   "max": [
+    137.8,
+    1712.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 11",
+   "body": "Label",
+   "min": [
+    110.8,
+    1685.8,
+    759.0
+   ],
+   "max": [
+    139.2,
+    1714.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  },
+  {
+   "comp": "Vial 12",
+   "body": "Glass",
+   "min": [
+    361.0,
+    1686.0,
+    750.0
+   ],
+   "max": [
+    389.0,
+    1714.0,
+    808.0
+   ],
+   "appearance": "Glass (Clear)",
+   "faces": {
+    "Plane": 3,
+    "Cylinder": 2
+   },
+   "volume_cm3": 6.889
+  },
+  {
+   "comp": "Vial 12",
+   "body": "Cap",
+   "min": [
+    360.0,
+    1685.0,
+    808.0
+   ],
+   "max": [
+    390.0,
+    1715.0,
+    822.0
+   ],
+   "appearance": "Plastic - Glossy (Black)",
+   "faces": {
+    "Torus": 1,
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 9.852
+  },
+  {
+   "comp": "Vial 12",
+   "body": "Liquid",
+   "min": [
+    362.2,
+    1687.2,
+    752.0
+   ],
+   "max": [
+    387.8,
+    1712.8,
+    780.0
+   ],
+   "appearance": "Water - Clear",
+   "faces": {
+    "Cylinder": 1,
+    "Plane": 2
+   },
+   "volume_cm3": 14.412
+  },
+  {
+   "comp": "Vial 12",
+   "body": "Label",
+   "min": [
+    360.8,
+    1685.8,
+    759.0
+   ],
+   "max": [
+    389.2,
+    1714.2,
+    773.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "faces": {
+    "Cylinder": 2,
+    "Plane": 2
+   },
+   "volume_cm3": 0.248
+  }
+ ]
+}

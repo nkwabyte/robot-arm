@@ -193,6 +193,8 @@ Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/
 | D20 | 2026-12-19 | **Edge sensors P1–P4 moved outside the wheels** onto 4 bolt-on corner outriggers at (±91, ±95) (§14.0e); robot becomes 214 × 214 mm | Inboard sensors (±88, ±39) sat 41 mm inside the tyres, so a wheel could drop off a side or angled edge before any sensor saw it |
 | D21 | 2026-12-19 | **PSB holder** moved forward to x 31.7–84.5 so it clears the bank strap (§15.4) | At the first position it sat on the strap and the arm's M4 nuts were over the J11 plug |
 | D22 | 2026-12-19 | **PSB is demo-only; the prototype is built without it.** Holder moved to its own Fusion file "PSB holder (demo)" | The custom board is to show how much simpler the wiring would be, not part of this prototype |
+| D23 | 2026-12-19 | **Arm modelled** from the IK link lengths (105 / 150 mm, shoulder 30 mm ahead of the base axis), kit parts assumed (§14.0f) | Completes the robot model; confirms the 15 cm reach, no clashes and no tipping with estimated masses |
+| D24 | 2026-12-20 | **3D simulation in Webots** (R2027a, macOS arm64; installed 2026-12-20 from the GitHub release, sha256 verified; the app is only ad-hoc signed, so it got a one-app Gatekeeper exception by removing its quarantine flag), plugged in where the 2D `SimWorld` sits so the real vision, mission, IK and safety code drives it | Free, runs on the Mac, ready-made camera / distance / proximity sensors and wheeled-robot physics; MuJoCo (better grip physics, plainer) and Gazebo/Isaac (poor Mac support / needs NVIDIA) considered. Progress and files: [SIMULATION.md](SIMULATION.md). Workbench world, robot model and the `run.py --webots` hardware bridge done 2026-12-20. The sim front-camera mount (deck 2 front edge, 20° down) is an assumption until the camera is fitted |
 
 ## 8. Open Items
 
@@ -557,6 +559,71 @@ crosses an edge first, whatever the angle.
 
 The tyre clearance uses the **assumed** 65 × 26 mm wheel; measure the real wheels (§14.2) before printing. If the
 gap is too small, raise `outr_tab_y0` and `outr_sy` together in Fusion → Change Parameters.
+
+### 14.0f Robot arm — modelled, v8 (2026-12-19)
+
+The 4-DOF arm is now in the `robot` Fusion file as three components on as-built revolute joints
+(**Base (yaw)** limited to ±80°, **Shoulder**, **Elbow**) plus the wrist camera cradle, rigid under the gripper.
+Every sketch is fully constrained and driven by `arm_*` / `srv_*` user parameters.
+
+| Component | Contents | Key sizes |
+|---|---|---|
+| Arm 1 - turntable + shoulder servo | Ø 64 × 4 mm turntable on the base servo, shoulder MG996R standing on it | Shoulder pivot (92, 0, 197.4) |
+| Arm 2 - upper arm | Two 26 × 3 mm side plates, tie plate, elbow MG996R | `arm_L1` 105 mm pivot to pivot |
+| Arm 3 - forearm + gripper | Side plates straddling the upper arm, base plate, gripper MG996R, jaw carrier, two jaws (40 mm gap) | `arm_L2` 150 mm elbow pivot to the point between the fingertips |
+
+The link lengths are the ones `main/hardware/ik.py` uses (`upper_arm_cm` 10.5, `forearm_cm` 15.0,
+`shoulder_fwd_cm` 3.0), so the model and the software agree. Bracket shapes, plate sizes and the gripper are
+**ASSUMED** typical kit parts: replace the parameters when the kit is measured. The joints' 0 is the build pose
+(upper arm vertical, forearm level); shoulder joint = q1 − 90°, elbow joint = 90° − q2 in `ik.py`'s angles.
+
+Checked in Fusion with the IK poses (interference against every other part, estimated masses: robot 1.82 kg
+including the arm 388 g and a 30 g vial):
+
+| Pose | Fingertip point | Lowest arm part | Clashes | CoG ahead of the front wheel contact (x 66) |
+|---|---|---|---|---|
+| Build pose | x 242, z 302 | z 163 | none | 35 mm margin |
+| **15 cm past the bumper, 3 cm up** (requirement) | x 257, z 30 | z 23 | none | 25 mm margin |
+| Just past the bumper (x 127), 3 cm up | x 127, z 30 | z 19 | none | 33 mm margin |
+| Longest reach at 3 cm up | x 283 (17.6 cm past the bumper) | z 19 | none | 25 mm margin |
+| 15 cm out, turned 80° to the side | x 96, y 192 | z 23 | none | 41 mm to the side wheel line |
+
+The robot doesn't tip in any of these with the estimated masses. **Config mismatch:** `config.json →
+arm.ik.base_height_cm` is 12.0, but on this robot the shoulder pivot is 19.7 cm above the table. Measure it
+on the real arm and update the value before calibrating.
+
+**Orientation fix (2026-12-19).** The "robot" document is Y-up but the parts were built Z-up, so it showed lying on its side. All root parts were rotated −90° about X (model Z → world Y), and Deck 1 was re-inserted because it would not keep the new position. Joints are healthy and there are still no clashes. In this file a full recompute resets body colours to the steel material, so the colours are now set on each part (occurrence) instead; that survives a recompute. Arm 1–3 keep their per-body aluminium/black colours.
+
+### 14.0g Workbench — separate Fusion file "Workbench" (2026-12-19, revised twice)
+
+The Fusion design "Workbench" models the irradiator-room workbench from the site photo. The desk faces the
+radiator: its top runs from the front edge, over the steel frame, and on over the radiator's large base, with
+a hole for the column. The raised vial plate sits on that top with its back edge on the column centre. All sizes
+are **placeholders** in user parameters (Modify → Change Parameters); every sketch is fully constrained.
+
+| Parameter | Placeholder | What it is |
+|---|---|---|
+| `wb_l` × `wb_h` | 1800 × 750 mm | Desk top length (side to side, longer than the vial plate), floor to the top of the metal top |
+| `wb_frame_d` | 2400 mm | Steel frame depth, front edge to the side facing the radiator |
+| `wb_w` | = `col_y` (2820 mm) | Desk top depth: ends at the column centre line, like the vial plate (nothing behind the column) |
+| `wb_top_t` / `wb_tube` | 4 / 30 mm | Top plate thickness, square steel tube |
+| `wb_shelf_z` / `wb_shelf_t` | 300 / 18 mm | MDF shelf height (top) and thickness |
+| `vp_l` × `vp_w` × `vp_t` | 1611 × 813 × 5 mm | Raised vial plate = the spot map at its 10 cm grid scale; back edge on the column centre |
+| `vp_gap`, `vp_rod_d`, `vp_rod_in` | 50, 10, 40 mm | Gap above the desk top, M10 rods, rod inset |
+| `rad_base_r`, `rad_base_h` | 400, 700 mm | Radiator base (large shielded drum) radius and height — ASSUMED |
+| `rad_gap` | 20 mm | Gap between the frame and the radiator base |
+| `col_y` | = `wb_frame_d + rad_gap + rad_base_r` (2820 mm) | Column / radiator centre from the desk front edge |
+| `col_r`, `col_h`, `col_gap` | 200, 2000, 5 mm | Column (on top of the base) radius, top height, hole clearance |
+
+The raised plate carries the spot map (`data/assets/workbench-format-engraved.png`, a decal made from `workbench-format.png` with light "engraved" lines and the coloured spots) stretched exactly over the plate, so the 10 cm grid, the spot numbers and the column arc line up with the real plate. Surfaces: dark cast-steel vial plate, bead-blasted aluminium desk top, galvanised column, satin stainless radiator base. Render: [`cad/workbench_render.jpg`](cad/workbench_render.jpg). The pink spots on the map sit on a 218 mm arc, so the column is taken as 200 mm radius.
+
+**Sample vials (12).** One parametric vial (`vial_d` 28, `vial_wall` 1.2, `vial_base_t` 2, `vial_glass_h` 58, `vial_fill_h` 30, `vial_cap_d` 30, `vial_cap_h` 14 mm; a 20 mL screw-cap vial, ASSUMED until measured) is used as components "Vial 1" … "Vial 12". Each has clear glass, a liquid fill, a black cap and a thin white label band (`vial_label_h` 14, `vial_label_z` 9, `vial_label_t` 0.2 mm) carrying its number on the side facing the desk front (decal, `data/assets/vial_labels/`; a decal straight on the glass renders see-through, hence the band). They stand on the **main desk top**, in the robot's working area, as 3 rows × 4 at `vial_pitch` 250 mm (x = −375, −125, 125, 375 mm), the front row at `vial_rows_y` 1200 mm from the desk front edge (rows at 1200, 1450, 1700 mm; the back row is ~300 mm in front of the raised plate). Numbering runs left to right, front row first (1–4, 5–8, 9–12). The 250 mm pitch leaves 222 mm of clear space between bottles, so the open gripper can reach one bottle without knocking its neighbours. The vials are not grounded or jointed, so each can be dragged anywhere, e.g. onto a pink spot to show a drop. (`vial_pitch` and `vial_rows_y` record the layout; they do not drive the vial positions, so editing them does not move the vials.)
+
+**Desk top finish.** The desk top uses *Stainless Steel – Brushed Linear Long* (brushed metal, anisotropic highlights). Renders with the vials (Soft Light, orthographic; this file's perspective camera does not keep a usable view extent and renders garbled): [`cad/workbench_vials_render.jpg`](cad/workbench_vials_render.jpg), close-up [`cad/workbench_vials_closeup.jpg`](cad/workbench_vials_closeup.jpg). Moving the vials twice left 12 "source occurrence context is lost" warnings (yellow, CopyPaste Vial n) in the timeline; the geometry is unaffected.
+
+`wb_w` and `col_y` are formulas; type a number over them if the lab measurement doesn't follow. Not modelled:
+the hoist, the drum's lifting shackles. No clashes. **Measure in the lab:** all the parameters above,
+especially the radiator base and column sizes and where the column sits relative to the vial plate.
 
 ### 14.1 Problem found: the two rear 25GA-370 motors don't fit side by side — resolved by D19 (option C)
 
