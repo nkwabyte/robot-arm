@@ -27,7 +27,7 @@ Decision D24 in [HARDWARE_BUILD.md](HARDWARE_BUILD.md): the full robot and workb
 | `sim/webots/worlds/textures/` | `spot_map.jpg` (the engraved map over dark cast steel, mapped onto the plate's top face) and `vial_label_1…12.png` |
 | `sim/webots/controllers/world_check/` | Headless supervisor: vials settle on the desk, then a drop test on pink spots 1, 3, 6, 9, 11 round the column cut-out |
 | `data/sim/robot_geometry.json` | Export from the Fusion "robot" file: user parameters, every body's bounding box (model mm: x forward, y left, z up; origin = chassis centre on the ground), appearance, and the arm joints |
-| `data/sim/robot_meshes_index.json`, `sim/webots/protos/meshes/` | One binary STL per visible body (64, model mm), exported from Fusion, and which body each belongs to |
+| `data/sim/robot_meshes_index.json`, `sim/webots/protos/meshes/` | One binary STL per visible body (72 with the enclosure, model mm), exported from Fusion, and which body each belongs to |
 | `tools/sim/fusion_export_robot.py` | Fusion script: every visible body as STL (in its component frame) plus the matrix to the model frame, to `/tmp/robot_stl/` |
 | `tools/sim/import_fusion_robot.py` | Moves those STLs into the model frame and rewrites the mesh index and the body list in `robot_geometry.json` (parameters and joints kept) |
 | `tools/sim/build_webots_robot.py` | Generates the robot PROTO from those. **Generated — don't edit `FefRobot.proto` by hand.** Masses, motor limits and sensor specs are constants at the top |
@@ -100,7 +100,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 - **Robot self-test** (`/tmp/robot_check.txt`), all OK:
   - Rests on its four wheels, level (tilt 0.00°). The edge sensors read 2 mm to the desk; the HC-SR04 sees the first vial row at 90 cm.
   - Straight drive, 2 s at 8 rad/s: 523 mm (520 ideal), heading drift −0.1°.
-  - Turn in place, 1.5 s at ±6 rad/s: 168°, the centre wanders 94 mm. Skid steering scrubs, as on the real robot.
+  - Turn in place, 1.5 s at ±6 rad/s: 156° with the enclosure (168° without), the centre wanders 86 mm. Skid steering scrubs, as on the real robot.
   - Arm: base +30°, shoulder +40°, elbow −20° all reached within 0.1°; the chassis stays level (the arm doesn't tip it).
   - Jaws close 10 mm each and reopen.
   - Desk edge: creeping toward the front edge at ~10 cm/s, the first edge sensor to see "no desk" stops the robot with the front wheels still 24 mm from the edge.
@@ -136,7 +136,7 @@ How the hardware is modelled in the bridge:
 
 `tools/sim/webots_bridge_test.py`, all OK:
 - **UNO:** answers as firmware 2.1; the proximity mask from config (31) is applied and all four edge sensors read metal.
-- **Drive:** `drive.speed` for 1.5 s gives 20.7 cm (config: 21.0). `turn_speed` (172) for 1 s with the arm at `home` gives 85.0° right and 85.3° left (config: 85°/s); the centre wanders 6 cm while turning.
+- **Drive:** `drive.speed` for 1.5 s gives 20.7 cm (config: 21.0). `turn_speed` (180, with the enclosure) for 1 s with the arm at `home` gives 85.0° right and 85.1° left (config: 85°/s); the centre wanders 6 cm while turning.
 - **Short pulses** (the app's 250 ms `forward` / `turn right`): 3.3 cm against 3.5 cm dead-reckoned; turns 19.1° against 21.2° (the wheels' spin-up costs about 2° per pulse).
 - **Cameras:** both stream at 15–16 fps. The front camera model matches the image to about 1 px (ten vial caps checked).
 - **Table edge:** driving at the front edge stops with `EDGE` (robot centre 9.4 cm from the edge, front wheels about 3 cm from it). Forward is then refused with `EDGE`; reverse is allowed.
@@ -201,6 +201,8 @@ The fix:
 | forearm folded down (110, 20) | 78°/s |
 | `pick_ready` | 94°/s |
 | arm reaching forward (70, 90) | 98°/s |
+
+The table was measured before the enclosure. The enclosure adds 135 g, mostly behind the arm (the lid), which slowed the `home` turn to 80°/s; `turn_speed` is now 180, which gives 85°/s again. Expect the other poses to have shifted by a similar few degrees per second.
 
 So a dead-reckoned turn can be off by up to about 10% when the arm isn't at `home`; the mission's camera checks correct this. If that ever matters, a per-pose rate (or a gyro) would remove it.
 

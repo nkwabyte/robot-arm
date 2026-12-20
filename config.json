@@ -38,7 +38,7 @@
   },
   "drive": {
     "speed": 150,
-    "turn_speed": 172,
+    "turn_speed": 180,
     "max_speed": 200,
     "pulse_ms": 250,
     "max_pulse_ms": 1500,

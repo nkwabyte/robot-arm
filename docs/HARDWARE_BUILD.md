@@ -74,7 +74,7 @@
         ▼
  USB-C PD trigger board  ── set to 20 V ──►  20 V bus
         │
-     [5 A slow-blow fuse] ─► [main switch] ─► 20 V distribution (+ 470 µF bulk capacitor)
+     [5 A slow-blow fuse] ─► [main switch, front panel (D29)] ─► 20 V distribution (+ 470 µF bulk capacitor)
         │
         ├──► Buck 1: 5.1 V / 5 A   ──► Raspberry Pi 5 USB-C power-in; Pi USB then feeds the UNO + ESP32-S3-CAMs
         ├──► Buck 2: 6.0 V / ≥ 8 A ──► PCA9685 V+ (servo rail)  + 2200 µF capacitor at the PCA9685
@@ -199,6 +199,8 @@ Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/
 | D26 | 2026-12-20 | **Vial safety guards in the app:** a vial keep-out that shortens or refuses any drive coming within 3 cm of a vial seen by the front camera (`safety.vial_keepout`), and a wrist-camera grasp check that centres on the cap and squares up before the jaws close (`arm.grasp_check`, `required: true`) | The vials hold hazardous chemicals. In Webots the HC-SR04 missed vials 3 cm or more off the centre line and the robot drove into them, and the jaws tipped vials when off by more than about 6 mm. With the guards, no vial was touched in any test ([SIMULATION.md](SIMULATION.md)). The real robot now needs the wrist camera enabled to pick; corner ToF sensors are a possible second layer |
 | D27 | 2026-12-20 | **Turn speed:** `drive.turn_speed` 140 → 172 (PWM), and force-dependent slip (0.02) on the wheels in Webots | With the model-derived `home` the sim robot turned at 65°/s, not the configured 85°/s. Cause: the near-square skid-steer chassis scrubs; only weight far forward (the old placeholder arm pose) let it reach 85–90°/s, and ODE made that an on/off switch. With wheel slip the rate follows the arm smoothly (78–98°/s across poses), and 172 gives 85°/s at `home`. Both values still need measuring on the real robot; the 0.08 N·m datasheet TT torque may be too weak to turn well ([SIMULATION.md](SIMULATION.md)) |
 | D28 | 2026-12-20 | **Finish (v9):** stock TT wheel model, softened deck/bumper/outrigger edges, rounded arm links with horn caps, lab white + charcoal + teal colours; bumper kept plain (no lettering); edge sensors kept 2 mm above the desk | Looks only, no fit or clearance change (§14.0h). The edge sensors can't be raised: their range is 4 mm. The sim export now carries each part's placement (`tools/sim/fusion_export_robot.py` + `import_fusion_robot.py`) |
+| D29 | 2026-12-20 | **Enclosure (v10):** two-piece shell (lid over the Pi and UNO, skirt between the decks), magnet fixing, lab white with teal grille and louvres; main switch moved to a 12 mm panel-mount switch in the skirt's front panel | Protects the boards from splashes and is wipe-clean; tool-free access. The PD block's switch sits behind the ultrasonic and the skirt would bury it, and a power-off near the vials must be reachable (§14.0i) |
+| D30 | 2026-12-20 | **Turn speed:** `drive.turn_speed` 172 → 180 | The enclosure's 135 g, mostly behind the arm, slowed the sim turn at `home` to 80°/s; 180 gives 85°/s again. Still a placeholder for the real robot |
 
 ## 8. Open Items
 
@@ -646,6 +648,32 @@ Looks only: no part moved and no clearance changed (checked by re-importing into
 Edge sensors P1–P4 stay with their face 2 mm above the desk. They are 4 mm inductive sensors (§5), so raising them toward the wheel centre would put the desk out of range and the robot would see an edge everywhere.
 
 The Fusion `robot` file is saved with these changes (2026-12-20).
+
+### 14.0i Enclosure — v10 (2026-12-20)
+
+Two-piece shell in lab white with teal inserts, held on by magnets (D29). It covers the boards on the upper deck and the gap between the decks; the arm, cameras, sensors, wheels and bumper stay outside.
+
+| Print file (`cad/stl/`) | Qty | Size | Orientation on the bed | Supports |
+|---|---|---|---|---|
+| `enclosure_lid.stl` | 1 | 122 × 100 × 41 mm, ≈ 42 cm³ (≈ 54 g PETG) | Top face down | None (the windows open at the rim; the vent slots bridge 30–40 mm) |
+| `enclosure_lid_grille_teal.stl` | 1 (teal) | 48 × 72 × 2 mm | Flange down | None |
+| `enclosure_skirt_left.stl`, `enclosure_skirt_right.stl` | 1 each | 172 × 10 × 54 mm, ≈ 13 cm³ | Outer face down | None |
+| `enclosure_skirt_front.stl`, `enclosure_skirt_rear.stl` | 1 each | 102 × 15 × 47 mm, ≈ 9 cm³ | Front face down (the corners and returns stand up) | None |
+| `enclosure_louvre_left_teal.stl`, `enclosure_louvre_right_teal.stl` | 1 each (teal) | 84 × 3 × 34 mm | Flange down | None |
+
+| Part | Detail |
+|---|---|
+| Lid | Sits on the upper deck from its rear edge to x = 22 mm, 1 mm in front of the UNO and 2 mm behind the base servo. 2 mm walls, rear corners R6 to match the deck, top edge R4, 160 mm above the desk: under the turntable (163 mm), and the arm never reaches behind x ≈ 32 mm (shoulder back at most 5°, base ±80°) |
+| Lid openings | Rear window 45 × 18 mm (Pi USB-C power and micro-HDMI); right side windows for the Pi's USB + Ethernet (51 mm) and the UNO's USB (43 mm), so plugs and cables come straight out; 2 × 4 vent slots on the left; notch over the arm adapter's disc; 13 mm camera-cable notch at the front left. **Right-angle USB plugs** keep the cables tidy (the Pi's USB ports are 7 mm from the lid wall) |
+| Grille | Teal press-fit insert over the Pi 5's fan, 8 slots, sits in a 1 mm rebate |
+| Skirt | 1.8 mm panels between the decks: sides 0.4 mm outside the standoffs and 2.8 mm inside the tyres; front and rear wrap the deck's R6 corners and sit above the outrigger pads. The front panel stops above the lower deck's ultrasonic wall, so the HC-SR04 still sees through its holes |
+| Louvres | Teal press-fit inserts in both side panels (5 slots, air for the bucks and the power bank) |
+| Main switch | 12 mm hole in the front panel, right of the ultrasonic, for a panel-mount switch rated ≥ 5 A DC; it replaces the switch on the PD block (D29) |
+| Fixing | 12 × N52 magnets 6 × 3 mm in the lid's 4 pads and the skirt's 8 top tabs, each over a 8 × 1 mm steel disc glued to the deck (lid: upper deck top; skirt: upper deck underside). Disc spots: lid (17.5, ±44.5), (−36, ±45.2); skirt sides (−82.5, ±45.3), (30, ±45.3); front (96.2, ±35); rear (−96.2, ±30) mm. Glue the discs with the parts in place so they line up. Polarity doesn't matter: each magnet meets a steel disc |
+| Access | Lift the lid for the Pi and UNO; pull a skirt panel for the power bank (charge it through the front corner gap or by pulling the front panel) |
+| Mass | ≈ 135 g with magnets. In the sim it slowed turns from 85 to 80°/s at `turn_speed` 172; now 180 (D30) |
+
+**Hardware:** 12 × N52 disc magnets 6 × 3 mm; 12 × steel discs 8 × 1 mm (or M4 steel washers); a 12 mm panel-mount switch rated ≥ 5 A DC; cyanoacrylate or epoxy for the magnets and discs.
 
 ### 14.1 Problem found: the two rear 25GA-370 motors don't fit side by side — resolved by D19 (option C)
 

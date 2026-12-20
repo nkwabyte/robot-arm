@@ -36,7 +36,7 @@ DEFAULTS = {
     "serial": {"port": "/dev/ttyACM0", "baud": 115200, "timeout_s": 0.3},
     "drive": {
         "speed": 150,                 # 0..255 PWM for forward/back
-        "turn_speed": 172,
+        "turn_speed": 180,
         "max_speed": 200,             # hard cap enforced by the safety validator
         "pulse_ms": 250,              # duration of one manual/auto movement pulse
         "max_pulse_ms": 1500,
