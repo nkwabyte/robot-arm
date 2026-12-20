@@ -81,7 +81,7 @@ BRIDGE_PORT="${FEF_ARDUINO_PORT:-5760}"
 port_open() {
   "$PY" -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) == 0 else 1)" "$1"
 }
-if port_open "$BRIDGE_PORT"; then
+if port_open "$BRIDGE_PORT"; then   # only before Webots starts: is another simulation already running?
   echo "Error: something is already listening on port $BRIDGE_PORT - another Webots simulation is probably running." >&2
   echo "       Close it first (only one fef_robot bridge can run at a time)." >&2
   exit 1
@@ -116,8 +116,9 @@ else
 fi
 WB_PID=$!
 
+# wait for the robot controller's "ready" line (connecting to the port to test it would look like a client to the bridge)
 for i in $(seq 120); do
-  port_open "$BRIDGE_PORT" && break
+  grep -q "\[fef_robot\] ready" "$WB_LOG" 2>/dev/null && break
   if ! kill -0 "$WB_PID" 2>/dev/null; then
     echo "Error: Webots exited during start-up; last lines of $WB_LOG:" >&2
     tail -20 "$WB_LOG" >&2

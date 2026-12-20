@@ -468,18 +468,28 @@ class UnoHandler(socketserver.StreamRequestHandler):
             uno.stop_motors()
         self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         log("Pi connected to the virtual UNO", self.client_address)
-        uno.emit({"event": "BOOT", "fw": FW_NAME})
-        for raw in self.rfile:
-            uno.command(raw.decode("utf-8", "replace").strip())
-        with uno.lock:
-            if uno.client is self.request:
-                uno.client = None
-                uno.stop_motors()
-        log("Pi disconnected from the virtual UNO")
+        try:
+            uno.emit({"event": "BOOT", "fw": FW_NAME})
+            for raw in self.rfile:
+                uno.command(raw.decode("utf-8", "replace").strip())
+        except (ConnectionResetError, BrokenPipeError):
+            pass                                     # the other end hung up: same as a USB unplug
+        finally:
+            with uno.lock:
+                if uno.client is self.request:
+                    uno.client = None
+                    uno.stop_motors()
+            log("Pi disconnected from the virtual UNO")
 
 
 class ServoHandler(socketserver.StreamRequestHandler):
     def handle(self):
+        try:
+            self._serve()
+        except (ConnectionResetError, BrokenPipeError):
+            pass                                     # the app went away mid-reply
+
+    def _serve(self):
         self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         for raw in self.rfile:
             p = raw.decode("utf-8", "replace").split()

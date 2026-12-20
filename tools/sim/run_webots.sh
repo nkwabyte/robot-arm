@@ -12,4 +12,4 @@ cd "$ROOT/sim/webots/worlds"
 if [[ "${1:-}" == "--headless" ]]; then
   exec "$WEBOTS" --batch --mode=realtime --minimize --stdout --stderr workbench.wbt
 fi
-exec "$WEBOTS" --mode=realtime workbench.wbt
+exec "$WEBOTS" --mode=realtime --stdout --stderr workbench.wbt   # controller output also in this terminal
