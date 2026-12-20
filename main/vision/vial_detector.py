@@ -244,8 +244,37 @@ class TrackedVialDetector:
     def reset(self) -> None:
         self.tracker.reset()
 
+    def ground_range(self, box):
+        """Camera-to-vial distance (cm) from the floor point under the box (p2w homography), else None."""
+        if self.p2w is None or getattr(self.p2w, "H", None) is None:
+            return None
+        try:
+            wx, wy = self.p2w.map((box[0] + box[2]) / 2.0, float(box[3]))
+        except Exception:
+            return None
+        return math.hypot(wx, wy) if wy > 0 else None
+
+    def readable(self, box, ground_cm=None) -> bool:
+        """True when the label digits in this vial box are at least vision.min_digit_px tall (digit height scaled
+        from the box by bottle_digit_cm / bottle_height_cm). Farther vials are tracked but their number is not
+        voted on: in Webots, reads beyond ~60 cm were wrong at 0.6-0.86 confidence.
+
+        With a floor distance (`ground_cm`), a box much taller than one vial at that distance is not readable
+        either: it is a near vial and the one behind it in a single box (a single vial measured 1.25-1.3x the
+        bottle_height_cm size in Webots, merged boxes 1.8-2.9x), and its label read was the wrong vial's."""
+        h = float(box[3] - box[1])
+        bottle_cm = float(self.v.get("bottle_height_cm", 6.0))
+        digit = h * float(self.v.get("bottle_digit_cm", 0.9)) / bottle_cm
+        if digit < float(self.v.get("min_digit_px", 12)):
+            return False
+        if ground_cm:
+            expected = self.f_px * bottle_cm / float(ground_cm)
+            if h > float(self.v.get("max_box_height_ratio", 1.55)) * expected:
+                return False
+        return True
+
     def _read_track(self, track, frame: np.ndarray, box: list[int],
-                    det_number: int | None = None, det_conf: float = 0.0) -> None:
+                    det_number: int | None = None, det_conf: float = 0.0, readable: bool = True) -> None:
         if det_number is not None:
             n, conf = int(det_number), float(det_conf)
             min_conf = 0.0
@@ -254,6 +283,8 @@ class TrackedVialDetector:
             crop = frame[y1:y2, x1:x2]
             if crop.size == 0 or self.reader is None or not self.reader.ready:
                 return
+            if not readable:
+                return                                   # digits too small (or two vials in one box): no vote
             if track.number is not None and (self.audit_every <= 0 or track.hits % self.audit_every):
                 return
             self.reads += 1
@@ -317,26 +348,27 @@ class TrackedVialDetector:
         bottle_h_cm = float(self.v.get("bottle_height_cm", 6.0))
         for track, det in self.tracker.update(vials):
             box = det["box"]
+            ground = self.ground_range(box)
+            ok_read = self.readable(box, ground)
+            prev = getattr(track, "ground_cm", None)
+            if ground is not None and prev is not None and abs(ground - prev) > max(10.0, 0.4 * min(ground, prev)):
+                # the box under this track is now a different vial: driving up to a vial pushes it out of the
+                # bottom of the frame and the tracker hands its ID (and number) to the vial behind it. In
+                # Webots this labelled vial 6 as "2" at 35 cm while vial 2 itself was 11 cm away.
+                track.number, track.votes, track.audits = None, [], []
+            track.ground_cm = ground
             self._read_track(
                 track,
                 frame,
                 box,
                 det_number=det.get("number"),
                 det_conf=float(det.get("score", 0.0)),
+                readable=ok_read,
             )
             last = track.votes[-1] if track.votes else (None, 0.0)
             share = (sum(1 for v, _ in track.votes if v == track.number) / len(track.votes)) if track.votes else 0.0
             conf = last[1] if track.number is None else max(c for v, c in track.votes if v == track.number)
-            rng = None
-            if self.p2w is not None and getattr(self.p2w, "H", None) is not None:
-                try:
-                    wx, wy = self.p2w.map((box[0] + box[2]) / 2.0, float(box[3]))
-                    if wy > 0:
-                        rng = math.hypot(wx, wy)
-                except Exception:
-                    rng = None
-            if rng is None:
-                rng = self.f_px * bottle_h_cm / max(box[3] - box[1], 1)
+            rng = ground if ground is not None else self.f_px * bottle_h_cm / max(box[3] - box[1], 1)
 
             bottles.append({
                 "id": track.id,
@@ -351,5 +383,6 @@ class TrackedVialDetector:
                 "cap_visible": True,
                 "label_box": None,
                 "range_cm_est": round(float(rng), 1),
+                "readable": ok_read,                # label big enough to vote on its number
             })
         return bottles, [], oods

@@ -43,6 +43,7 @@
     "pulse_ms": 250,
     "max_pulse_ms": 1500,
     "turn_deg_per_s": 85.0,
+    "turn_ramp_ms": 80.0,
     "forward_cm_per_s": 14.0
   },
   "motors": {
@@ -72,7 +73,9 @@
       "rear_cm": 10.7,
       "base_axis_ahead_cm": 6.2,
       "overrun_cm": 1.5,
-      "overrun_deg": 5.0
+      "overrun_deg": 5.0,
+      "turn_drift_cm": 4.0,
+      "map_fresh_s": 2.5
     }
   },
   "pca9685": {

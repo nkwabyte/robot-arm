@@ -313,6 +313,8 @@ class Robot:
         skipped: the odometry pose is only updated when a drive pulse ends."""
         if obs.get("camera", "front") != "front" or self.ctrl.moving or time.time() - self.ctrl.last_motion_end < 0.4:
             return
+        if float(obs.get("timestamp", time.time())) < self.ctrl.last_motion_end + 0.25:
+            return                                  # captured before the robot had settled (stale pose)
         self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
 
     def _grab_wrist(self, timeout=3.0):

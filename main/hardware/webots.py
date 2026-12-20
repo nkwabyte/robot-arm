@@ -31,6 +31,10 @@ def apply_config(cfg, host="127.0.0.1"):
     wrist = dict(cams.get("wrist") or {}, source=f"http://{host}:{CAMERA_PORT}/wrist.mjpg", enabled=True)
     cams["front"], cams["wrist"] = front, wrist
     cfg.setdefault("camera", {})["source"] = front["source"]
+    # The vial embedder is a look-alike check against photos of the real vials. The rendered Webots vials are
+    # found by the detector in every frame (0.87-0.95) but the embedder rejected 49 of 60 of them as "not a vial",
+    # so the mission kept losing its bottle. The simulated world has no distractor objects for it to catch.
+    cfg.setdefault("vision", {})["vial_embedder_enabled"] = False
     cfg["webots"] = {"host": host}
     return cfg
 

@@ -13,6 +13,7 @@ LOG = logging.getLogger("fef4sd")
 
 from ..hardware.ik import ArmIK, Unreachable
 from ..core.safety import SafetyGuard
+from ..core.settings import turn_deg, turn_ms
 from .grasp_check import GraspCheck, grasp_check_config
 from .keepout import VialKeepOut
 
@@ -162,7 +163,7 @@ class RobotController:
         if a.get("distance_cm") is not None and a.get("direction") in ("forward", "back"):
             return 1000.0 * float(a["distance_cm"]) / d["forward_cm_per_s"]
         if a.get("angle_deg") is not None and a.get("direction") in ("left", "right"):
-            return 1000.0 * float(a["angle_deg"]) / d["turn_deg_per_s"]
+            return turn_ms(d, a["angle_deg"])
         return None
 
     def request(self, action, source="manual"):
@@ -233,6 +234,11 @@ class RobotController:
         sides = {"forward": (sp, sp), "back": (-sp, -sp), "left": (-sp, sp), "right": (sp, -sp)}[direction]
         limit = stop_limit_cm if stop_limit_cm is not None else (
             self.cfg["safety"]["approach_min_cm"] + 0.5 if approach else self.cfg["safety"]["obstacle_stop_cm"])
+        if self.keepout is not None and self.nav is not None and self.mode == "auto" and not self._map_fresh():
+            why = "vial map not updated since the last move (front camera)"
+            self.say(f"Vial keep-out: {direction} refused - {why}", "warn")
+            self.memory.event("safety", {"rule": "vial_keepout", "direction": direction, "why": why}, "warn")
+            return {"ok": False, "reason": f"refused: {why}"}
         if self.keepout is not None and self.nav is not None:
             ok, ms_ok, why = self.keepout.check(direction, ms, sp, self.nav.pose(), approach=approach)
             if not ok:
@@ -267,19 +273,43 @@ class RobotController:
             if after is not None and full > 0:
                 done = max(0.0, min(1.0, (before - after) / full))
         if direction in ("left", "right") and done == 1.0:
-            self.heading_deg += (1 if direction == "right" else -1) * self.cfg["drive"]["turn_deg_per_s"] * ms / 1000.0
+            self.heading_deg += (1 if direction == "right" else -1) * turn_deg(self.cfg["drive"], ms)
         if self.nav is not None and done:
             dc = self.cfg["drive"]
+            pose0 = self.nav.pose()
             if direction in ("left", "right"):     # calibrated rates are for turn_speed / speed: scale linearly
-                self.nav.moved(direction, deg=dc["turn_deg_per_s"] * ms / 1000.0 * done * sp / dc["turn_speed"])
+                amount = turn_deg(dc, ms) * done * sp / dc["turn_speed"]
+                self.nav.moved(direction, deg=amount)
             else:
-                self.nav.moved(direction, cm=dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"])
+                amount = dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"]
+                self.nav.moved(direction, cm=amount)
+            if self.keepout is not None:
+                self.keepout.moved(pose0, direction, amount)
+        elif self.keepout is not None and self.nav is not None and reason not in ("refused",):
+            # stopped early for a reason we cannot measure (estop, timeout): assume up to the full commanded move
+            dc = self.cfg["drive"]
+            amount = (dc["turn_deg_per_s"] if direction in ("left", "right") else dc["forward_cm_per_s"]) * ms / 1000.0
+            self.keepout.moved(self.nav.pose(), direction, amount)
         if reason == "obstacle":
             self.emit("obstacle")
         self._radar_sample()
         if reason == "edge":
             return {"ok": False, "reason": "edge: table edge detected"}
         return {"ok": reason not in ("refused", "estop", "timeout"), "reason": reason}
+
+    def _map_fresh(self):
+        """AUTO: wait until the vial map has taken a front-camera frame since the robot last stopped, so every
+        pulse is checked against what is in front of it now. With no camera feeding the map at all (bench / unit
+        tests) there is nothing to wait for."""
+        ko = self.keepout
+        if not ko.c["enabled"] or ko.last_obs_t == 0.0:
+            return True
+        deadline = time.time() + float(ko.c["map_fresh_s"])
+        while ko.frames_since(self.last_motion_end) < 2:          # two frames: a new sighting is confirmed
+            if time.time() > deadline or self.guard.estop:
+                return False
+            time.sleep(0.03)
+        return True
 
     def stop(self):
         self.link.stop()

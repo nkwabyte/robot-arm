@@ -165,11 +165,15 @@ class FailureMonitor:
                                     {"direction": p["dir"], "image_change": change}), state)
 
     # ------------------------------------------------------------------ 2. target lost
-    def seen(self, key, det):
-        self.last_seen[key] = (det.get("bearing_deg"), det.get("range_cm_est"), time.time())
+    def seen(self, key, det, heading=None):
+        """`heading` = the robot's odometry heading (deg, + right) when the target was seen at this bearing."""
+        self.last_seen[key] = (det.get("bearing_deg"), det.get("range_cm_est"), time.time(), heading)
 
-    def lost_target(self, key, state, max_age_s=20.0):
-        """Returns a Verdict whose data['turn_deg'] tells the mission where to look (or action 'search')."""
+    def lost_target(self, key, state, max_age_s=20.0, heading=None):
+        """Returns a Verdict whose data['turn_deg'] tells the mission where to look (or action 'search').
+        With the robot's current `heading`, the last bearing is corrected for every turn made since the
+        sighting: the mission usually turns toward the target before losing it, and a second try comes after
+        the first look-back turn, so turning by the raw bearing again overshot by the turns already made."""
         last = self.last_seen.get(key)
         tries = self.reacquired[key]
         if (not self.cfg["enabled"] or last is None or last[0] is None or time.time() - last[2] > max_age_s
@@ -177,10 +181,13 @@ class FailureMonitor:
             return self._report(Verdict(False, "target_lost", f"{key} lost from view", "search",
                                         {"tries": tries}), state)
         self.reacquired[key] += 1
+        bearing = last[0]
+        if heading is not None and len(last) > 3 and last[3] is not None:
+            bearing = ((bearing - (heading - last[3]) + 180.0) % 360.0) - 180.0
         lim = float(self.cfg["reacquire_max_deg"])
-        turn = max(-lim, min(lim, last[0] * 1.3))
+        turn = max(-lim, min(lim, bearing * 1.3))
         return self._report(Verdict(False, "target_lost",
-                                    f"{key} lost from view - looking back toward {last[0]:+.0f} deg",
+                                    f"{key} lost from view - looking back toward {bearing:+.0f} deg",
                                     "reacquire", {"turn_deg": turn, "tries": tries + 1}), state)
 
     # ------------------------------------------------------------------ 3. wrong number

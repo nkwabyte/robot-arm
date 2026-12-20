@@ -7,7 +7,7 @@ import pytest
 
 from main.autonomy.grasp_check import GraspCheck, find_cap, grasp_check_config
 from main.autonomy.keepout import VialKeepOut
-from main.core.settings import load_config
+from main.core.settings import load_config, turn_deg, turn_ms
 from main.hardware.ik import ArmIK, PixelToWorld
 
 
@@ -26,7 +26,7 @@ def ko_with(cfg, *robot_xy):
 
 def cm(cfg, ms, direction="forward"):
     d = cfg["drive"]
-    return d["forward_cm_per_s"] * ms / 1000.0 if direction in ("forward", "back") else d["turn_deg_per_s"] * ms / 1000.0
+    return d["forward_cm_per_s"] * ms / 1000.0 if direction in ("forward", "back") else turn_deg(d, ms)
 
 
 def test_vial_ahead_shortens_the_drive(cfg):
@@ -187,3 +187,71 @@ def test_vertical_reach_is_where_the_forearm_hangs_straight_down(cfg):
     a = ik.inverse(0.0, r, z)
     q1, q2 = ik._geo("shoulder", a["shoulder"]), ik._geo("elbow", a["elbow"])
     assert q1 - q2 == pytest.approx(-90.0, abs=0.3)
+
+def test_turn_clearance_allows_for_pivot_drift(cfg):
+    # the AUTO-run knock: vial 17 cm from the centre, beside the robot. Corner radius 15.1 + vial 1.4 leaves
+    # less than clearance + drift, so a full turn must not be allowed
+    ko = ko_with(cfg, (-16.0, 6.0))
+    ok, ms, _ = ko.check("right", 1500, cfg["drive"]["turn_speed"], (0, 0, 0))
+    assert not ok or cm(cfg, ms, "right") < 90.0
+
+
+def test_auto_pulse_waits_for_a_fresh_map_frame(cfg):
+    import time
+    from main.app import Robot
+    robot = Robot(load_config(), simulate=True, sim_bottles=0)
+    try:
+        ctrl = robot.ctrl
+        ctrl.mode = "auto"
+        ctrl.keepout.observe = lambda *a, **k: None           # stop the simulated camera feeding the map
+        ctrl.keepout.c["map_fresh_s"] = 0.3
+        ctrl.keepout.last_obs_t = time.time() - 5.0          # the camera has fed the map, but not since the stop
+        ctrl.keepout.obs_times = [ctrl.keepout.last_obs_t]
+        ctrl.last_motion_end = time.time() - 1.0
+        r = ctrl.drive("forward", 200, cfg["drive"]["speed"])
+        assert not r["ok"] and "vial map" in r["reason"]
+        ctrl.keepout.obs_times.append(time.time())           # one fresh frame is not enough (a new vial needs two)
+        assert not ctrl.drive("forward", 200, cfg["drive"]["speed"])["ok"]
+        ctrl.keepout.obs_times.append(time.time())           # two fresh frames: the pulse may go
+        assert ctrl.drive("forward", 200, cfg["drive"]["speed"])["ok"]
+    finally:
+        robot.shutdown()
+
+
+def test_turn_model_loses_the_motor_start_up(cfg):
+    d = cfg["drive"]
+    assert turn_deg(d, 1000) == pytest.approx(d["turn_deg_per_s"])          # 1 s pulse: the calibrated rate
+    assert turn_deg(d, 352) == pytest.approx(25.1, abs=0.3)                 # Webots: 20-30 deg, mean 25.2
+    assert turn_ms(d, turn_deg(d, 640)) == pytest.approx(640)
+
+
+def test_unseen_vials_grow_uncertain_with_turning(cfg):
+    # dead reckoning only: a remembered vial beside the robot may be anywhere within the heading error
+    ko = ko_with(cfg, (-22.0, 0.0))                        # 22 cm left: beside the flat side, a short turn is clear
+    assert ko.check("right", 300, cfg["drive"]["turn_speed"], (0, 0, 0))[0]
+    for _ in range(6):                                     # six 30 deg scan pulses without seeing it again
+        ko.moved((0, 0, 0), "right", 30.0)
+    assert ko.vials[0]["ua"] == pytest.approx(45.0) and ko.vials[0]["ur"] == pytest.approx(18.0 * 0.1 * 10)
+    ok, ms, _ = ko.check("right", 300, cfg["drive"]["turn_speed"], (0, 0, 0))
+    assert not ok or ms < 300
+    # heading error alone cannot bring a far vial into the pivot circle
+    far = ko_with(cfg, (0.0, -60.0))
+    for _ in range(12):
+        far.moved((0, 0, 0), "right", 30.0)
+    assert far.check("right", 350, cfg["drive"]["turn_speed"], (0, 0, 0)) == (True, 350, "")
+    # seen again by the camera: snaps back and the uncertainty resets
+    p2w = _p2w_identity()
+    ko2 = VialKeepOut(cfg)
+    ko2.vials.append({"x": 3.0, "y": 52 + 1.4 + 6.2 + 9.0, "hits": 5, "seen_t": 1e18, "miss": 0, "ua": 20.0, "ur": 3.0})
+    ko2.observe({"bottles": [{"box": [310, 400, 330, 480]}]}, (0.0, 0.0, 0.0), p2w)
+    v = ko2.vials[0]
+    assert len(ko2.vials) == 1 and v["ua"] == 0.0 and v["ur"] == ko2.c["sight_unc_cm"] and abs(v["x"]) < 0.1
+
+
+def test_uncertain_vial_is_not_forgotten_just_because_it_is_not_where_expected(cfg):
+    p2w = _p2w_identity()
+    ko = VialKeepOut(cfg)
+    ko.vials.append({"x": 0.0, "y": 70.0, "hits": 5, "seen_t": 1e18, "miss": 0, "ua": 30.0, "ur": 5.0})
+    for _ in range(40):
+        ko.observe({"bottles": []}, (0.0, 0.0, 0.0), p2w)
+    assert len(ko.vials) == 1

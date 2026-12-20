@@ -65,6 +65,89 @@ def extract_label_crop(vial_bgr: np.ndarray) -> np.ndarray:
     return vial_bgr[cy1:cy2, cx1:cx2]
 
 
+def find_text_crop(vial_bgr: np.ndarray):
+    """Crop around the printed number itself: dark strokes on a lighter background, below the (dark) cap.
+
+    The white-patch finder above can lock onto the bright liquid of a clear vial instead of the label (in Webots it
+    did on nearly every frame, and the glass was then read as "1" or "3"). Looking for the digits directly found the
+    label on 75 of 84 simulated vial crops at 30-60 cm with no wrong reads, but on real photos it sometimes catches
+    a neighbouring vial, so read_vial_crops only trusts it together with the white-patch crop. Returns None when no
+    digit-sized dark strokes are found."""
+    if vial_bgr is None or vial_bgr.size == 0:
+        return None
+    H, W = vial_bgr.shape[:2]
+    if H < 20 or W < 10:
+        return None
+    v = cv2.cvtColor(vial_bgr, cv2.COLOR_BGR2HSV)[:, :, 2].astype(np.float32)
+    rows = v[:, int(W * 0.2):int(W * 0.8)].mean(axis=1)
+    top = 0
+    for y in range(int(H * 0.5)):                   # the cap: dark rows at the top of the box
+        if rows[y] < 90:
+            top = y + 1
+    y0 = min(H - 5, top + max(2, int(H * 0.03)))
+    x0, x1 = int(W * 0.08), int(W * 0.92)
+    reg = v[y0:, x0:x1]
+    bg = cv2.blur(reg, (max(3, (x1 - x0) // 3) | 1, max(3, H // 8) | 1))
+    mask = ((bg - reg) > 35).astype(np.uint8)        # clearly darker than the surroundings
+    n, _, st, _ = cv2.connectedComponentsWithStats(mask, 8)
+    comps = [tuple(int(t) for t in st[i]) for i in range(1, n)]
+    comps = [c for c in comps if 0.035 * H <= c[3] <= 0.25 * H and c[3] >= 4 and c[2] <= 0.6 * (x1 - x0) and c[4] >= 6
+             and c[3] >= 0.8 * c[2]]               # digits are taller than wide (glass edges and the liquid line are not)
+    comps = [c for c in comps if c[4] >= 0.08 * c[3] * c[3]]  # real strokes, not a thin glass edge
+    if not comps:
+        return None
+    big = max(comps, key=lambda c: c[3] * 10 + c[4])
+    cy, gh0 = big[1] + big[3] / 2, big[3]
+    grp, left, right = [big], big[0], big[0] + big[2]
+    rest = [c for c in comps if c is not big and abs(c[1] + c[3] / 2 - cy) < 0.35 * gh0 and abs(c[3] - gh0) < 0.3 * gh0]
+    grown = True
+    while grown:                                   # neighbouring digits of the same number, side by side
+        grown = False
+        for c in list(rest):
+            if c[0] <= right + 0.8 * gh0 and c[0] + c[2] >= left - 0.8 * gh0:
+                grp.append(c); rest.remove(c)
+                left, right = min(left, c[0]), max(right, c[0] + c[2])
+                grown = True
+    gx1, gx2 = min(c[0] for c in grp), max(c[0] + c[2] for c in grp)
+    gy1, gy2 = min(c[1] for c in grp), max(c[1] + c[3] for c in grp)
+    gh = gy2 - gy1
+    px, py = int(0.6 * gh) + 2, int(0.5 * gh) + 2
+    X1, X2 = max(0, x0 + gx1 - px), min(W, x0 + gx2 + px)
+    Y1, Y2 = max(0, y0 + gy1 - py), min(H, y0 + gy2 + py)
+    return vial_bgr[Y1:Y2, X1:X2]
+
+
+def read_vial_crops(read_label, vial_bgr: np.ndarray, valid_ids=None) -> tuple:
+    """Read the number on one vial box with `read_label`, from two independent label crops.
+
+    The white-patch crop (extract_label_crop) and the crop around the located digits (find_text_crop) are both
+    read. When both give a number they must agree, otherwise there is no number for this frame (one of them is
+    reading glass, liquid or a neighbouring vial; the track votes over many frames anyway). When only one gives a
+    number it is used; when neither does, the fixed bands of a tall box are tried (the original fallback).
+
+    Measured on 37 labelled real vial photos: 1 wrong read (as before), 32 correct (36 before). On 77 Webots vial
+    crops at 30-60 cm: 0 wrong (20 before), 71 correct (8 before)."""
+    if vial_bgr is None or vial_bgr.size == 0:
+        return None, 0.0
+    n1, c1 = read_label(extract_label_crop(vial_bgr), valid_ids=valid_ids)
+    text = find_text_crop(vial_bgr)
+    n2, c2 = read_label(text, valid_ids=valid_ids) if text is not None and text.size else (None, 0.0)
+    if n1 is not None and n2 is not None:
+        return (n1, max(c1, c2)) if n1 == n2 else (None, 0.0)
+    if n2 is not None:
+        return n2, c2
+    if n1 is not None:
+        return n1, c1
+    H, W = vial_bgr.shape[:2]
+    if H > 1.25 * W:
+        for y0f, y1f in ((0.44, 0.78), (0.28, 0.64)):
+            sub = vial_bgr[int(H * y0f):int(H * y1f), int(W * 0.16):int(W * 0.84)]
+            num, conf = read_label(sub, valid_ids=valid_ids)
+            if num is not None:
+                return num, conf
+    return None, 0.0
+
+
 def _split_wide_glyph(
     mask: np.ndarray, x: int, y: int, cw: int, ch: int, depth: int = 0
 ) -> list[tuple[np.ndarray, tuple[int, int, int, int]]]:
@@ -240,17 +323,4 @@ class PrintedDigitReader:
         return num, round(float(min(confs)), 3)
 
     def read_vial(self, vial_bgr: np.ndarray, valid_ids=None) -> tuple[int | None, float]:
-        if vial_bgr is None or vial_bgr.size == 0:
-            return None, 0.0
-        crop = extract_label_crop(vial_bgr)
-        num, conf = self.read_label(crop, valid_ids=valid_ids)
-        if num is not None:
-            return num, conf
-        H, W = vial_bgr.shape[:2]
-        if H > 1.25 * W:
-            for y0f, y1f in ((0.44, 0.78), (0.28, 0.64)):
-                sub = vial_bgr[int(H * y0f):int(H * y1f), int(W * 0.16):int(W * 0.84)]
-                num, conf = self.read_label(sub, valid_ids=valid_ids)
-                if num is not None:
-                    return num, conf
-        return None, 0.0
+        return read_vial_crops(self.read_label, vial_bgr, valid_ids)

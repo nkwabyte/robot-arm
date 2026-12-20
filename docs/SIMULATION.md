@@ -260,6 +260,23 @@ Events are logged, readable with `SAFETY?` on port 5761, and shown in the app's 
 
 **Webots result.** Vials stood 6 and 9 cm off the centre line were mapped within 1.3 cm of their true position. A 40 cm forward drive stopped with the bumper 3.6 and 4.2 cm short of them. The same drive without the guard hit them.
 
+**AUTO-mission knock (fixed 2026-12-20).** A full `--autostart` run knocked vial 4 off the desk; a rerun with the first fix knocked over two more. Pose logging (`POSE?` / `SAFETY?`) found three causes:
+1. *Blind long drives.* A relocation drive runs as back-to-back 1.5 s pulses, and the map only takes frames 0.4 s after a stop, so it drove 73 cm without updating. **Fix:** in AUTO every pulse waits (up to `map_fresh_s`, 2.5 s) for two front-camera frames taken since the last stop, or is refused.
+2. *Odometry drift corrupting the map.* There is no gyro, and short turn pulses turn less than the linear rate says: a 352 ms pulse turned 20–30° (mean 25°), not 30°. After one 360° scan the odometry heading was 57° off, after two it was 122° off, so remembered vials sat in the wrong places. **Fixes:**
+   - Turn model `drive.turn_ramp_ms` (80): a pulse of `ms` turns `turn_deg_per_s × (ms − 80) / 920`. A 1 s pulse is still 85°; 352 ms → 25.1°. Measured fit 120–1500 ms within 2°.
+   - Every remembered vial carries an uncertainty that grows with each move until the camera sees it again (then it snaps back):
+     - bearing: 25 % of each turn
+     - distance: 0.1 cm per degree turned (the pivot centre slides), plus 5 % of straight moves, plus the bearing error times the distance driven
+   - The sweep checks each vial at every bearing it may be at, with the clearance grown by the distance part.
+   - A vial is only forgotten for not being seen where expected while its uncertainty is small.
+3. *Pivot sweep.* The pivot centre wanders about 4 cm, so turns get `turn_drift_cm` (4) of extra clearance, and the sweep allows a turn to run 15 % past its command.
+
+Mission changes:
+- Scan turns refused by the keep-out are not counted. The scan reverses direction, then backs away (at most 3 times). If it is still blocked, the mission pauses ("boxed in by vials"): move the robot to open space, then resume.
+- Relocation only takes a direction that the keep-out allows; the HC-SR04 alone led it into the vial rows.
+
+Result: four full AUTO runs (3–4 min each) and all six `webots_check` checks passed with no vial touched, pushed, tipped or dropped. The missions did not complete a pick, though. The tracker keeps losing the numbered bottle ("Lost sight of bottle N"), which also happened before this fix, and the robot ends paused at a table edge or boxed in.
+
 **Consequence for missions.** The vial grid has 25 cm centres, and a 21.4 cm robot plus 2 × 4.4 cm of clearance needs 30.2 cm. So the robot cannot drive between two vials. Only vials on the outside of the group can be approached: the front row from the front, the outer columns from the side, the back row from behind. The two middle vials, 6 and 7, become reachable once a neighbour is gone. Step 5 must order its picks that way, or the grid needs about 31 cm spacing.
 
 ### Guard 2: wrist-camera grasp check (`main/autonomy/grasp_check.py`, config `arm.grasp_check`)
@@ -282,11 +299,36 @@ The pick is abandoned with the jaws open in any of these cases:
 
 Simulator detail: network camera streams (`http://…`) now go through a newest-frame reader thread. The Webots MJPEG streams buffered seconds of video while unread, so the wrist camera served stale frames right after a camera switch. USB cameras are unchanged.
 
+### Reading vial numbers and keeping the target (fixed 2026-12-20)
+
+AUTO runs kept saying "Lost sight of bottle N" and never reached a pick. Comparing every detection with the true vial positions (`POSE?` / `VIAL?`) found that the bottles were not being lost. The robot was locking onto **wrong numbers**: vial 8 was read as "3", vial 12 as "3", vial 3 as "7", vial 4 as "3" or "1". After turning toward "bottle 3", the next read gave the real number, so "bottle 3" had vanished. A controlled test (each vial alone in front of the robot at 20–90 cm, `VIAL PUT`) gave the causes:
+
+1. **Label crop.** The white-patch finder (`extract_label_crop`) picked the bright liquid instead of the label, which sits low on the simulated vial. The glass was read as "1" or "3" at 0.55–0.85 confidence. Given the real label strip, the same reader was right at 0.9–1.0.
+2. **Reading too far away.** Numbers were voted on at any distance, so 70–100 cm reads (6–9 px digits) were confident guesses. `vision.min_digit_px` existed but the vial-detector path never used it.
+3. **Embedder.** The look-alike check (`vial_embedder`, built from real vial photos) rejected 49 of 60 simulated vials as "not a vial", although the detector found them in every frame at 0.87–0.95.
+4. **Look-back turns.** After a loss, the robot turned by the bearing from before its last turn, and repeated the same turn on the second try, so it overshot by about 30°. The candidate approach matched its target on that stale bearing too, so a target whose tracker ID changed in a turn was never found again.
+5. **ID hand-over.** Driving up to a vial pushes it out of the bottom of the frame, and the tracker gave its ID, and its confirmed number, to the vial behind it ("2" on vial 6 while vial 2 was 11 cm away).
+
+Fixes:
+- `printed_digits.find_text_crop` locates the dark digit strokes below the cap. `read_vial_crops` reads this crop and the white-patch crop; when both give a number they must agree, otherwise the frame gives no number.
+  - Real photos (37 labelled vials): 32 right, 1 wrong (before: 36 right, 1 wrong).
+  - Webots crops (77): 71 right, 0 wrong (before: 8 right, 20 wrong).
+- `TrackedVialDetector.readable` gates the vote. Digits must be at least `min_digit_px` tall, and the box must not be more than `vision.max_box_height_ratio` (default 1.55) times one vial's height at its floor distance: two vials in one box were read as the wrong one. Each bottle also gets a `readable` flag. The candidate approach stops once the vial is readable instead of driving on to `read_range_cm` (25 cm), where the label is already below the frame.
+- A track whose floor distance jumps by more than max(10 cm, 40 %) between frames loses its number.
+- `monitor.lost_target` and the candidate approach correct the last bearing for the heading change since the sighting.
+- Webots turns the embedder off (`hardware/webots.py`). The world has no distractor objects.
+
+Result: in the live read test every vial confirmed its own number at 30–55 cm, none confirmed a wrong one, and nothing is read from 60 cm. In a full AUTO run the robot found a candidate, drove up, read "bottle 5" correctly, locked on and approached it without losing it. Tests: `tests/test_vial_reading.py`.
+
+**Next blocker: reachability.** Bottle 5 stands in the second row. The gap between front-row vials 1 and 2 (22 cm) is narrower than the robot (21.4 cm) plus its keep-out clearance, so the keep-out correctly refused the drive. The A* detour then retried the same refused turn about every 70 ms until the 60 s approach timeout, and the run ended "boxed in by vials". Target selection needs to prefer vials with a clear path (the front row first), and a refused detour should give up on that target quickly. No vial was touched in these runs.
+
 **Still open (hardware or real-robot work):**
+- The real-vial reading change (crop agreement) costs some single-frame reads on real photos (32 of 37 instead of 36), and the vote over frames should absorb that. Check it with the real camera. `max_box_height_ratio` (1.55) comes from Webots; measure a single vial's box height against its floor distance on the real camera.
 - `cameras.wrist.enabled` is `false` in `config.json`, so with `grasp_check.required` the real robot refuses every pick until the wrist camera is fitted and enabled.
 - The cap detector expects a dark cap (HSV value ≤ 90) on the brighter desk. Check it with the real vials and the real wrist camera.
 - Check the image directions: `u_sign` / `v_sign`.
-- The keep-out only knows what the front camera has detected. Two corner distance sensors (VL53L0X) would give a second, independent layer.
+- The keep-out only knows what the front camera has detected, and dead reckoning drifts without a gyro. The sides and rear are never seen, so the robot must start with nothing beside or behind it. A gyro (for example an MPU-6050 / BNO055 on the Pi's I²C) would keep the map aligned through turns. Two corner distance sensors (VL53L0X) would give a second, independent layer.
+- `drive.turn_ramp_ms` (80) and `turn_deg_per_s` are Webots values; measure both on the real robot (turn 120, 350, 1000 and 1500 ms pulses).
 - The bumper (top 5.2 cm) and the outriggers (top 6.2 cm) reach above the plate's underside (5.0 cm), so driving right up to the plate pushes it. Nothing detects the plate edge yet.
 
 ## Updating after lab measurements

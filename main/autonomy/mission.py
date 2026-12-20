@@ -26,6 +26,7 @@ import time
 from collections import defaultdict
 from typing import Any
 
+from ..core.settings import turn_ms
 from .monitor import FailureMonitor
 
 CLICK_STATES = ("TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP")
@@ -68,6 +69,9 @@ class Mission:
         self.track_ref = None
         self.ignored = set()
         self.sweep_profile = []                      # (angle from sweep start, ultrasonic cm) for exploring
+        self.scan_heading = 0.0                      # heading turned since the sweep started (+ right)
+        self.scan_sign = 1                           # sweep direction: +1 right, -1 left (when a vial blocks)
+        self.turn_backoffs = 0
         self.unl_tries = 0
         self.last_range = None
         self.state_since = time.time()
@@ -303,10 +307,23 @@ class Mission:
         self.ctrl.request({"type": "drive", "direction": side, "angle_deg": 20}, "auto")
         self.detour = []
 
+    def _predicted_bearing(self, ref):
+        """Bearing of a target seen at (bearing, range, heading) after the turns made since. A turn changes
+        the tracker ID of everything in view, so matching on the old bearing never found the target again."""
+        bearing, heading = ref[0], (ref[2] if len(ref) > 2 else None)
+        now = self._heading()
+        if heading is None or now is None:
+            return bearing
+        return ((bearing - (now - heading) + 180.0) % 360.0) - 180.0
+
+    def _heading(self):
+        """Odometry heading (deg, + right), or None without a navigator."""
+        return self.nav.pose()[2] if self.nav is not None else None
+
     def _target_lost(self, key, back_state="SEARCH", back_detail="target lost"):
         """Turn back toward where the target was last seen before giving up on it. Returns True if a
         re-acquire turn was made (the mission stays in its state)."""
-        v = self.monitor.lost_target(key, self.state)
+        v = self.monitor.lost_target(key, self.state, heading=self._heading())
         self.lost = 0
         if v.action == "reacquire":
             t = v.data["turn_deg"]
@@ -347,8 +364,8 @@ class Mission:
         return max(120.0, min(cap, remaining_cm / self.drive_cfg["forward_cm_per_s"] * 1000.0 * 0.6))
 
     def _turn_ms(self, bearing):
-        ms = abs(bearing) / self.drive_cfg["turn_deg_per_s"] * 1000.0 * 0.8
-        return max(80, min(600, ms))
+        ms = turn_ms(self.drive_cfg, abs(bearing) * 0.8)
+        return max(120, min(600, ms))
 
     def _turn_to(self, bearing):
         """One corrective turn pulse if needed. Returns True when already centred."""
@@ -373,32 +390,78 @@ class Mission:
         return est if est is not None else us
 
     def _explore(self):
-        """A full sweep found nothing: relocate toward the most open direction seen by the ultrasonic sensor."""
+        """A full sweep found nothing: relocate toward the most open direction seen by the ultrasonic sensor that
+        the vial keep-out map also allows (the HC-SR04 does not see vials, so it alone led into the vial rows)."""
         prof = self.sweep_profile
-        ang, free = 120.0, 90.0
+        cands = [(120.0, 90.0)]
         if len(prof) >= 4:
             ds = [d if d is not None else 250.0 for _, d in prof]
             n = len(ds)
             smooth = [(ds[i - 1] + ds[i] + ds[(i + 1) % n]) / 3.0 for i in range(n)]
-            k = max(range(n), key=lambda i: smooth[i])
-            ang, free = prof[k][0], smooth[k]
+            cands = sorted(((prof[i][0], smooth[i]) for i in range(n)), key=lambda c: -c[1])
         self.sweep_profile = []
-        turn = ang if ang <= 180 else ang - 360
-        self.ctrl.say(f"No bottle around here (full 360 deg scan) - relocating toward the most open direction ({turn:+.0f} deg, {free:.0f} cm free)")
-        if abs(turn) > 5:
-            self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
-        dist = max(15.0, min(float(self.cfg.get("explore_cm", 45.0)) + 15.0, 0.5 * free - 5.0))
-        self.ctrl.request({"type": "drive", "direction": "forward", "distance_cm": dist}, "auto")
+        d = self.drive_cfg
+        ko, nav = getattr(self.ctrl, "keepout", None), getattr(self.ctrl, "nav", None)
+        for ang, free in cands:
+            turn = ((ang - self.scan_heading + 180.0) % 360.0) - 180.0
+            dist = max(15.0, min(float(self.cfg.get("explore_cm", 45.0)) + 15.0, 0.5 * free - 5.0))
+            if ko is not None and nav is not None:
+                px, py, ph = nav.pose()
+                side = "right" if turn > 0 else "left"
+                if abs(turn) > 5 and not ko.check(side, turn_ms(d, abs(turn)), d["turn_speed"], (px, py, ph))[0]:
+                    continue
+                ok, ms_ok, _ = ko.check("forward", 1000.0 * dist / d["forward_cm_per_s"], d["speed"], (px, py, ph + turn))
+                dist = min(dist, ms_ok / 1000.0 * d["forward_cm_per_s"]) if ok else 0.0
+                if dist < 15.0:
+                    continue
+            self.ctrl.say(f"No bottle around here (full 360 deg scan) - relocating toward the most open direction ({turn:+.0f} deg, {free:.0f} cm free)")
+            if abs(turn) > 5:
+                self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+            self.ctrl.request({"type": "drive", "direction": "forward", "distance_cm": dist}, "auto")
+            self.scan_heading = 0.0
+            return
+        self.ctrl.say("No bottle around here (full 360 deg scan) and no direction clear of the vials to relocate to - scanning again")
+
+    def _keepout_refused(self, direction, within_s=1.0):
+        ko = getattr(self.ctrl, "keepout", None)
+        last = ko.last_refusal if ko is not None else None
+        return bool(last) and last["direction"] == direction and time.time() - last["t"] < within_s
 
     def _search_turn(self, step_deg=30, explore=False):
         if explore:
             time.sleep(0.05)
-            self.sweep_profile.append((self.swept, self.ctrl.link.status().get("dist_cm")))
-        self._pulse("right", step_deg / self.drive_cfg["turn_deg_per_s"] * 1000.0)
+            self.sweep_profile.append((self.scan_heading % 360.0, self.ctrl.link.status().get("dist_cm")))
+        side = "right" if self.scan_sign > 0 else "left"
+        r = self._pulse(side, turn_ms(self.drive_cfg, step_deg))
+        if r.get("reason") == "obstacle" and self._keepout_refused(side):
+            # a mapped vial is inside the circle the corners sweep: scan the other way round instead; if that is
+            # blocked too, back away (the back pulse is checked by the keep-out too); never count a turn that did
+            # not happen
+            other = "left" if side == "right" else "right"
+            r = self._pulse(other, turn_ms(self.drive_cfg, step_deg))
+            if r.get("reason") == "obstacle" and self._keepout_refused(other):
+                self.turn_backoffs += 1
+                if self.turn_backoffs <= 3:
+                    back = self._pulse("back", 6.0 / self.drive_cfg["forward_cm_per_s"] * 1000.0)
+                    if back.get("ok") and back.get("reason") != "obstacle":
+                        self.ctrl.say("Vial too close to turn - backed away 6 cm")
+                        return False
+                self.ctrl.say("Boxed in by vials: the robot cannot turn or back away without coming inside the safety "
+                              "clearance - mission paused. Move it to open space, then resume.", "error")
+                self.turn_backoffs = 0
+                self.pause("boxed in by vials")
+                return False
+            self.scan_sign = -self.scan_sign
+            side = other
+        if not r.get("ok") and r.get("reason") != "obstacle":
+            return False                   # refused or failed for another reason (_track_nav counts and pauses)
+        self.turn_backoffs = 0
+        self.scan_heading += step_deg if side == "right" else -step_deg
         self.swept += step_deg
         if self.swept >= 360:
             self.swept = 0.0
             self.sweeps += 1
+            self.scan_sign = 1
             if explore and self.sweeps < int(self.cfg["max_search_turns"]):
                 self._explore()
         return self.sweeps >= int(self.cfg["max_search_turns"])
@@ -422,7 +485,7 @@ class Mission:
             self.target = best["stable_number"]
             self.target_track = best.get("id")
             self.monitor.new_target(f"bottle {self.target}")
-            self.swept, self.sweeps, self.lost, self.dwell = 0.0, 0, 0, 0
+            self.swept, self.sweeps, self.lost, self.dwell, self.scan_heading = 0.0, 0, 0, 0, 0.0
             self._set("TRACK", f"locked on bottle {self.target} (track #{self.target_track})")
             self.ctrl.say(f"Bottle found: bottle {self.target} (~{best['range_cm_est']:.0f} cm, bearing {best['bearing_deg']:+.0f} deg) - going to pick it")
             self.ctrl.emit("object_found")
@@ -435,9 +498,9 @@ class Mission:
             if unl:
                 best = min(unl, key=lambda b: b["range_cm_est"])
                 self.target, self.target_track = None, best["id"]
-                self.track_ref = (best["bearing_deg"], best["range_cm_est"])
+                self.track_ref = (best["bearing_deg"], best["range_cm_est"], self._heading())
                 self.unl_tries += 1
-                self.swept, self.sweeps, self.lost, self.dwell = 0.0, 0, 0, 0
+                self.swept, self.sweeps, self.lost, self.dwell, self.scan_heading = 0.0, 0, 0, 0, 0.0
                 self._set("DETECT", f"bottle candidate #{best['id']}: moving closer to read its number")
                 self.ctrl.say(f"Bottle found at ~{best['range_cm_est']:.0f} cm, bearing {best['bearing_deg']:+.0f} deg: moving closer to read its number")
                 return
@@ -473,8 +536,9 @@ class Mission:
         """Move toward a bottle candidate until its label can be read."""
         cand = [b for b in obs["bottles"] if b.get("id") == self.target_track]
         if not cand and self.track_ref:                  # track id changed: fall back to the nearest bearing
-            cand = sorted((b for b in obs["bottles"] if abs(b["bearing_deg"] - self.track_ref[0]) < 8),
-                          key=lambda b: abs(b["bearing_deg"] - self.track_ref[0]))[:1]
+            want = self._predicted_bearing(self.track_ref)
+            cand = sorted((b for b in obs["bottles"] if abs(b["bearing_deg"] - want) < 8),
+                          key=lambda b: abs(b["bearing_deg"] - want))[:1]
         if not cand:
             self.lost += 1
             if self.lost > 10:
@@ -485,7 +549,7 @@ class Mission:
         self.lost = 0
         b = cand[0]
         self.target_track = b["id"]
-        self.track_ref = (b["bearing_deg"], b["range_cm_est"])
+        self.track_ref = (b["bearing_deg"], b["range_cm_est"], self._heading())
         if b.get("stable_number") is not None:
             n = b["stable_number"]
             if self._wanted(n):
@@ -504,7 +568,10 @@ class Mission:
             return
         rng = self._distance(b)
         read_d = float(self.cfg.get("read_range_cm", 25.0))
-        if rng <= read_d:
+        # close enough once the label is big enough to read (the vial detector says so), or at read_range_cm.
+        # In Webots the front camera loses the label under the frame edge below ~30 cm, so driving on to
+        # 25 cm to read lost the candidate instead.
+        if rng <= read_d or b.get("readable"):
             self.dwell += 1                                  # close enough: give the number vote time to settle
             if self.dwell > 12:
                 self.ctrl.say("Could not read the number on this candidate - ignoring it", "warn")
@@ -534,7 +601,7 @@ class Mission:
                 self._set("SEARCH", "target lost")
             return
         self.lost = 0
-        self.monitor.seen(f"bottle {self.target}", b)
+        self.monitor.seen(f"bottle {self.target}", b, heading=self._heading())
         if b.get("id") != self.target_track:
             self.target_track = b.get("id")              # same number, new track (it left the view during a turn)
         if self._turn_to(b["bearing_deg"] - float(self.cfg.get("pick_offset_deg", 0.0))):
@@ -557,7 +624,7 @@ class Mission:
                 self._set("SEARCH", "target lost")
             return
         self.lost = 0
-        self.monitor.seen(f"bottle {self.target}", b)
+        self.monitor.seen(f"bottle {self.target}", b, heading=self._heading())
         self.last_range = self._distance(b)
         self.pick_ref = (b["bearing_deg"], b["range_cm_est"])
         tol = float(self.cfg["center_tolerance_deg"]) * (0.7 if align else 1.0)
@@ -703,7 +770,7 @@ class Mission:
         n = self.target
         m = self._find(obs, "markers", n)
         if m is not None:
-            self.swept, self.sweeps, self.lost, self.dwell = 0.0, 0, 0, 0
+            self.swept, self.sweeps, self.lost, self.dwell, self.scan_heading = 0.0, 0, 0, 0, 0.0
             self.phase = "go"
             self._set("TRANSPORT", f"carrying bottle {n}: driving to slot {n}")
             self.ctrl.say(f"Found platform slot {n} (~{m['range_cm_est']:.0f} cm)")
@@ -755,7 +822,7 @@ class Mission:
                 self._set("TRANSPORT", f"lost slot {n} - searching again")
             return
         self.lost = 0
-        self.monitor.seen(f"slot {n}", m)
+        self.monitor.seen(f"slot {n}", m, heading=self._heading())
         if not self._turn_to(m["bearing_deg"] - float(self.cfg.get("place_offset_deg", 0.0))):
             return
         d = self._distance(m)

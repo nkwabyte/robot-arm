@@ -8,6 +8,8 @@ and returns a *sanitised copy* of the action (clamped speeds, durations and angl
 import threading
 from dataclasses import dataclass
 
+from .settings import turn_ms
+
 MOTION_TYPES = {"drive", "pick", "drop", "gripper", "arm_pose", "arm_joint", "scan"}
 ALWAYS_ALLOWED = {"stop", "estop", "status"}
 HUMAN_SOURCES = {"manual", "voice", "web", "cli"}
@@ -124,7 +126,7 @@ class SafetyGuard:
         if ms is None and a.get("distance_cm") is not None and not turning:
             ms = 1000.0 * float(a["distance_cm"]) / s["forward_cm_per_s"]
         if ms is None and a.get("angle_deg") is not None and turning:
-            ms = 1000.0 * float(a["angle_deg"]) / s["turn_deg_per_s"]
+            ms = turn_ms(s, a["angle_deg"])
         if ms is None:
             ms = s["pulse_ms"]
         a["ms"] = int(max(50, min(s["max_pulse_ms"], ms)))

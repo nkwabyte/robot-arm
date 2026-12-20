@@ -9,6 +9,11 @@ software keeps its own map:
     moved one radius farther to the vial axis) goes into the odometry frame (Navigator pose), merged with earlier
     sightings. Vials stay in the map when they leave the camera's view (the camera cannot see the last ~13 cm in
     front of the bumper), and are dropped only after being missed repeatedly while plainly in view, or when picked.
+  * every AUTO drive pulse first waits for a map frame taken since the robot last stopped (long moves run as
+    several pulses; without this a 70 cm relocation drove blind past a vial, then a scan turn hit it).
+  * dead reckoning drifts (no gyro; a 30 deg turn pulse turned 20-30 deg in Webots): every vial carries a position
+    uncertainty that grows with every move since it was last seen and widens its clearance. A vial is only
+    forgotten for not being seen where it should be while that uncertainty is small.
   * every drive (RobotController.drive): the motion is swept in small steps against the robot footprint grown by
     vial radius + clearance. The drive is shortened to stop before the first vial, or refused. The same clearance
     holds for the pick target (the arm grasps a vial 6.8 cm ahead of the bumper, so it never needs to be closer).
@@ -24,6 +29,8 @@ import time
 
 import numpy as np
 
+from ..core.settings import turn_deg, turn_ms
+
 DEFAULTS = {
     "enabled": True,
     "clearance_cm": 3.0,              # robot footprint <-> vial surface, any direction (the pick target too)
@@ -33,6 +40,19 @@ DEFAULTS = {
     "base_axis_ahead_cm": 6.2,
     "overrun_cm": 1.5,                # ramp-down / coasting past the commanded distance
     "overrun_deg": 5.0,
+    "turn_drift_cm": 4.0,             # a skid-steer pivot is not clean: the centre wanders ~4-5 cm (Webots)
+    "turn_err_frac": 0.15,            # a turn pulse may run this much past its commanded angle
+    # dead reckoning only (no gyro): the same 352 ms pulse turned 20-30 deg in Webots (model 25), so every
+    # remembered vial carries an uncertainty that grows with each move and resets when the camera sees it again:
+    # a bearing part (heading error: the vial may be anywhere within +-ua deg around the robot) and a distance
+    # part (ur cm: the pivot centre slides, straight moves are not exact)
+    "sight_unc_cm": 1.5,
+    "unc_turn_frac": 0.25,            # heading error per degree turned
+    "unc_turn_shift_cm_per_deg": 0.1, # the pivot centre slides ~2.7 cm per 28 deg pulse
+    "unc_move_frac": 0.05,            # x distance driven straight
+    "unc_max_deg": 180.0,
+    "unc_max_cm": 40.0,
+    "map_fresh_s": 2.5,               # AUTO pulses wait this long for a map frame taken since the last stop
     "min_move_cm": 0.5,
     "min_turn_deg": 2.0,
     "merge_cm": 5.0,                  # sightings closer than this are the same vial
@@ -59,6 +79,8 @@ class VialKeepOut:
         self.vials = []                                  # dicts: x, y (odometry cm), hits, seen_t, miss
         self.lock = threading.Lock()
         self.last_refusal = None
+        self.last_obs_t = 0.0                            # when the map last took a front-camera frame
+        self.obs_times = []
 
     # ------------------------------------------------------------------ map
     def _to_odom(self, pose, xc, yc):
@@ -77,6 +99,8 @@ class VialKeepOut:
         if not self.c["enabled"] or p2w is None or getattr(p2w, "H", None) is None:
             return
         now = time.time()
+        self.obs_times = (self.obs_times + [now])[-3:]
+        self.last_obs_t = now
         seen = []
         # vials AND unrecognised objects ("ood": the embedder demoted some real vials in Webots): anything on the
         # desk is kept clear of
@@ -96,15 +120,19 @@ class VialKeepOut:
         with self.lock:
             matched = set()
             for sx, sy in seen:
-                best = min(self.vials, key=lambda v: math.hypot(v["x"] - sx, v["y"] - sy), default=None)
-                if best is not None and math.hypot(best["x"] - sx, best["y"] - sy) <= self.c["merge_cm"]:
-                    k = min(best["hits"], 4)
+                unc = {id(v): self.unc_cm(v, pose) for v in self.vials}
+                near = [v for v in self.vials if math.hypot(v["x"] - sx, v["y"] - sy) <= self.c["merge_cm"] + unc[id(v)]]
+                best = min(near, key=lambda v: math.hypot(v["x"] - sx, v["y"] - sy) - unc[id(v)], default=None)
+                if best is not None:
+                    # a drifted memory snaps to the new sighting; a fresh one is averaged
+                    k = min(best["hits"], 4) if unc[id(best)] <= 2 * self.c["sight_unc_cm"] else 0
                     best["x"], best["y"] = (best["x"] * k + sx) / (k + 1), (best["y"] * k + sy) / (k + 1)
                     best["hits"] += 1
                     best["seen_t"], best["miss"] = now, 0
+                    best["ua"], best["ur"] = 0.0, self.c["sight_unc_cm"]
                     matched.add(id(best))
                 else:
-                    v = {"x": sx, "y": sy, "hits": 1, "seen_t": now, "miss": 0}
+                    v = {"x": sx, "y": sy, "hits": 1, "seen_t": now, "miss": 0, "ua": 0.0, "ur": self.c["sight_unc_cm"]}
                     self.vials.append(v)
                     matched.add(id(v))
             Hinv = np.linalg.inv(p2w.H)
@@ -123,8 +151,37 @@ class VialKeepOut:
             self.vials = keep
 
     def _in_view(self, Hinv, pose, v):
-        """Is the vial's nearest floor point well inside the front camera's view (so it should be detected)?"""
+        """Is the vial well inside the front camera's view (so it should be detected)? With an uncertain position,
+        every point it may be at must be in view."""
+        u = self.unc_cm(v, pose)
+        if u > self.c["merge_cm"]:
+            xc, yc = self._to_chassis(pose, v["x"], v["y"])
+            pts = [(xc + dx, yc + dy) for dx, dy in ((0, 0), (u, 0), (-u, 0), (0, u), (0, -u))]
+            return all(self._pt_in_view(Hinv, x, y) for x, y in pts)
+        return self._pt_in_view(Hinv, *self._to_chassis(pose, v["x"], v["y"]))
+
+    def unc_cm(self, v, pose):
+        """Position uncertainty of a remembered vial in cm (bearing part at its distance + distance part)."""
         xc, yc = self._to_chassis(pose, v["x"], v["y"])
+        return v.get("ur", 0.0) + math.hypot(xc, yc) * math.radians(min(v.get("ua", 0.0), 90.0))
+
+    def moved(self, pose_before, direction, amount):
+        """The robot moved (odometry `amount`: degrees for a turn, cm otherwise): grow every vial's uncertainty."""
+        c = self.c
+        with self.lock:
+            for v in self.vials:
+                ua, ur = v.get("ua", 0.0), v.get("ur", 0.0)
+                if direction in ("left", "right"):
+                    ua += c["unc_turn_frac"] * abs(amount)
+                    ur += c["unc_turn_shift_cm_per_deg"] * abs(amount)
+                else:                      # a straight move after a heading error shifts the vial sideways too
+                    ur += (c["unc_move_frac"] + math.radians(min(ua, 90.0))) * abs(amount)
+                v["ua"], v["ur"] = min(c["unc_max_deg"], ua), min(c["unc_max_cm"], ur)
+
+    def frames_since(self, t):
+        return sum(1 for ts in self.obs_times if ts > t)
+
+    def _pt_in_view(self, Hinv, xc, yc):
         ax, ay = xc, yc - self.c["base_axis_ahead_cm"]
         dist = math.hypot(ax, ay)
         if ay <= 0 or dist < 1e-6:
@@ -153,7 +210,8 @@ class VialKeepOut:
             return
         xo, yo = self._to_odom(pose, float(target_xy[0]), float(target_xy[1]) + self.c["base_axis_ahead_cm"])
         with self.lock:
-            self.vials.append({"x": xo, "y": yo, "hits": self.c["confirm_hits"], "seen_t": time.time(), "miss": 0})
+            self.vials.append({"x": xo, "y": yo, "hits": self.c["confirm_hits"], "seen_t": time.time(), "miss": 0,
+                               "ua": 0.0, "ur": self.c["sight_unc_cm"]})
 
     def clear(self):
         with self.lock:
@@ -165,7 +223,8 @@ class VialKeepOut:
             for v in self.vials:
                 if v["hits"] < self.c["confirm_hits"]:
                     continue
-                e = {"x_cm": round(v["x"], 1), "y_cm": round(v["y"], 1), "hits": v["hits"]}
+                e = {"x_cm": round(v["x"], 1), "y_cm": round(v["y"], 1), "hits": v["hits"],
+                     "unc_deg": round(v.get("ua", 0.0), 1), "unc_cm": round(v.get("ur", 0.0), 1)}
                 if pose is not None:
                     xc, yc = self._to_chassis(pose, v["x"], v["y"])
                     e["robot_cm"] = [round(xc, 1), round(yc, 1)]
@@ -188,13 +247,14 @@ class VialKeepOut:
         if not c["enabled"]:
             return True, ms, ""
         with self.lock:
-            vials = [self._to_chassis(pose, v["x"], v["y"]) for v in self.vials if v["hits"] >= c["confirm_hits"]]
+            vials = [self._to_chassis(pose, v["x"], v["y"]) + (v.get("ua", 0.0), v.get("ur", 0.0))
+                     for v in self.vials if v["hits"] >= c["confirm_hits"]]
         if not vials:
             return True, ms, ""
         turn = direction in ("left", "right")
         if turn:
-            rate = d["turn_deg_per_s"] * speed / d["turn_speed"]
-            total = rate * ms / 1000.0 + c["overrun_deg"]
+            scale = speed / d["turn_speed"]
+            total = turn_deg(d, ms) * scale * (1.0 + c["turn_err_frac"]) + c["overrun_deg"]
             step, sign = 1.0, (1 if direction == "right" else -1)
         else:
             rate = d["forward_cm_per_s"] * speed / d["speed"]
@@ -202,29 +262,42 @@ class VialKeepOut:
             step, sign = 0.25, (1 if direction == "forward" else -1)
         safe = total
         culprit = None
-        for vx, vy in vials:
-            need = self.r + c["clearance_cm"]
-            prev = self._gap(vx, vy)
-            s = 0.0
-            while s < total:
-                s = min(total, s + step)
-                if turn:
-                    a = math.radians(sign * s)                   # robot turns by a: the vial turns by -a in its frame
-                    px, py = vx * math.cos(a) - vy * math.sin(a), vx * math.sin(a) + vy * math.cos(a)
-                else:
-                    px, py = vx, vy - sign * s
-                g = self._gap(px, py)
-                if g < need and g < prev - 1e-6:                 # entering the clearance, or getting closer inside it
-                    if s - step < safe:
-                        safe, culprit = s - step, (vx, vy, prev)
-                    break
-                prev = g
+        for vx0, vy0, ua, ur in vials:
+            # a pivot drifts: grow the clearance for turns by the measured wander of the chassis centre; a vial
+            # not seen since the last moves may be up to ur farther in, and anywhere within +-ua deg around us
+            # (the clearance already covers a fresh sighting's error: only what has built up since widens it)
+            ur = max(0.0, ur - c["sight_unc_cm"])
+            need = self.r + c["clearance_cm"] + ur + (c["turn_drift_cm"] if turn else 0.0)
+            n = max(1, int(math.ceil(2 * ua / 5.0)) + 1) if ua > 0.5 else 1
+            for i in range(n):
+                b = math.radians(-ua + 2 * ua * i / (n - 1)) if n > 1 else 0.0
+                vx, vy = vx0 * math.cos(b) - vy0 * math.sin(b), vx0 * math.sin(b) + vy0 * math.cos(b)
+                prev = self._gap(vx, vy)
+                s = 0.0
+                while s < min(total, safe + step):
+                    s = min(total, s + step)
+                    if turn:
+                        a = math.radians(sign * s)               # robot turns by a: the vial turns by -a in its frame
+                        px, py = vx * math.cos(a) - vy * math.sin(a), vx * math.sin(a) + vy * math.cos(a)
+                    else:
+                        px, py = vx, vy - sign * s
+                    g = self._gap(px, py)
+                    if g < need and g < prev - 1e-6:             # entering the clearance, or getting closer inside it
+                        if s - step < safe:
+                            safe, culprit = s - step, (vx0, vy0, self._gap(vx0, vy0) - ur)
+                        break
+                    prev = g
         if culprit is None:
             return True, ms, ""
         vx, vy, gap = culprit
         where = f"{abs(vx):.0f} cm {'right' if vx >= 0 else 'left'}, {abs(vy):.0f} cm {'ahead' if vy >= 0 else 'behind'}"
-        allowed = safe - (c["overrun_deg"] if turn else c["overrun_cm"])
+        allowed = (safe - c["overrun_deg"]) / (1.0 + c["turn_err_frac"]) if turn else safe - c["overrun_cm"]
+        if turn:
+            ms_ok = int(turn_ms(d, allowed / scale)) if allowed > 0 else 0
+        else:
+            rate = d["forward_cm_per_s"] * speed / d["speed"]
+            ms_ok = int(allowed / rate * 1000.0)
         if allowed < (c["min_turn_deg"] if turn else c["min_move_cm"]):
             self.last_refusal = {"t": time.time(), "direction": direction, "vial_robot_cm": [round(vx, 1), round(vy, 1)]}
             return False, 0, f"vial {where} ({max(gap - self.r, 0.0):.1f} cm from the robot)"
-        return True, int(allowed / rate * 1000.0), f"shortened: vial {where}"
+        return True, min(ms, ms_ok), f"shortened: vial {where}"

@@ -40,7 +40,8 @@ DEFAULTS = {
         "max_speed": 200,             # hard cap enforced by the safety validator
         "pulse_ms": 250,              # duration of one manual/auto movement pulse
         "max_pulse_ms": 1500,
-        "turn_deg_per_s": 85.0,       # measured pivot rate at turn_speed (calibrate!)
+        "turn_deg_per_s": 85.0,       # measured: degrees turned by a 1.0 s pulse at turn_speed (calibrate!)
+        "turn_ramp_ms": 0.0,          # start-up loss: a pulse of ms turns turn_deg_per_s * (ms - ramp) / (1000 - ramp)
         "forward_cm_per_s": 14.0,     # measured speed at `speed` (calibrate!)
     },
     "safety": {
@@ -131,6 +132,7 @@ DEFAULTS = {
         "slot_digit_cm": 4.0,          # height of the red number on the platform (measure yours)
         "min_digit_px": 12,            # smaller numbers are not read (too few pixels)...
         "min_detect_px": 6,            # ...but a pen mark on a white label this size still counts as "bottle seen"
+        "max_box_height_ratio": 1.55,  # vial box taller than this x one vial at its floor distance = two vials: not read
         "hand_min_conf": 0.55,
         # ByteTrack + read-once: a number is read only for tracks whose number is not confirmed yet
         "number_audit_every": 10,      # re-check a confirmed bottle number every N frames of that track
@@ -203,6 +205,20 @@ DEFAULTS = {
     "llm": {"ollama_enabled": False, "ollama_url": "http://127.0.0.1:11434/api/chat", "ollama_model": "qwen2.5:1.5b"},
     "memory": {"db_path": "data/robot.db"},
 }
+
+
+def turn_deg(drive, ms):
+    """Degrees a pivot pulse of `ms` at turn_speed turns. Short pulses lose the motor start-up (`turn_ramp_ms`);
+    a 1.0 s pulse turns `turn_deg_per_s` by definition (that is how it is calibrated)."""
+    rate, lag = float(drive["turn_deg_per_s"]), float(drive.get("turn_ramp_ms", 0.0))
+    return max(0.0, rate * (float(ms) - lag) / (1000.0 - lag))
+
+
+def turn_ms(drive, deg):
+    """Pulse length (ms) that turns `deg` degrees at turn_speed (inverse of turn_deg)."""
+    rate, lag = float(drive["turn_deg_per_s"]), float(drive.get("turn_ramp_ms", 0.0))
+    deg = abs(float(deg))
+    return 0.0 if deg <= 0 else lag + deg * (1000.0 - lag) / rate
 
 
 def _merge(base, override):
