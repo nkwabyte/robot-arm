@@ -107,6 +107,15 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 
 ## Running the app against Webots (step 4)
 
+One command does both (Webots window, then the app; closing Webots or Ctrl-C stops both):
+
+```bash
+scripts/ops/webots_sim.sh                  # --console, --pose <name|b,s,e,g>, --headless, --webots-only, --port, --token
+scripts/dev/webots_check.sh                # all headless checks with a PASS/FAIL summary (--snapshot refreshes the pictures)
+```
+
+Or by hand, in two terminals:
+
 ```bash
 tools/sim/run_webots.sh          # Webots window, simulation running in real time
 .venv/bin/python run.py --webots # in another terminal: the normal app, web page and all

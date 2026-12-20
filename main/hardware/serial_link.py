@@ -156,7 +156,10 @@ class ArduinoLink:
         with self._cond:
             self._acks.pop(key, None)
         with self._lock:
-            self.ser.write((line + "\n").encode())
+            try:
+                self.ser.write((line + "\n").encode())
+            except Exception as e:      # port closed or unplugged (serial.SerialException, OSError)
+                raise LinkError(f"Cannot send '{line}': {e}") from e
         end = time.time() + timeout
         with self._cond:
             while key not in self._acks:

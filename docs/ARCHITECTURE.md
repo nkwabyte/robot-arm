@@ -78,8 +78,8 @@ All deployed runtime models execute directly via **OpenCV `cv2.dnn` (ONNX) + Num
   * `tools/hardware/` (`5`): `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`.
 * **`scripts/` (`3` subdirs, `16` files):**
   * `scripts/setup/` (`7`): `install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`.
-  * `scripts/ops/` (`5`): `start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`.
-  * `scripts/dev/` (`4`): `check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`.
+  * `scripts/ops/` (`6`): `start_robot.sh`, `dev_sim.sh`, `webots_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`.
+  * `scripts/dev/` (`5`): `check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`, `webots_check.sh`.
 * **`tests/` (`8` files, `83` passing tests + `1` hardware-optional skip):** `test_robot.py`, `test_master_spec.py`, `test_monitor.py`, `test_click_target.py`, `test_ik.py`, `test_phase1_vision_data.py`, `test_phase3_4_vision_workbench.py`, `test_phase5_integration.py`.
 * **`output/`, `data/`, `docs/`:** `output/models/` (gitignored binaries, runtime bind-mounted in Docker); [`output/results/`](../output/results/README.md) (tracked training curves & reports for `v1`–`v7` + `backup_ssdlite320_mobilenetv3`); `data/workbench_map.json` (`123` nodes), `data/assets/`, `data/dataset_real/`; `docs/` (`ARCHITECTURE.md`, `DOCUMENTATION.md`, `diagrams/`).
 

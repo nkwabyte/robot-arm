@@ -4,7 +4,7 @@
   python run.py                       real robot: camera + Arduino + arm + web control page (starts in MANUAL mode)
   python run.py --simulate            no hardware: virtual arena, same code paths (try this first)
   python run.py --simulate --autostart --bottles 4
-  python run.py --webots                3D simulation: start Webots first (tools/sim/run_webots.sh)
+  python run.py --webots              3D simulation: start Webots first (tools/sim/run_webots.sh), or use scripts/ops/webots_sim.sh
   python run.py --console             also accept typed commands in this terminal ("turn left", "pick bottle 5")
   python run.py --display             show the annotated camera in a local window (q quits)
 

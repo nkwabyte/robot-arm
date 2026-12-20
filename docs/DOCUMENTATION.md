@@ -11,6 +11,7 @@
 | Mode | Command | Notes |
 |---|---|---|
 | **Local Simulator + UI** | `./scripts/ops/dev_sim.sh --bottles 4 --autostart --console` | Loads `.env`, opens UI at `http://localhost:8080/?t=<ROBOT_TOKEN>` (add `--watch-css` while editing UI) |
+| **Webots 3D Simulator** | `./scripts/ops/webots_sim.sh --console` | Starts Webots R2027a with the workbench + robot, waits for the robot bridge, then runs `run.py --webots` (UI at `http://localhost:8080/?t=<ROBOT_TOKEN>`). Closing Webots or Ctrl-C stops both. Checks: `./scripts/dev/webots_check.sh`. Details: [SIMULATION.md](SIMULATION.md) |
 | **Docker Simulator** | `docker compose up -d --build` | `fef4sd-robot:sim` (`837 MB`), bind-mounts `./output/models:ro` and `./config.json:ro` |
 | **Docker Hardware (Pi 5)** | `docker compose --profile pi up -d --build` | `fef4sd-robot:pi` (`938 MB`), passes `/dev` I2C/serial/camera/GPIO; optional `--profile tunnel` runs Cloudflare HTTPS |
 | **Raspberry Pi 5 Native** | `./scripts/setup/setup_pi.sh --install-service` | Installs OS deps + `uv` `.venv`, creates `.env` with random `ROBOT_TOKEN`, enables `fef4sd-robot.service` |
