@@ -1,0 +1,307 @@
+# 3D simulation (Webots)
+
+Decision D24 in [HARDWARE_BUILD.md](HARDWARE_BUILD.md): the full robot and workbench are simulated in **Webots R2027a**. The Webots backend will sit where the 2D `SimWorld` sits (`main/hardware/sim.py`), so the real vision, mission, IK and safety code drives the simulated robot.
+
+![Workbench world in Webots](cad/webots_workbench.png)
+
+![The robot on the desk in Webots](cad/webots_robot.png)
+
+## Status
+
+| Step | What | State |
+|---|---|---|
+| 1 | Install Webots, smoke test | Done 2026-12-20 (sample e-puck world ran) |
+| 2 | Workbench world: desk, metal top, raised spot-map plate, radiator, 12 vials with physics | **Done 2026-12-20** |
+| 3 | Robot model: chassis, 4 wheel motors, arm joints, gripper, cameras, P1–P4 edge sensors, P5, HC-SR04 | **Done 2026-12-20** |
+| 4 | Webots backend: `run.py --webots` (camera frames into the real pipeline, commands out to motors and servos) | **Done 2026-12-20** |
+| 5 | Missions: desk → plate pick-and-place, and clearing vials off the plate. Arm poses now derived from the model (see below); one scripted pick → carry → place passes | Next |
+| 6 | Checks (reach onto the plate, edge stops, tipping) and a demo video | — |
+
+## Files
+
+| Path | What |
+|---|---|
+| `data/sim/workbench_geometry.json` | Export from the Fusion "Workbench" file: every user parameter plus each body's bounding box (model mm: x right, y from the desk front edge toward the radiator, z up; origin = desk front-edge centre on the floor) |
+| `tools/sim/build_webots_world.py` | Generates the world from that export. **The world is generated — don't edit it by hand.** |
+| `sim/webots/worlds/workbench.wbt` | The generated world (Webots ENU, same axes, metres) |
+| `sim/webots/worlds/textures/` | `spot_map.jpg` (the engraved map over dark cast steel, mapped onto the plate's top face) and `vial_label_1…12.png` |
+| `sim/webots/controllers/world_check/` | Headless supervisor: vials settle on the desk, then a drop test on pink spots 1, 3, 6, 9, 11 round the column cut-out |
+| `data/sim/robot_geometry.json` | Export from the Fusion "robot" file: user parameters, every body's bounding box (model mm: x forward, y left, z up; origin = chassis centre on the ground), appearance, and the arm joints |
+| `data/sim/robot_meshes_index.json`, `sim/webots/protos/meshes/` | One binary STL per visible body (72 with the enclosure, model mm), exported from Fusion, and which body each belongs to |
+| `tools/sim/fusion_export_robot.py` | Fusion script: every visible body as STL (in its component frame) plus the matrix to the model frame, to `/tmp/robot_stl/` |
+| `tools/sim/import_fusion_robot.py` | Moves those STLs into the model frame and rewrites the mesh index and the body list in `robot_geometry.json` (parameters and joints kept) |
+| `tools/sim/build_webots_robot.py` | Generates the robot PROTO from those. **Generated — don't edit `FefRobot.proto` by hand.** Masses, motor limits and sensor specs are constants at the top |
+| `sim/webots/protos/FefRobot.proto` | The robot (`DEF ROBOT FefRobot` in the world, controller `fef_robot`) |
+| `sim/webots/controllers/fef_robot/` | The robot's controller = the hardware bridge (virtual UNO, virtual PCA9685, camera streams), see below |
+| `main/hardware/webots.py` | App side of the bridge: config overrides, `WebotsPCA`, the front-camera floor calibration |
+| `tools/sim/run_webots.sh` | Rebuild and open the world in Webots (real time); `--headless` for tests |
+| `tools/sim/webots_bridge_test.py` | Drives the live simulation with the app's own `ArduinoLink`, `ArmController`, `CameraManager` |
+| `tools/sim/webots_guard_test.py` | The whole app in-process against the simulation: the vial keep-out stops drives short of vials the sonar misses; the wrist-camera grasp check centres on off-target vials and abandons a far-off one |
+| `tools/sim/webots_vial_safety_test.py` | Stress test: drives at a standing vial (straight and off-centre) and grasps vials placed off the IK target; prints a grasp-error map |
+| `tools/sim/webots_arm_test.py` | Picks vial 4 off the desk with the app's `ArmIK` / `ArmController`, carries it round the grid and places it on the plate (true pose and vial position from the simulation; `-v` traces the driving) |
+| `sim/webots/controllers/robot_check/` | Robot self-test (runs as the robot, with supervisor rights to read its true pose) |
+| `sim/webots/controllers/snapshot/` | Supervisor that saves the 3D view (`SNAPSHOT_VIEW` = eye and target point) |
+| `tools/sim/check_webots_world.sh` | Rebuild robot + world, run all checks (`snapshot` argument also refreshes both pictures above) |
+
+Controllers run on the project's Python (`.venv`, 3.11) through each controller's `runtime.ini`.
+
+## How the workbench is modelled
+
+- **Desk top and raised plate:** exact outline, including the half-disc cut-out (column radius + 5 mm) where they meet the column. Collision uses conservative boxes in thin strips that never cover the cut-out, so a vial on the pink-spot arc is supported. The plate stands 50 mm above the desk on four M10 rods.
+- **Spot map:** UV-mapped 1:1 onto the plate (image top edge = the column side). The pink drop spots land on the arc round the column.
+- **Vials:** free bodies at the Fusion positions (3 rows × 4 at 250 mm), Ø 28 × 58 mm glass, 14 mm cap, liquid, white label band, and a number label facing the desk front.
+  - Mass 36 g (ASSUMED until weighed), centre of mass 26 mm up.
+  - Friction 0.6 against the desk and plate, 0.4 vial to vial (ASSUMED).
+  - Simulation step 8 ms.
+- **Frame, shelf, radiator:** the frame and shelf are plain boxes. The radiator drum (Ø 800 mm) and column (Ø 400 mm) are cylinders, as in Fusion.
+- **Surfaces:** brushed aluminium (Webots `BrushedAluminium`) for the desk top. The background is the "empty office" environment.
+
+## How the robot is modelled
+
+Kinematic tree, all joints at 0 = the Fusion build pose (upper arm vertical, forearm level, jaws open):
+
+```
+chassis (decks, bumper, outriggers, electronics, base servo)
+ ├─ wheel hinges M1 FL, M2 RL, M3 RR, M4 FR      axis +y, + = roll forward
+ └─ base hinge (yaw, +z, ±80°)                    at (62, 0, 162.9) mm
+     └─ turntable + shoulder servo
+         └─ shoulder hinge (+y)                   at (92, 0, 197.4) mm
+             └─ upper arm (105 mm) + elbow servo
+                 └─ elbow hinge (+y)              at (92, 0, 302.4) mm
+                     └─ forearm + gripper servo + wrist camera
+                         └─ jaw L / jaw R sliders (0–12 mm each, inward)
+```
+
+| Device (Webots name) | Model | Notes |
+|---|---|---|
+| `M1`…`M4` + `M1 sensor`… | TT motor, 1:48 | max 21 rad/s (~200 rpm), 0.15 N·m. Raised from the 0.08 N·m datasheet stall torque: at 0.08 the skid-steer scrub stalls the wheels and turns drop to about 50°/s, unevenly left and right |
+| `base`, `shoulder`, `elbow` + `… sensor` | MG996R | max 6.2 rad/s (0.17 s/60°), 1.0 N·m |
+| `jaw L`, `jaw R` + `… sensor` | Gripper servo, modelled as two sliders | 0 = open (40 mm gap), 12 mm = closed to 16 mm; 8 N each. **Simplification**: the real gripper is one servo |
+| `cam front` | ESP32-S3-CAM (OV5640), 640×480, 60° | **Mount ASSUMED** (not in the Fusion model): front edge of deck 2, 132 mm up, tilted 20° down |
+| `cam wrist` | ESP32-S3-CAM camera module, 640×480, 60° | Under the gripper on the cradle, looking straight down |
+| `P1 FL`, `P2 FR`, `P3 RL`, `P4 RR` | M12 NPN proximity, facing down | Reads mm to the surface below, 20 = nothing within 20 mm (desk edge). The driver will turn this into the real sensor's on/off |
+| `P5 COL` | M12 NPN proximity, forward | Same, 20 mm range |
+| `HC-SR04` | Ultrasonic, forward | Sonar, 2–400 cm, reads cm, 15° aperture, 5 rays |
+
+- **Visuals:** the Fusion meshes with their Fusion colours (lab white, charcoal and teal since v9). Fusion writes each STL in its component frame; the export carries the placement matrix, which the import applies. The wrist camera cradle is modelled beside the arm in Fusion, so it keeps its stored box and the generator moves its mesh onto it.
+- **Wheels:** each wheel is a tyre and a hub mesh on one hinge (30 g together); collision is still a 65 × 26 mm cylinder.
+- **Collision:** boxes from each part's bounding box (decks, bumper, outriggers, power bank, adapter, base servo, motors; each arm link's parts). Wheels are cylinders.
+- **Mass:** estimates per part, total 1.74 kg (the Fusion tipping check used 1.82 kg including a 30 g vial and a heavier arm estimate). The power bank, 400 g, dominates.
+- **Contact:** wheel rubber on the desk, friction 0.7, force-dependent slip 0.02 m/s per N, stiff contact (softCFM 1e-5); gripper on vial glass, friction 1.2 (ASSUMED). Direction-dependent (asymmetric) wheel friction was tried for the skid-steer scrub and stopped turning completely, so it isn't used.
+- **Desk collision:** one seamless box from the front edge to the start of the column notch, overlapping strips round the notch. The first version was all 13 mm strips; an edge-sensor ray landing on a seam read "no desk" and caused false edge stops.
+- **Joint angles vs `main/hardware/ik.py`:** base = −geometric base angle, shoulder = 90° − geometric shoulder, elbow = geometric elbow − 90°. Step 4 maps servo degrees through `config.json → arm.ik` offsets and signs to these.
+- **Start pose:** centre of the desk, 450 mm from the front edge, facing the vials (`ROBOT_START` in `build_webots_world.py`).
+
+## Check results (2026-12-20)
+
+`tools/sim/check_webots_world.sh`:
+- **Settling:** all 12 vials settle with 0.00 mm drift and 0.0° tilt. They only drop the 0.5 mm spawn gap.
+- **Plate drop test:** vials placed on pink spots 1, 3, 6, 9 and 11 rest on the plate, within 0.5 mm of its top face and tilted under 0.2°.
+- **Robot self-test** (`/tmp/robot_check.txt`), all OK:
+  - Rests on its four wheels, level (tilt 0.00°). The edge sensors read 2 mm to the desk; the HC-SR04 sees the first vial row at 90 cm.
+  - Straight drive, 2 s at 8 rad/s: 523 mm (520 ideal), heading drift −0.1°.
+  - Turn in place, 1.5 s at ±6 rad/s: 156° with the enclosure (168° without), the centre wanders 86 mm. Skid steering scrubs, as on the real robot.
+  - Arm: base +30°, shoulder +40°, elbow −20° all reached within 0.1°; the chassis stays level (the arm doesn't tip it).
+  - Jaws close 10 mm each and reopen.
+  - Desk edge: creeping toward the front edge at ~10 cm/s, the first edge sensor to see "no desk" stops the robot with the front wheels still 24 mm from the edge.
+
+## Running the app against Webots (step 4)
+
+One command does both (Webots window, then the app; closing Webots or Ctrl-C stops both):
+
+```bash
+scripts/ops/webots_sim.sh                  # --console, --pose <name|b,s,e,g>, --headless, --webots-only, --port, --token
+scripts/dev/webots_check.sh                # all headless checks with a PASS/FAIL summary (--snapshot refreshes the pictures)
+```
+
+Or by hand, in two terminals:
+
+```bash
+tools/sim/run_webots.sh          # Webots window, simulation running in real time
+.venv/bin/python run.py --webots # in another terminal: the normal app, web page and all
+```
+
+`--webots` uses the **real-robot code paths**; only the transport changes:
+
+| Real robot | In Webots (`fef_robot` controller) | App side |
+|---|---|---|
+| Arduino UNO over USB serial | Virtual UNO on TCP 5760 with the same protocol, stop rules and events as `robot.ino` 2.1: `DRV` timing, 10 ms PWM ramp, obstacle limit, `EDGE` / `CONTACT` stops and refusals, 3 s comms timeout, `PRX` mask, `STATUS?` | Unchanged `ArduinoLink`, port `socket://127.0.0.1:5760` |
+| PCA9685 on I2C | TCP 5761: `SRV <channel> <degrees>` | `WebotsPCA` (`main/hardware/webots.py`) |
+| ESP32-S3-CAM UVC cameras | MJPEG streams on `http://127.0.0.1:8765/front.mjpg` and `/wrist.mjpg`, 15 fps | Unchanged `CameraManager`; the wrist camera is enabled |
+| Floor calibration (`tools/calibrate_ik.py`) | — | Computed exactly from the simulated front camera's pose (`front_camera_p2w`) |
+
+The memory database is in-memory (the robot's `data/robot.db` is never touched), and the dashboard's `sim_truth` shows the true pose from the simulation.
+
+How the hardware is modelled in the bridge:
+- **Wheels:** PWM → wheel speed scaled so that `drive.speed` gives `drive.forward_cm_per_s` (14 cm/s). Wheel acceleration is capped at 1.2 m/s². With full torque straight away the chassis rocked on its contacts and the rear edge sensors lifted past 4 mm. PWM 0 = `RELEASE`: the motor coasts against 0.02 N·m of gearbox drag, and the next ramp starts from the measured wheel speed. `MAP` and `TRIM` are accepted and ignored, because the simulated motors are wired and matched correctly.
+- **Edge sensors P1–P4:** "metal" when the steel is within 4 mm (LJ12A3-4 range); they sit 2 mm above the desk.
+- **Column sensor P5:** "metal" when the face is within 4 mm of the radiator column, computed from the column's position. An inductive sensor ignores glass, so vials don't trigger it.
+- **HC-SR04:** sonar reading, firmware-style filtering, `null` beyond range.
+- **Supply:** `batt_adc` is fixed at the 20 V PD bus.
+- **Arm:** servo degrees → joint angles through `config.json → arm.ik` (offsets, signs; see the mapping above). Gripper: `gripper_open` → jaws open, `gripper_closed` → 12 mm in each.
+- `FEF_ARM_POSE` = a pose name or `b,s,e,g` sets the arm's pose at simulation start (default `home`).
+
+### Results (2026-12-20)
+
+`tools/sim/webots_bridge_test.py`, all OK:
+- **UNO:** answers as firmware 2.1; the proximity mask from config (31) is applied and all four edge sensors read metal.
+- **Drive:** `drive.speed` for 1.5 s gives 20.7 cm (config: 21.0). `turn_speed` (180, with the enclosure) for 1 s with the arm at `home` gives 85.0° right and 85.1° left (config: 85°/s); the centre wanders 6 cm while turning.
+- **Short pulses** (the app's 250 ms `forward` / `turn right`): 3.3 cm against 3.5 cm dead-reckoned; turns 19.1° against 21.2° (the wheels' spin-up costs about 2° per pulse).
+- **Cameras:** both stream at 15–16 fps. The front camera model matches the image to about 1 px (ten vial caps checked).
+- **Table edge:** driving at the front edge stops with `EDGE` (robot centre 9.4 cm from the edge, front wheels about 3 cm from it). Forward is then refused with `EDGE`; reverse is allowed.
+- **`run.py --webots`:**
+  - starts the vision models and drives with typed commands
+  - sends the dashboard the true pose
+  - the vial YOLO pipeline runs at about 14.5 fps
+  - at the desk edge the app's safety layer refuses forward and turns with its normal messages
+
+### Arm poses derived from the model (2026-12-20)
+
+The `config.json` arm values were placeholders (`home` stretched the arm in front of the front camera, `pick_reach` folded the upper arm into the chassis, `base_height_cm` 12 against 19.7 on the model). They are now taken from the Fusion arm, so the simulation and the real robot use the same numbers:
+
+| Value | Was | Now | From the model |
+|---|---|---|---|
+| `ik.base_height_cm` | 12 | **19.74** | shoulder pivot height above the floor (197.4 mm) |
+| `ik.shoulder_fwd_cm` / `upper_arm_cm` / `forearm_cm` | 3 / 10.5 / 15 | same | shoulder 30 mm ahead of the base axis; pivots 105 mm apart; 150 mm elbow pivot → fingertips |
+| `ik.shoulder` offset / sign | 90 / −1 | **110 / −1** | servo 110° = upper arm vertical (the build pose); 20° = folded back, 170° = 60° below level |
+| `ik.elbow` offset / sign | 160 / −1 | **180 / −1** | servo 90° = forearm level with the upper arm vertical (build pose); the forearm hangs straight down at the pick |
+| `limits.shoulder` / `limits.elbow` | 20–175 / 20–160 | **15–170 / 10–170** | joint ranges the model clears without hitting the chassis |
+| `ik.grasp_z_cm` | 3 | **3.2** | the jaw pads' centre on a 58 mm vial (below the cap) |
+| `ik.place_z_cm` | — | **5.5** | new: height of the place surface (the plate top) above the desk. `do_place` adds it to the grasp height |
+| `look_pose` | 90/100/120/35 | **90/20/90/35** | arm upright, out of the front camera's view |
+
+Servo poses (base, shoulder, elbow, gripper):
+
+| Pose | Servos | What it is |
+|---|---|---|
+| `home` | 90, 20, 90, 60 | upper arm back, forearm level: out of the camera's view |
+| `carry` | 90, 50, 30, 100 | upper arm 60° up, forearm hanging: vial held 10.6 cm off the desk, close to the robot |
+| `pick_ready` | 90, 85, 68, 35 | open, 6 cm above the grasp point |
+| `pick_reach` | 90, 118, 98, 35 | jaws round a desk vial 13.4 cm ahead of the base axis, forearm vertical |
+| `place_ready` | 90, 59, 50, 100 | vial 4 cm above the plate |
+| `place_reach` | 90, 85, 65, 100 | vial base on the plate, 12.5 cm ahead of the base axis |
+
+![Model-derived arm poses](cad/webots_arm_poses.jpg)
+
+All six clear the chassis and the bumper. In `carry` the front camera sees the whole desk and plate edge.
+
+`tools/sim/webots_arm_test.py` runs the full sequence through the app's IK (as `do_pick` / `do_place` with a target point). Result: **ALL OK**.
+- The robot stopped with the vial 13.6 cm ahead and 3.6 cm to the side; the base yaw (75°) took up the side offset.
+- The vial lifted to 10.6 cm with 3° tilt and stayed held while the robot drove 70 cm round the grid.
+- The robot's front stopped 1 cm short of the plate edge. The vial was placed 4.5 cm in from the edge, standing (tilt 0.1°) on the plate top at 5.5 cm.
+
+### Turn speed and the arm pose (2026-12-20)
+
+With the new `home` the robot turned on the spot at 65°/s instead of the configured 85°/s. Measured in Webots, turning 1 s each way with the arm held in different poses:
+
+- **Not the motors:** all four wheels spun at the commanded speed, and four times the motor torque changed nothing.
+- **Not the height of the arm:** what decided it was how far the centre of mass sits ahead of the chassis centre. Below about 32 mm ahead (`home`, `carry`, `look`, arm folded) it turned at 64–66°/s; above about 34 mm (arm reaching forward, like the old placeholder `home`) at 86–91°/s, with nothing in between.
+- **Why:** the chassis is nearly square (13.4 cm track, 13.2 cm wheelbase), so in a skid-steer turn every wheel has to scrub sideways. Weight far forward lightens the rear wheels and they scrub easily. ODE's friction model (a "pyramid", capped separately in two directions) turned that into an on/off switch.
+
+The fix:
+- **Wheel slip** (`WHEEL_FDS` in `tools/sim/build_webots_world.py`): force-dependent slip 0.02 m/s per N on the wheel–desk contact. The tyres creep under side load as rubber does, and the turn rate now changes smoothly with the arm pose. Straight driving is unchanged (20.7 cm in 1.5 s).
+- **`drive.turn_speed` 140 → 172** (PWM): turns with the arm at `home` are back at 85°/s, matching `drive.turn_deg_per_s`.
+
+| Arm pose | Turn rate at `turn_speed` 172 |
+|---|---|
+| `home` | 85°/s |
+| `look` | 84°/s |
+| `carry` | 81°/s |
+| forearm folded down (110, 20) | 78°/s |
+| `pick_ready` | 94°/s |
+| arm reaching forward (70, 90) | 98°/s |
+
+The table was measured before the enclosure. The enclosure adds 135 g, mostly behind the arm (the lid), which slowed the `home` turn to 80°/s; `turn_speed` is now 180, which gives 85°/s again. Expect the other poses to have shifted by a similar few degrees per second.
+
+So a dead-reckoned turn can be off by up to about 10% when the arm isn't at `home`; the mission's camera checks correct this. If that ever matters, a per-pose rate (or a gyro) would remove it.
+
+What this means for the real robot:
+- `turn_speed` and `turn_deg_per_s` are still placeholders. Measure the pivot rate with the arm at `home` (`tools/hardware/wiring_test.py`) and expect it to change with the arm pose there too.
+- The datasheet TT torque (0.08 N·m) may not be enough: in the sim it stalls turns at about 50°/s, unevenly left and right. If the real robot turns slowly or lopsidedly on the desk, that's the likely cause (motor voltage from the HW-130 shield, or wheel grip).
+
+What this means for the real robot:
+- The arm must be assembled at the build pose (upper arm vertical, forearm level) with the shoulder servo at 110° and the elbow at 90°. Otherwise re-measure the offsets with `tools/calibrate_arm.py`.
+- The robot can place only about 5 cm in from the plate's front edge: the bumper meets the plate edge (the plate is 5 cm above the desk, and the bumper reaches 5.2 cm). Placing on the spot-map nodes round the column needs the robot at the column's notch, not at the front edge. That is a step 5 mission question.
+- With the forearm vertical, the arm wants the vial centre 13.4 cm ahead of the base axis. The ultrasonic face is then 8.6 cm from the vial front, close to `mission.pick_distance_cm` (9), so that value was left alone. The IK covers the 0.4 cm difference.
+
+## Vial safety (2026-12-20)
+
+The real vials hold hazardous chemicals, so any vial that is touched, pushed, tipped or dropped counts as an accident in the simulation.
+
+**Monitor.** `fef_robot` watches all 12 vials every 32 ms:
+- **TOUCHED:** contact from anything other than the gripper jaws, i.e. the robot body, the arm or another vial. Jaw contacts are told apart by geometry, because Webots reports every contact against the whole robot.
+- **PUSHED:** a standing vial slides more than 3 mm, or more than 10 mm while the jaws close on it.
+- **TIPPED:** a vial tilts more than 10°.
+- **DROPPED:** a vial falls faster than 0.6 m/s.
+- **FELL OFF:** a vial ends up below the desk top.
+
+Events are logged, readable with `SAFETY?` on port 5761, and shown in the app's `sim_truth.vial_safety`. The bridge test and the arm test fail on any event.
+
+**Findings** (`tools/sim/webots_vial_safety_test.py`):
+
+| Risk | Result | Status |
+|---|---|---|
+| Driving into a vial | The HC-SR04 stopped the robot 4 cm short of a vial dead ahead. With the vial 3, 6, 9 or 12 cm off the centre line, the robot drove into it every time, pushing it and at 9 cm tipping it. The sonar cone covers only the middle of the 21 cm bumper, and P5 is inductive, so it does not see glass | **Guarded:** vial keep-out (below) |
+| Grasp aim error | Clean pick only within about ±6 mm sideways and −6 / +3 mm along the arm. Outside that the jaws shove or tip the vial: they hold the top 4 cm of the vial (the jaw carrier stops the cap 6 mm short), above its 2.6 cm centre of mass | **Guarded:** wrist-camera grasp check (below) |
+| Pick aimed at the vial's front edge | `mission._s_pick` aimed the IK at the box's bottom-centre, the vial's nearest floor point, 1.4 cm short of its axis. That error was in the HIT/MISS row | **Fixed:** the target is moved out by `mission.vial_radius_cm` (1.4) |
+| Carrying over other vials | The held vial's base rides at 10.6 cm; vial tops are at 7.2 cm | Clear |
+| `do_place` on the desk | It always added the plate height (5.5 cm), so a vial set back on the desk fell 6 cm and tipped | **Fixed:** `do_place(surface_z_cm=…)` / `drop` action field (desk 0, default `arm.ik.place_z_cm`) |
+
+### Guard 1: vial keep-out (`main/autonomy/keepout.py`, config `safety.vial_keepout`)
+
+**The map.** Each front-camera frame taken while the wheels are still feeds a vial map in the odometry frame. Each position is the box bottom-centre through the floor homography, moved one radius out to the vial's axis.
+- Both vials and "unknown object" detections count. In Webots the embedder demoted the two nearest vials to unknown objects, and a safety map must not drop them.
+- A new sighting blocks after 2 hits.
+- Vials stay mapped when they leave the camera's view, which ends about 13 cm ahead of the bumper. They are dropped after 20 in-view frames without a sighting, or when picked.
+
+**The check.** Every drive, whether a mission pulse, a manual command or a final approach, goes through `RobotController.drive()`. There the motion is swept in 0.25 cm or 1° steps against the 21.4 × 21.4 cm footprint, grown by the vial radius plus a 3 cm clearance. Ramp-down overrun is added: 1.5 cm or 5°.
+- A drive that would come too close is shortened to stop before the vial, or refused as an obstacle, which sends the mission to its detour logic.
+- If a vial is already inside the clearance, only moves away from it are allowed.
+
+**Webots result.** Vials stood 6 and 9 cm off the centre line were mapped within 1.3 cm of their true position. A 40 cm forward drive stopped with the bumper 3.6 and 4.2 cm short of them. The same drive without the guard hit them.
+
+**Consequence for missions.** The vial grid has 25 cm centres, and a 21.4 cm robot plus 2 × 4.4 cm of clearance needs 30.2 cm. So the robot cannot drive between two vials. Only vials on the outside of the group can be approached: the front row from the front, the outer columns from the side, the back row from behind. The two middle vials, 6 and 7, become reachable once a neighbour is gone. Step 5 must order its picks that way, or the grid needs about 31 cm spacing.
+
+### Guard 2: wrist-camera grasp check (`main/autonomy/grasp_check.py`, config `arm.grasp_check`)
+
+The wrist camera sits under the forearm and looks down only while the forearm is level. In the pick pose the forearm hangs straight down, so the check adds a look step before the descent. `do_pick` (IK and pose fallback alike):
+1. Holds the forearm level with the camera straight above the target (`ArmIK.look_above`, camera 7.4 cm along the forearm and 2.85 cm below it, from the Fusion model).
+2. Finds the vial cap, a dark disc of the expected size, in the wrist image and converts its pixel offset to cm (pinhole model; the camera height is known from the arm pose).
+3. Moves the target onto the cap and looks again, until it is within 3 mm.
+4. Squares up: the jaws grip a vertical vial square only at 13.4 cm from the base axis, where the forearm hangs vertical (`ArmIK.vertical_reach`); each cm off adds about 4° of tilt. If the vial is more than 5 mm off that reach, the robot drives the difference (through the keep-out, with the approach stop limit) and looks again.
+
+The pick is abandoned with the jaws open in any of these cases:
+- the cap is not found
+- the vial is more than 3 cm from where it was expected
+- it will not centre
+- it cannot be squared up
+
+`required: true` means a real robot without a wrist camera refuses to pick. The 2D `--simulate` link is exempt.
+
+**Webots result.** The vial was stood off the IK target by errors that knocked it over in the stress test: (+0.6, +0.6), (−0.8, −1.0), (0, −1.4) and (+1.0, +1.0) cm. Every time, the check centred to within 1 mm, squared up with 1–2 short drives, picked cleanly and set the vial back down. A vial 4 cm off was abandoned without the jaws closing. The safety monitor recorded no event in any run.
+
+Simulator detail: network camera streams (`http://…`) now go through a newest-frame reader thread. The Webots MJPEG streams buffered seconds of video while unread, so the wrist camera served stale frames right after a camera switch. USB cameras are unchanged.
+
+**Still open (hardware or real-robot work):**
+- `cameras.wrist.enabled` is `false` in `config.json`, so with `grasp_check.required` the real robot refuses every pick until the wrist camera is fitted and enabled.
+- The cap detector expects a dark cap (HSV value ≤ 90) on the brighter desk. Check it with the real vials and the real wrist camera.
+- Check the image directions: `u_sign` / `v_sign`.
+- The keep-out only knows what the front camera has detected. Two corner distance sensors (VL53L0X) would give a second, independent layer.
+- The bumper (top 5.2 cm) and the outriggers (top 6.2 cm) reach above the plate's underside (5.0 cm), so driving right up to the plate pushes it. Nothing detects the plate edge yet.
+
+## Updating after lab measurements
+
+Change the parameters in the Fusion "Workbench" or "robot" file, then:
+1. Re-export `data/sim/workbench_geometry.json` (Fusion script) and/or the robot: run `tools/sim/fusion_export_robot.py` in Fusion, then `.venv/bin/python tools/sim/import_fusion_robot.py`. A changed user parameter or arm joint still needs its value updated in `robot_geometry.json`.
+2. Weigh the parts and correct `MASS_G` in `tools/sim/build_webots_robot.py`. Fix the front camera mount (`FRONT_CAM_MM`, `FRONT_CAM_TILT_DEG`) once it is fitted.
+3. Run `tools/sim/check_webots_world.sh snapshot`.
+
+## Notes / gotchas
+
+- Webots on macOS: only ad-hoc signed, so it has a one-app Gatekeeper exception (see D24).
+- A supervisor that calls `simulationQuit` loses its last stdout lines. The check controller also writes to `/tmp/world_check.txt`.
+- Textures must be power-of-two sized, or Webots rescales them with a warning.
+- Webots draws every robot camera as an overlay in the 3D view. The check script writes a per-world `._<world>.wbproj` with `renderingDevicePerspectives: FEF robot:cam front;0;1;0;0` (first field 0 = hidden) before each snapshot.
+- `FEF_ARDUINO_PORT`, `FEF_SERVO_PORT`, `FEF_CAMERA_PORT` move the bridge ports. Only one simulation with the `fef_robot` controller can run at a time; a second one logs "cannot open the bridge ports" and its robot stays idle (the world and snapshot checks don't need it).
+- Light slider joints oscillate. The jaws are 40 g with joint damping 2 so they settle.
+- Use the full `https://raw.githubusercontent.com/cyberbotics/webots/R2027a/...` EXTERNPROTO URLs, as Webots' own sample worlds do. With `webots://`, Webots logs "changed by fallback mechanism" errors.

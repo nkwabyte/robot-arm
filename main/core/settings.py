@@ -36,7 +36,7 @@ DEFAULTS = {
     "serial": {"port": "/dev/ttyACM0", "baud": 115200, "timeout_s": 0.3},
     "drive": {
         "speed": 150,                 # 0..255 PWM for forward/back
-        "turn_speed": 140,
+        "turn_speed": 180,
         "max_speed": 200,             # hard cap enforced by the safety validator
         "pulse_ms": 250,              # duration of one manual/auto movement pulse
         "max_pulse_ms": 1500,
@@ -79,7 +79,19 @@ DEFAULTS = {
         "pins": {"red": 7, "green": 8, "blue": 25},
         "common_anode": False,
     },
+    "proximity": {
+        # 5 inductive NPN-NO sensors on the UNO (firmware 2.1+, PRX command): 4 corners face down and see the
+        # metal table (no metal = table edge), COL faces forward and touches the steel column.
+        # Set enabled false for wheels-lifted bench tests (lifted wheels read as "edge" everywhere).
+        "enabled": False,
+        "sensors": ["FL", "FR", "RL", "RR", "COL"],
+    },
     "battery": {
+        # mode "battery": A2 reads a Li-ion pack -> state of charge in %.
+        # mode "supply":  A2 reads the regulated 20 V USB-PD bus -> volts only (a PD power bank holds 20 V
+        #                 until it shuts off, so there is no state of charge); below supply_min_v = sagging.
+        "mode": "battery",
+        "supply_min_v": 17.0,
         "enabled": True,              # set false on bench if Arduino A2 divider is unwired
         "cells": 2,                   # 2S Li-ion pack
         "divider_ratio": 3.0,         # (R1+R2)/R2 of the divider on Arduino A2
@@ -243,6 +255,20 @@ def load_config(path=None, overrides=None):
     return cfg
 
 
+PROX_BITS = {"FL": 0x01, "FR": 0x02, "RL": 0x04, "RR": 0x08, "COL": 0x10}   # UNO firmware 2.1 PRX mask bits
+
+
+def prox_mask(cfg):
+    """PRX bit mask from config.proximity (0 = all sensors ignored)."""
+    px = cfg.get("proximity") or {}
+    if not px.get("enabled", False):
+        return 0
+    m = 0
+    for name in px.get("sensors", []):
+        m |= PROX_BITS[name]
+    return m
+
+
 def validate(cfg):
     if cfg["start_mode"] not in ("auto", "manual"):
         raise ValueError("start_mode must be 'auto' or 'manual'")
@@ -262,6 +288,12 @@ def validate(cfg):
     tr = cfg["motors"].get("trim", [1.0, 1.0, 1.0, 1.0])
     if not (isinstance(tr, list) and len(tr) == 4 and all(isinstance(x, (int, float)) and 0.5 <= float(x) <= 1.25 for x in tr)):
         raise ValueError("motors.trim must list 4 floats within 0.50..1.25")
+    px = cfg.get("proximity") or {}
+    bad = [n for n in px.get("sensors", []) if n not in PROX_BITS]
+    if bad:
+        raise ValueError(f"proximity.sensors: unknown sensor(s) {bad}; use {list(PROX_BITS)}")
+    if cfg["battery"].get("mode", "battery") not in ("battery", "supply"):
+        raise ValueError('battery.mode must be "battery" or "supply"')
     v = cfg["vision"]
     hsv = v.get("slot_card_hsv")
     if hsv is not None and not (isinstance(hsv, dict) and len(hsv.get("lower", [])) == 3 and len(hsv.get("upper", [])) == 3):

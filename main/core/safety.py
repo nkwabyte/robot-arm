@@ -102,6 +102,13 @@ class SafetyGuard:
                 if not (isinstance(xy, (list, tuple)) and len(xy) == 2):
                     return Verdict(False, "target_xy must be [x_cm, y_cm]")
                 a["target_xy"] = [float(xy[0]), float(xy[1])]
+            if t == "drop" and a.get("surface_z_cm") is not None:
+                try:
+                    a["surface_z_cm"] = float(a["surface_z_cm"])
+                except (TypeError, ValueError):
+                    return Verdict(False, "surface_z_cm must be a number")
+                if not 0.0 <= a["surface_z_cm"] <= 10.0:
+                    return Verdict(False, "surface_z_cm must be 0-10 cm (desk 0, raised plate 5.5)")
             return Verdict(True, "", a)
         return Verdict(False, f"unknown action type '{t}'")
 
@@ -121,6 +128,15 @@ class SafetyGuard:
         if ms is None:
             ms = s["pulse_ms"]
         a["ms"] = int(max(50, min(s["max_pulse_ms"], ms)))
+        # proximity sensors (firmware 2.1): the Arduino enforces the same rules; this refuses early with a reason
+        if d == "forward" and ctx.get("edge_front"):
+            return Verdict(False, "edge: table edge ahead", a)
+        if d == "back" and ctx.get("edge_rear"):
+            return Verdict(False, "edge: table edge behind", a)
+        if turning and (ctx.get("edge_front") or ctx.get("edge_rear")):
+            return Verdict(False, "edge: at the table edge - drive straight away from it before turning", a)
+        if d == "forward" and ctx.get("contact"):
+            return Verdict(False, "obstacle: front sensor touching the column", a)
         dist = ctx.get("dist_cm")
         if d == "forward" and dist is not None:
             floor = self.cfg["safety"]["approach_min_cm"] if a.get("approach") else self.cfg["safety"]["obstacle_stop_cm"]

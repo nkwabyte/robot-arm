@@ -43,7 +43,7 @@ def _load_workbench_edges(platform_y=80.0):
 
 
 class ObjectRegistry:
-    def __init__(self, memory, stale_unread_s=6.0, include_slots=True):
+    def __init__(self, memory, stale_unread_s=6.0, include_slots=True, snap_to_workbench=None):
         self.mem = memory                       # shares the robot's SQLite connection and lock
         with self.mem.lock:
             self.mem.db.executescript(SCHEMA)
@@ -51,10 +51,14 @@ class ObjectRegistry:
         self.lock = threading.Lock()
         self.stale_unread_s = stale_unread_s
         self.include_slots = bool(include_slots)
+        self.snap_to_workbench = bool(include_slots) if snap_to_workbench is None else bool(snap_to_workbench)
         self._last_save = 0.0
         self.targets = None                     # set of numbers or None (= any)
         self.platform_y = 80.0
-        self.workbench_edges, self.radiator_r = _load_workbench_edges(self.platform_y)
+        if self.snap_to_workbench:
+            self.workbench_edges, self.radiator_r = _load_workbench_edges(self.platform_y)
+        else:
+            self.workbench_edges, self.radiator_r = {}, 0.0
 
     # ------------------------------------------------------------------ updates
     @staticmethod
@@ -80,14 +84,14 @@ class ObjectRegistry:
                         self.objects.pop(self._key(kind, None, tid), None)
                     rng, brg = d.get("range_cm_est"), d.get("bearing_deg")
                     o = self.objects.get(key) or {"kind": kind, "number": n, "status": "seen", "first_seen": now}
-                    if kind == "slot" and n is not None and int(n) in self.workbench_edges:
+                    if self.snap_to_workbench and kind == "slot" and n is not None and int(n) in self.workbench_edges:
                         o["world_x"], o["world_y"] = self.workbench_edges[int(n)]
                     elif rng is not None and brg is not None:
                         a = math.radians(h0 + brg)
                         wx, wy = x0 + rng * math.sin(a), y0 + rng * math.cos(a)
                         if "world_x" in o and o["status"] not in ("picked",):
                             wx, wy = 0.6 * o["world_x"] + 0.4 * wx, 0.6 * o["world_y"] + 0.4 * wy   # smooth
-                        if kind == "bottle" and o["status"] != "picked" and wy <= self.platform_y + 1.0:
+                        if self.snap_to_workbench and kind == "bottle" and o["status"] != "picked" and wy <= self.platform_y + 1.0:
                             rad = math.hypot(wx, wy - self.platform_y)
                             if rad < self.radiator_r:
                                 scale = (self.radiator_r + 1.5) / max(rad, 1e-3)
@@ -113,7 +117,7 @@ class ObjectRegistry:
             o["status"] = status
             if pos is not None:
                 o["world_x"], o["world_y"] = round(pos[0], 1), round(pos[1], 1)
-            elif number is not None and int(number) in self.workbench_edges and (kind == "slot" or status in ("delivered", "verified")):
+            elif self.snap_to_workbench and number is not None and int(number) in self.workbench_edges and (kind == "slot" or status in ("delivered", "verified")):
                 o["world_x"], o["world_y"] = self.workbench_edges[int(number)]
         self.save()
 

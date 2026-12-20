@@ -96,4 +96,5 @@ else
   PY="$(command -v python3)"
 fi
 
+info "Mode: HARDWARE (live data only — simulated slots & floor guide disabled)"
 exec "$PY" "$ROOT/run.py" "$@"

@@ -191,6 +191,10 @@ class FailureMonitor:
             return OK
         win = float(self.cfg["conflict_deg"])
         tgt = [d for d in items if d.get("stable_number") == number]
+        if any(d.get("source") == "workbench" for d in tgt):
+            # identity from the registered workbench map, not from reading digits: neighbouring spots on the
+            # dense arcs (e.g. 5 / 25 / 208) are expected near the aim line and are not misreads
+            return OK
         others = [d for d in items if d.get("stable_number") not in (None, number)
                   and abs(d.get("bearing_deg", 99) - aim_deg) <= win]
         reason = None

@@ -12,7 +12,7 @@
 |---|---|---|
 | **Main Compute** | **Raspberry Pi 5** (64-bit OS, Python ≥ 3.11) or Docker (`sim` / `pi`) | `OMP_NUM_THREADS=3`, `OPENBLAS_NUM_THREADS=3`, `cv2.setNumThreads(3)`; runs pure OpenCV `cv2.dnn` ONNX perception (zero PyTorch at runtime), ByteTrack, A* navigation, `SafetyGuard`, Flask SSE + REST dashboard, and voice/LLM |
 | **Low-Level MCU** | **Arduino UNO** (`robot 2.0` — [`arduino/robot/robot.ino`](../arduino/robot/robot.ino)) + **HW-130 V0.0.4** (L293D shield) | USB serial (`/dev/ttyACM0` or `rfc2217://localhost:4000` for Wokwi, `115200` baud). Shield uses `D3–D8, D11, D12` (`AFMotor.h`) |
-| **Drive Motors** | 4WD differential chassis (`M1`–`M4`) | Mixed front TT + rear `25GA-370` DC motors calibrated at boot via `MAP` (`motors.map`) and balanced via `TRIM` (`motors.trim`, `0.50–1.25`) + `10 ms` PWM slew-rate ramp |
+| **Drive Motors** | 4WD differential chassis (`M1`–`M4`) | Four TT gear motors (D19 in `docs/HARDWARE_BUILD.md`) calibrated at boot via `MAP` (`motors.map`) and balanced via `TRIM` (`motors.trim`, `0.50–1.25`) + `10 ms` PWM slew-rate ramp |
 | **Ultrasonic** | **HC-SR04** on front bumper | `TRIG` → `A0`, `ECHO` → `A1` (`PCINT9` non-blocking interrupt capture every `30 ms`, `15 ms` timeout, ~`90 ms` 3-sample median window) |
 | **Robot Arm** | 4-DOF metal-bracket arm (`MG996R` servos) | Base yaw turntable, shoulder pitch, elbow pitch, parallel-jaw gripper |
 | **Servo Driver** | **PCA9685** 16-channel 12-bit PWM (`0x40`) | Pi I2C bus `1` (`50 Hz`, `500–2500 µs`); channels `0–3` = `base, shoulder, elbow, gripper`; synchronized proportional interpolation (`ArmController.move_to`) |
@@ -78,8 +78,8 @@ All deployed runtime models execute directly via **OpenCV `cv2.dnn` (ONNX) + Num
   * `tools/hardware/` (`5`): `wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`.
 * **`scripts/` (`3` subdirs, `16` files):**
   * `scripts/setup/` (`7`): `install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`.
-  * `scripts/ops/` (`5`): `start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`.
-  * `scripts/dev/` (`4`): `check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`.
+  * `scripts/ops/` (`6`): `start_robot.sh`, `dev_sim.sh`, `webots_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`.
+  * `scripts/dev/` (`5`): `check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`, `webots_check.sh`.
 * **`tests/` (`8` files, `83` passing tests + `1` hardware-optional skip):** `test_robot.py`, `test_master_spec.py`, `test_monitor.py`, `test_click_target.py`, `test_ik.py`, `test_phase1_vision_data.py`, `test_phase3_4_vision_workbench.py`, `test_phase5_integration.py`.
 * **`output/`, `data/`, `docs/`:** `output/models/` (gitignored binaries, runtime bind-mounted in Docker); [`output/results/`](../output/results/README.md) (tracked training curves & reports for `v1`–`v7` + `backup_ssdlite320_mobilenetv3`); `data/workbench_map.json` (`123` nodes), `data/assets/`, `data/dataset_real/`; `docs/` (`ARCHITECTURE.md`, `DOCUMENTATION.md`, `diagrams/`).
 

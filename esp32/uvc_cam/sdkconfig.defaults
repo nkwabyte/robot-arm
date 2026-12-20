@@ -1,0 +1,33 @@
+# FEF-AI 4SD UVC camera - defaults for ESP32-S3 camera boards (N8R8 / N16R8, octal PSRAM).
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+# 4 MB is the smallest flash on these boards; a larger chip still works with this setting.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_FREERTOS_HZ=1000
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# PSRAM: octal on N8R8/N16R8. If a board has quad or no PSRAM the firmware still boots
+# (frame buffers fall back to internal RAM at a smaller size).
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# Logs go to the UART / "COM" USB-C port. The native "USB"/OTG port belongs to TinyUSB (the webcam).
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# UVC: MJPEG over isochronous transfer. 800x600 primary + 640x480 / 480x320 / 320x240.
+# The Pi requests 640x480 (config.json cameras.*.width/height).
+CONFIG_FORMAT_MJPEG_CAM1=y
+CONFIG_UVC_MODE_ISOC_CAM1=y
+CONFIG_FRAMESIZE_SVGA=y
+CONFIG_UVC_CAM1_MULTI_FRAMESIZE=y
+
+# USB identity shown by `lsusb` / v4l2-ctl on the Pi. All boards share it on purpose:
+# scripts/setup/setup_cameras.sh names cameras by the Pi USB port instead.
+CONFIG_TUSB_MANUFACTURER="FEF-AI 4SD"
+CONFIG_TUSB_PRODUCT="FEF4SD Camera"

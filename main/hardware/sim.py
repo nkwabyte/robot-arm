@@ -394,6 +394,9 @@ class SimLink:
     def set_motor_map(self, tokens):
         return True
 
+    def set_proximity(self, mask):
+        return True                            # the simulated table has no edges to fall off
+
     def test_motor(self, n, speed, ms):
         return True
 

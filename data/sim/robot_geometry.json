@@ -1,0 +1,1691 @@
+{
+ "params": {
+  "deck1_top_z": {
+   "val": 56.0,
+   "unit": "mm",
+   "expr": "56 mm",
+   "comment": "Top face of the lower deck"
+  },
+  "outr_sx": {
+   "val": 91.0,
+   "unit": "mm",
+   "expr": "91 mm",
+   "comment": "Edge sensor |x| (25 mm beyond the wheel contact at x 66)"
+  },
+  "outr_sy": {
+   "val": 95.0,
+   "unit": "mm",
+   "expr": "95 mm",
+   "comment": "Edge sensor |y| (15 mm outside the wheel outer edge at y 80)"
+  },
+  "outr_tab_y0": {
+   "val": 83.0,
+   "unit": "mm",
+   "expr": "83 mm",
+   "comment": "Inner face of the drop wall + tab (bumper end is at y 82)"
+  },
+  "outr_tab_w": {
+   "val": 24.0,
+   "unit": "mm",
+   "expr": "24 mm",
+   "comment": "Width (y) of the drop wall + sensor tab"
+  },
+  "outr_tab_z": {
+   "val": 34.0,
+   "unit": "mm",
+   "expr": "34 mm",
+   "comment": "Underside of the sensor tab"
+  },
+  "outr_tab_t": {
+   "val": 8.0,
+   "unit": "mm",
+   "expr": "8 mm",
+   "comment": "Sensor tab thickness"
+  },
+  "outr_tab_r": {
+   "val": 12.0,
+   "unit": "mm",
+   "expr": "12 mm",
+   "comment": "Tab reach behind the sensor axis (clears the M12 nut)"
+  },
+  "outr_x1": {
+   "val": 107.0,
+   "unit": "mm",
+   "expr": "107 mm",
+   "comment": "Outer x face of the outrigger (flush with the bumper face)"
+  },
+  "outr_wall_t": {
+   "val": 4.0,
+   "unit": "mm",
+   "expr": "4 mm",
+   "comment": "Drop wall thickness"
+  },
+  "outr_lip_x0": {
+   "val": 98.0,
+   "unit": "mm",
+   "expr": "98 mm",
+   "comment": "Inner end of the top lip (clear of the sensor cable)"
+  },
+  "outr_pad_x0": {
+   "val": 92.0,
+   "unit": "mm",
+   "expr": "92 mm",
+   "comment": "Inner end of the deck pad: the tyre top is below z 52 from x 92 outwards"
+  },
+  "outr_pad_y0": {
+   "val": 30.0,
+   "unit": "mm",
+   "expr": "30 mm",
+   "comment": "Inner edge of the deck pad"
+  },
+  "outr_pad_t": {
+   "val": 6.0,
+   "unit": "mm",
+   "expr": "6 mm",
+   "comment": "Deck pad thickness"
+  },
+  "outr_m12_d": {
+   "val": 12.5,
+   "unit": "mm",
+   "expr": "12.5 mm",
+   "comment": "M12 sensor clearance hole"
+  },
+  "outr_bolt_x": {
+   "val": 96.0,
+   "unit": "mm",
+   "expr": "96 mm",
+   "comment": "M3 bolts through pad + deck: x"
+  },
+  "outr_bolt_y1": {
+   "val": 34.0,
+   "unit": "mm",
+   "expr": "34 mm",
+   "comment": "M3 bolt 1: y"
+  },
+  "outr_bolt_y2": {
+   "val": 46.0,
+   "unit": "mm",
+   "expr": "46 mm",
+   "comment": "M3 bolt 2: y"
+  },
+  "old_prox_x": {
+   "val": 88.0,
+   "unit": "mm",
+   "expr": "88 mm",
+   "comment": "v6 edge-sensor x (removed in v7)"
+  },
+  "old_prox_y": {
+   "val": 39.0,
+   "unit": "mm",
+   "expr": "39 mm",
+   "comment": "v6 edge-sensor y (removed in v7)"
+  },
+  "old_boss_d": {
+   "val": 22.6,
+   "unit": "mm",
+   "expr": "22.6 mm",
+   "comment": "v6 sensor boss diameter (cut away in v7)"
+  },
+  "old_m12_fill_d": {
+   "val": 13.0,
+   "unit": "mm",
+   "expr": "13 mm",
+   "comment": "v6 M12 hole fill diameter"
+  },
+  "arm_axis_x": {
+   "val": 62.0,
+   "unit": "mm",
+   "expr": "62 mm",
+   "comment": "Arm base axis x (= arm adapter centre)"
+  },
+  "arm_tt_z0": {
+   "val": 162.9,
+   "unit": "mm",
+   "expr": "162.9 mm",
+   "comment": "Turntable underside (1 mm above the base servo shaft top)"
+  },
+  "arm_tt_d": {
+   "val": 64.0,
+   "unit": "mm",
+   "expr": "64 mm",
+   "comment": "Turntable diameter (ASSUMED kit part)"
+  },
+  "arm_tt_t": {
+   "val": 4.0,
+   "unit": "mm",
+   "expr": "4 mm",
+   "comment": "Turntable thickness"
+  },
+  "srv_l": {
+   "val": 40.7,
+   "unit": "mm",
+   "expr": "40.7 mm",
+   "comment": "MG996R body length"
+  },
+  "srv_w": {
+   "val": 19.7,
+   "unit": "mm",
+   "expr": "19.7 mm",
+   "comment": "MG996R body width"
+  },
+  "srv_h": {
+   "val": 38.0,
+   "unit": "mm",
+   "expr": "38 mm",
+   "comment": "MG996R body height without shaft"
+  },
+  "srv_shaft_off": {
+   "val": 10.2,
+   "unit": "mm",
+   "expr": "10.2 mm",
+   "comment": "MG996R shaft centre from the body end"
+  },
+  "arm_sh_fwd": {
+   "val": 30.0,
+   "unit": "mm",
+   "expr": "30 mm",
+   "comment": "Shoulder pivot ahead of the base axis (= ik shoulder_fwd_cm)"
+  },
+  "arm_L1": {
+   "val": 105.0,
+   "unit": "mm",
+   "expr": "105 mm",
+   "comment": "Shoulder pivot -> elbow pivot (= ik upper_arm_cm)"
+  },
+  "arm_L2": {
+   "val": 150.0,
+   "unit": "mm",
+   "expr": "150 mm",
+   "comment": "Elbow pivot -> point between the fingertips (= ik forearm_cm)"
+  },
+  "arm_plate_w": {
+   "val": 26.0,
+   "unit": "mm",
+   "expr": "26 mm",
+   "comment": "Arm side-plate width (ASSUMED)"
+  },
+  "arm_plate_t": {
+   "val": 3.0,
+   "unit": "mm",
+   "expr": "3 mm",
+   "comment": "Arm side-plate thickness (ASSUMED)"
+  },
+  "arm_ua_y": {
+   "val": 23.0,
+   "unit": "mm",
+   "expr": "23 mm",
+   "comment": "Upper-arm plate inner face from the centre plane"
+  },
+  "arm_fa_y": {
+   "val": 27.0,
+   "unit": "mm",
+   "expr": "arm_ua_y + arm_plate_t + 1 mm",
+   "comment": "Forearm plate inner face (straddles the upper arm)"
+  },
+  "arm_hole_d": {
+   "val": 8.0,
+   "unit": "mm",
+   "expr": "8 mm",
+   "comment": "Pivot hole diameter"
+  },
+  "arm_fa_len": {
+   "val": 70.0,
+   "unit": "mm",
+   "expr": "70 mm",
+   "comment": "Forearm plate length ahead of the elbow pivot"
+  },
+  "arm_tie_t": {
+   "val": 3.0,
+   "unit": "mm",
+   "expr": "3 mm",
+   "comment": "Upper-arm tie plate thickness"
+  },
+  "arm_grip_x0": {
+   "val": 58.0,
+   "unit": "mm",
+   "expr": "58 mm",
+   "comment": "Gripper servo start ahead of the elbow pivot"
+  },
+  "arm_jaw_gap": {
+   "val": 40.0,
+   "unit": "mm",
+   "expr": "40 mm",
+   "comment": "Gripper jaw gap, open (ASSUMED)"
+  },
+  "arm_jaw_t": {
+   "val": 6.0,
+   "unit": "mm",
+   "expr": "6 mm",
+   "comment": "Jaw thickness"
+  },
+  "arm_jaw_h": {
+   "val": 12.0,
+   "unit": "mm",
+   "expr": "12 mm",
+   "comment": "Jaw height"
+  },
+  "arm_carrier_l": {
+   "val": 5.3,
+   "unit": "mm",
+   "expr": "5.3 mm",
+   "comment": "Jaw carrier length"
+  },
+  "arm_sh_x": {
+   "val": 92.0,
+   "unit": "mm",
+   "expr": "arm_axis_x + arm_sh_fwd",
+   "comment": "Shoulder pivot x"
+  },
+  "arm_tt_top": {
+   "val": 166.9,
+   "unit": "mm",
+   "expr": "arm_tt_z0 + arm_tt_t",
+   "comment": "Turntable top z"
+  },
+  "arm_sh_z": {
+   "val": 197.4,
+   "unit": "mm",
+   "expr": "arm_tt_top + srv_l - srv_shaft_off",
+   "comment": "Shoulder pivot z (servo stands on the turntable)"
+  },
+  "arm_el_z": {
+   "val": 302.4,
+   "unit": "mm",
+   "expr": "arm_sh_z + arm_L1",
+   "comment": "Elbow pivot z in the build pose (upper arm vertical)"
+  },
+  "arm_tie_from_sh": {
+   "val": 32.6,
+   "unit": "mm",
+   "expr": "32.6 mm",
+   "comment": "Upper-arm tie plate starts this far above the shoulder pivot"
+  },
+  "arm_tie_len": {
+   "val": 35.0,
+   "unit": "mm",
+   "expr": "35 mm",
+   "comment": "Upper-arm tie plate length"
+  },
+  "arm_fab_x0": {
+   "val": 48.0,
+   "unit": "mm",
+   "expr": "48 mm",
+   "comment": "Forearm base plate starts this far ahead of the elbow pivot"
+  },
+  "arm_fab_len": {
+   "val": 52.0,
+   "unit": "mm",
+   "expr": "52 mm",
+   "comment": "Forearm base plate length"
+  }
+ },
+ "bodies": [
+  {
+   "comp": "Motor brackets x4 (printable)",
+   "occ": "Motor brackets x4 (printable):1",
+   "body": "Motor brackets x4 (printable) 1",
+   "visible": true,
+   "min": [
+    40.0,
+    13.5,
+    14.0
+   ],
+   "max": [
+    77.0,
+    27.5,
+    52.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 6.651
+  },
+  {
+   "comp": "Motor brackets x4 (printable)",
+   "occ": "Motor brackets x4 (printable):1",
+   "body": "Motor brackets x4 (printable) 2",
+   "visible": true,
+   "min": [
+    -77.0,
+    -27.5,
+    14.0
+   ],
+   "max": [
+    -40.0,
+    -13.5,
+    52.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 6.651
+  },
+  {
+   "comp": "Motor brackets x4 (printable)",
+   "occ": "Motor brackets x4 (printable):1",
+   "body": "Motor brackets x4 (printable) 3",
+   "visible": true,
+   "min": [
+    40.0,
+    -27.5,
+    14.0
+   ],
+   "max": [
+    77.0,
+    -13.5,
+    52.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 6.651
+  },
+  {
+   "comp": "Motor brackets x4 (printable)",
+   "occ": "Motor brackets x4 (printable):1",
+   "body": "Motor brackets x4 (printable) 4",
+   "visible": true,
+   "min": [
+    -77.0,
+    13.5,
+    14.0
+   ],
+   "max": [
+    -40.0,
+    27.5,
+    52.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 6.651
+  },
+  {
+   "comp": "P5 bracket (printable)",
+   "occ": "P5 bracket (printable):1",
+   "body": "P5 bracket (printable)",
+   "visible": true,
+   "min": [
+    79.0,
+    -13.0,
+    26.0
+   ],
+   "max": [
+    97.0,
+    13.0,
+    52.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 3.596
+  },
+  {
+   "comp": "Front bumper (printable)",
+   "occ": "Front bumper (printable):1",
+   "body": "Front bumper (printable)",
+   "visible": true,
+   "min": [
+    78.0,
+    -80.0,
+    20.0
+   ],
+   "max": [
+    107.0,
+    80.0,
+    52.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 27.128
+  },
+  {
+   "comp": "Deck 2 (upper) - printable",
+   "occ": "Deck 2 (upper) - printable:1",
+   "body": "Deck 2 (upper) - printable",
+   "visible": true,
+   "min": [
+    -100.0,
+    -50.0,
+    110.0
+   ],
+   "max": [
+    100.0,
+    50.0,
+    119.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 74.041
+  },
+  {
+   "comp": "Standoffs M3",
+   "occ": "Standoffs M3:1",
+   "body": "Standoffs M3 1",
+   "visible": true,
+   "min": [
+    72.0,
+    43.01,
+    56.0
+   ],
+   "max": [
+    78.0,
+    48.99,
+    110.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.527
+  },
+  {
+   "comp": "Standoffs M3",
+   "occ": "Standoffs M3:1",
+   "body": "Standoffs M3 2",
+   "visible": true,
+   "min": [
+    72.0,
+    -48.99,
+    56.0
+   ],
+   "max": [
+    78.0,
+    -43.01,
+    110.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.527
+  },
+  {
+   "comp": "Standoffs M3",
+   "occ": "Standoffs M3:1",
+   "body": "Standoffs M3 3",
+   "visible": true,
+   "min": [
+    -78.0,
+    43.01,
+    56.0
+   ],
+   "max": [
+    -72.0,
+    48.99,
+    110.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.527
+  },
+  {
+   "comp": "Standoffs M3",
+   "occ": "Standoffs M3:1",
+   "body": "Standoffs M3 4",
+   "visible": true,
+   "min": [
+    -78.0,
+    -48.99,
+    56.0
+   ],
+   "max": [
+    -72.0,
+    -43.01,
+    110.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.527
+  },
+  {
+   "comp": "Standoffs M3",
+   "occ": "Standoffs M3:1",
+   "body": "Standoffs M3 5",
+   "visible": true,
+   "min": [
+    57.0,
+    43.01,
+    56.0
+   ],
+   "max": [
+    63.0,
+    48.99,
+    110.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.527
+  },
+  {
+   "comp": "Standoffs M3",
+   "occ": "Standoffs M3:1",
+   "body": "Standoffs M3 6",
+   "visible": true,
+   "min": [
+    57.0,
+    -48.99,
+    56.0
+   ],
+   "max": [
+    63.0,
+    -43.01,
+    110.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.527
+  },
+  {
+   "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+   "occ": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR):1",
+   "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 1",
+   "visible": true,
+   "min": [
+    7.0,
+    27.5,
+    14.0
+   ],
+   "max": [
+    77.0,
+    50.0,
+    51.0
+   ],
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 56.582
+  },
+  {
+   "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+   "occ": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR):1",
+   "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 2",
+   "visible": true,
+   "min": [
+    -77.0,
+    27.5,
+    14.0
+   ],
+   "max": [
+    -7.0,
+    50.0,
+    51.0
+   ],
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 56.582
+  },
+  {
+   "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+   "occ": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR):1",
+   "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 3",
+   "visible": true,
+   "min": [
+    -77.0,
+    -50.0,
+    14.0
+   ],
+   "max": [
+    -7.0,
+    -27.5,
+    51.0
+   ],
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 56.582
+  },
+  {
+   "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+   "occ": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR):1",
+   "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 4",
+   "visible": true,
+   "min": [
+    7.0,
+    -50.0,
+    14.0
+   ],
+   "max": [
+    77.0,
+    -27.5,
+    51.0
+   ],
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 56.582
+  },
+  {
+   "comp": "Power bank Nobis 90 W",
+   "occ": "Power bank Nobis 90 W:1",
+   "body": "Power bank Nobis 90 W",
+   "visible": true,
+   "min": [
+    -75.5,
+    -35.0,
+    56.0
+   ],
+   "max": [
+    61.5,
+    35.0,
+    84.6
+   ],
+   "appearance": "Paint - Enamel Glossy (Dark Grey)",
+   "volume_cm3": 271.124
+  },
+  {
+   "comp": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
+   "occ": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2:1",
+   "body": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2 1",
+   "visible": true,
+   "min": [
+    -70.0,
+    26.0,
+    96.0
+   ],
+   "max": [
+    -27.0,
+    47.0,
+    110.0
+   ],
+   "appearance": "Plastic - Glossy (Blue)",
+   "volume_cm3": 12.244
+  },
+  {
+   "comp": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
+   "occ": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2:1",
+   "body": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2 2",
+   "visible": true,
+   "min": [
+    -70.0,
+    -47.0,
+    96.0
+   ],
+   "max": [
+    -27.0,
+    -26.0,
+    110.0
+   ],
+   "appearance": "Plastic - Glossy (Blue)",
+   "volume_cm3": 12.244
+  },
+  {
+   "comp": "PD trigger + fuse + switch + GND block (deck 1 front)",
+   "occ": "PD trigger + fuse + switch + GND block (deck 1 front):1",
+   "body": "PD trigger + fuse + switch + GND block (deck 1 front)",
+   "visible": true,
+   "min": [
+    66.0,
+    -15.0,
+    56.0
+   ],
+   "max": [
+    84.0,
+    15.0,
+    71.0
+   ],
+   "appearance": "Plastic - Matte (Black)",
+   "volume_cm3": 7.732
+  },
+  {
+   "comp": "Buck2 6 V 8 A (servos, under deck 2)",
+   "occ": "Buck2 6 V 8 A (servos, under deck 2):1",
+   "body": "Buck2 6 V 8 A (servos, under deck 2)",
+   "visible": true,
+   "min": [
+    -80.0,
+    -25.5,
+    88.0
+   ],
+   "max": [
+    -20.0,
+    25.5,
+    110.0
+   ],
+   "appearance": "Plastic - Glossy (Blue)",
+   "volume_cm3": 65.579
+  },
+  {
+   "comp": "PCA9685 (under deck 2, turned across)",
+   "occ": "PCA9685 (under deck 2, turned across):1",
+   "body": "PCA9685 (under deck 2, turned across)",
+   "visible": true,
+   "min": [
+    -10.0,
+    -31.0,
+    95.0
+   ],
+   "max": [
+    15.0,
+    31.0,
+    110.0
+   ],
+   "appearance": "Plastic - Glossy (Blue)",
+   "volume_cm3": 22.638
+  },
+  {
+   "comp": "Raspberry Pi 5",
+   "occ": "Raspberry Pi 5:1",
+   "body": "Raspberry Pi 5",
+   "visible": true,
+   "min": [
+    -96.0,
+    -42.5,
+    119.0
+   ],
+   "max": [
+    -40.0,
+    42.5,
+    139.0
+   ],
+   "appearance": "Plastic - Glossy (Green)",
+   "volume_cm3": 93.471
+  },
+  {
+   "comp": "Arduino UNO + HW-130",
+   "occ": "Arduino UNO + HW-130:1",
+   "body": "Arduino UNO + HW-130",
+   "visible": true,
+   "min": [
+    -34.0,
+    -34.5,
+    119.0
+   ],
+   "max": [
+    19.0,
+    34.5,
+    149.0
+   ],
+   "appearance": "Plastic - Glossy (Blue)",
+   "volume_cm3": 107.708
+  },
+  {
+   "comp": "Arm adapter (printable)",
+   "occ": "Arm adapter (printable):1",
+   "body": "Arm adapter (printable)",
+   "visible": true,
+   "min": [
+    21.0,
+    -41.0,
+    114.0
+   ],
+   "max": [
+    99.0,
+    41.0,
+    145.5
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 35.942
+  },
+  {
+   "comp": "MG996R base servo",
+   "occ": "MG996R base servo:1",
+   "body": "MG996R base servo",
+   "visible": true,
+   "min": [
+    24.4,
+    -9.85,
+    119.0
+   ],
+   "max": [
+    78.9,
+    9.85,
+    161.9
+   ],
+   "appearance": "Plastic - Matte (Black)",
+   "volume_cm3": 30.513
+  },
+  {
+   "comp": "Wrist camera cradle (printable; under the gripper)",
+   "occ": "Wrist camera cradle (printable; under the gripper):1",
+   "body": "Wrist camera cradle (printable; shown beside the arm, real position depends on the arm)",
+   "visible": true,
+   "min": [
+    138.5,
+    -16.5,
+    275.89
+   ],
+   "max": [
+    193.5,
+    16.5,
+    286.39
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 6.739
+  },
+  {
+   "comp": "Edge sensors P1-P4 (M12, down)",
+   "occ": "Edge sensors P1-P4 (M12, down):1",
+   "body": "Edge sensors P1-P4 (M12, down) 1",
+   "visible": true,
+   "min": [
+    85.0,
+    89.0,
+    2.0
+   ],
+   "max": [
+    97.0,
+    101.0,
+    57.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.22
+  },
+  {
+   "comp": "Edge sensors P1-P4 (M12, down)",
+   "occ": "Edge sensors P1-P4 (M12, down):1",
+   "body": "Edge sensors P1-P4 (M12, down) 2",
+   "visible": true,
+   "min": [
+    85.0,
+    -101.0,
+    2.0
+   ],
+   "max": [
+    97.0,
+    -89.0,
+    57.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.22
+  },
+  {
+   "comp": "Edge sensors P1-P4 (M12, down)",
+   "occ": "Edge sensors P1-P4 (M12, down):1",
+   "body": "Edge sensors P1-P4 (M12, down) 3",
+   "visible": true,
+   "min": [
+    -97.0,
+    89.0,
+    2.0
+   ],
+   "max": [
+    -85.0,
+    101.0,
+    57.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.22
+  },
+  {
+   "comp": "Edge sensors P1-P4 (M12, down)",
+   "occ": "Edge sensors P1-P4 (M12, down):1",
+   "body": "Edge sensors P1-P4 (M12, down) 4",
+   "visible": true,
+   "min": [
+    -97.0,
+    -101.0,
+    2.0
+   ],
+   "max": [
+    -85.0,
+    -89.0,
+    57.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.22
+  },
+  {
+   "comp": "Column sensor P5 (M12, forward)",
+   "occ": "Column sensor P5 (M12, forward):1",
+   "body": "Column sensor P5 (M12, forward)",
+   "visible": true,
+   "min": [
+    47.0,
+    -6.0,
+    34.0
+   ],
+   "max": [
+    102.0,
+    6.0,
+    46.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.22
+  },
+  {
+   "comp": "Ultrasonic HC-SR04",
+   "occ": "Ultrasonic HC-SR04:1",
+   "body": "Ultrasonic HC-SR04",
+   "visible": true,
+   "min": [
+    85.0,
+    -22.5,
+    61.0
+   ],
+   "max": [
+    96.0,
+    22.5,
+    81.0
+   ],
+   "appearance": "Plastic - Glossy (Blue)",
+   "volume_cm3": 9.65
+  },
+  {
+   "comp": "Sensor outriggers x4 (printable)",
+   "occ": "Sensor outriggers x4 (printable):1",
+   "body": "Outrigger P1 front-left - print A",
+   "visible": true,
+   "min": [
+    79.0,
+    30.0,
+    34.0
+   ],
+   "max": [
+    107.0,
+    107.0,
+    62.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.489
+  },
+  {
+   "comp": "Sensor outriggers x4 (printable)",
+   "occ": "Sensor outriggers x4 (printable):1",
+   "body": "Outrigger P3 rear-left - print B",
+   "visible": true,
+   "min": [
+    -107.0,
+    30.0,
+    34.0
+   ],
+   "max": [
+    -79.0,
+    107.0,
+    62.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.489
+  },
+  {
+   "comp": "Sensor outriggers x4 (printable)",
+   "occ": "Sensor outriggers x4 (printable):1",
+   "body": "Outrigger P2 front-right - print B",
+   "visible": true,
+   "min": [
+    79.0,
+    -107.0,
+    34.0
+   ],
+   "max": [
+    107.0,
+    -30.0,
+    62.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.489
+  },
+  {
+   "comp": "Sensor outriggers x4 (printable)",
+   "occ": "Sensor outriggers x4 (printable):1",
+   "body": "Outrigger P4 rear-right - print A",
+   "visible": true,
+   "min": [
+    -107.0,
+    -107.0,
+    34.0
+   ],
+   "max": [
+    -79.0,
+    -30.0,
+    62.0
+   ],
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.473
+  },
+  {
+   "comp": "Arm 1 - turntable + shoulder servo",
+   "occ": "Arm 1 - turntable + shoulder servo:1",
+   "body": "Turntable",
+   "visible": true,
+   "min": [
+    30.0,
+    -31.99,
+    162.9
+   ],
+   "max": [
+    94.0,
+    31.99,
+    166.9
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 12.868
+  },
+  {
+   "comp": "Arm 1 - turntable + shoulder servo",
+   "occ": "Arm 1 - turntable + shoulder servo:1",
+   "body": "Shoulder servo MG996R",
+   "visible": true,
+   "min": [
+    82.15,
+    -19.0,
+    166.9
+   ],
+   "max": [
+    101.85,
+    19.0,
+    207.6
+   ],
+   "appearance": "Plastic - Matte (Black)",
+   "volume_cm3": 30.282
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Upper arm plate L",
+   "visible": true,
+   "min": [
+    79.0,
+    23.0,
+    184.4
+   ],
+   "max": [
+    105.0,
+    26.0,
+    315.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 9.514
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Upper arm plate R",
+   "visible": true,
+   "min": [
+    79.0,
+    -26.0,
+    184.4
+   ],
+   "max": [
+    105.0,
+    -23.0,
+    315.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 9.514
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Upper arm tie",
+   "visible": true,
+   "min": [
+    79.0,
+    -23.0,
+    230.0
+   ],
+   "max": [
+    82.0,
+    23.0,
+    265.0
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 4.83
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Elbow servo MG996R",
+   "visible": true,
+   "min": [
+    82.15,
+    -19.0,
+    271.9
+   ],
+   "max": [
+    101.85,
+    19.0,
+    312.6
+   ],
+   "appearance": "Plastic - Matte (Black)",
+   "volume_cm3": 30.282
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Shoulder horn cap L",
+   "visible": true,
+   "min": [
+    82.0,
+    26.0,
+    187.4
+   ],
+   "max": [
+    101.99,
+    28.0,
+    207.4
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Shoulder horn cap R",
+   "visible": true,
+   "min": [
+    82.0,
+    -28.0,
+    187.4
+   ],
+   "max": [
+    101.99,
+    -26.0,
+    207.4
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Forearm plate L",
+   "visible": true,
+   "min": [
+    79.0,
+    27.0,
+    289.4
+   ],
+   "max": [
+    162.0,
+    30.0,
+    315.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 6.11
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Forearm plate R",
+   "visible": true,
+   "min": [
+    79.0,
+    -30.0,
+    289.4
+   ],
+   "max": [
+    162.0,
+    -27.0,
+    315.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 6.11
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Forearm base plate",
+   "visible": true,
+   "min": [
+    140.0,
+    -30.0,
+    286.4
+   ],
+   "max": [
+    192.0,
+    30.0,
+    289.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 9.36
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Gripper servo MG996R",
+   "visible": true,
+   "min": [
+    150.0,
+    -9.85,
+    289.4
+   ],
+   "max": [
+    190.7,
+    9.85,
+    327.4
+   ],
+   "appearance": "Plastic - Matte (Black)",
+   "volume_cm3": 30.282
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Jaw carrier",
+   "visible": true,
+   "min": [
+    190.7,
+    -26.0,
+    296.4
+   ],
+   "max": [
+    196.0,
+    26.0,
+    308.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 3.307
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Jaw L",
+   "visible": true,
+   "min": [
+    196.0,
+    20.0,
+    296.4
+   ],
+   "max": [
+    242.0,
+    26.0,
+    308.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 3.312
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Jaw R",
+   "visible": true,
+   "min": [
+    196.0,
+    -26.0,
+    296.4
+   ],
+   "max": [
+    242.0,
+    -20.0,
+    308.4
+   ],
+   "appearance": "Aluminum - Satin",
+   "volume_cm3": 3.312
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Elbow horn cap L",
+   "visible": true,
+   "min": [
+    82.0,
+    30.0,
+    292.41
+   ],
+   "max": [
+    102.0,
+    32.0,
+    312.39
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Elbow horn cap R",
+   "visible": true,
+   "min": [
+    82.0,
+    -32.0,
+    292.41
+   ],
+   "max": [
+    102.0,
+    -30.0,
+    312.39
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
+   "comp": "Deck 1 (lower) - printable",
+   "occ": "Deck 1 (lower) - printable:2",
+   "body": "Deck 1 (lower) - printable",
+   "visible": true,
+   "min": [
+    -100.0,
+    -50.0,
+    52.0
+   ],
+   "max": [
+    100.0,
+    50.0,
+    85.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 86.971
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:5",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    33.5,
+    54.0,
+    0.0
+   ],
+   "max": [
+    98.5,
+    80.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:5",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    40.0,
+    55.5,
+    6.5
+   ],
+   "max": [
+    92.0,
+    78.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:9",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    -98.5,
+    54.0,
+    0.0
+   ],
+   "max": [
+    -33.5,
+    80.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:9",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    -92.0,
+    55.5,
+    6.5
+   ],
+   "max": [
+    -40.0,
+    78.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:10",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    -98.5,
+    -80.0,
+    0.0
+   ],
+   "max": [
+    -33.5,
+    -54.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:10",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    -92.0,
+    -78.5,
+    6.5
+   ],
+   "max": [
+    -40.0,
+    -55.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:11",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    33.5,
+    -80.0,
+    0.0
+   ],
+   "max": [
+    98.5,
+    -54.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:11",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    40.0,
+    -78.5,
+    6.5
+   ],
+   "max": [
+    92.0,
+    -55.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Enclosure lid (printable)",
+   "occ": "Enclosure lid (printable):1",
+   "body": "Enclosure lid",
+   "visible": true,
+   "min": [
+    -100.0,
+    -50.0,
+    119.0
+   ],
+   "max": [
+    22.2,
+    50.0,
+    160.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 42.506
+  },
+  {
+   "comp": "Enclosure vent grille (teal, printable)",
+   "occ": "Enclosure vent grille (teal, printable):1",
+   "body": "Lid vent grille",
+   "visible": true,
+   "min": [
+    -91.8,
+    -35.8,
+    158.0
+   ],
+   "max": [
+    -44.2,
+    35.8,
+    160.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.128
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt side left",
+   "visible": true,
+   "min": [
+    -86.0,
+    41.5,
+    56.1
+   ],
+   "max": [
+    86.0,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 12.685
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt side right",
+   "visible": true,
+   "min": [
+    -86.0,
+    -51.2,
+    56.1
+   ],
+   "max": [
+    86.0,
+    -41.5,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 12.685
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt front",
+   "visible": true,
+   "min": [
+    86.0,
+    -51.2,
+    62.5
+   ],
+   "max": [
+    101.2,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 8.398
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt rear",
+   "visible": true,
+   "min": [
+    -101.2,
+    -51.2,
+    62.5
+   ],
+   "max": [
+    -86.0,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 9.459
+  },
+  {
+   "comp": "Enclosure louvres (teal, printable)",
+   "occ": "Enclosure louvres (teal, printable):1",
+   "body": "Louvre left",
+   "visible": true,
+   "min": [
+    -62.0,
+    48.4,
+    68.0
+   ],
+   "max": [
+    22.0,
+    51.2,
+    102.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.717
+  },
+  {
+   "comp": "Enclosure louvres (teal, printable)",
+   "occ": "Enclosure louvres (teal, printable):1",
+   "body": "Louvre right",
+   "visible": true,
+   "min": [
+    -62.0,
+    -51.2,
+    68.0
+   ],
+   "max": [
+    22.0,
+    -48.4,
+    102.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.717
+  }
+ ],
+ "joints": [
+  {
+   "name": "Base (yaw)",
+   "one": "Arm 1 - turntable + shoulder servo:1",
+   "two": "MG996R base servo:1",
+   "type": 1,
+   "origin": [
+    62.0,
+    -0.0,
+    162.9
+   ],
+   "axis": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "limits_deg": [
+    -80.0,
+    80.0
+   ],
+   "value_deg": 0.0
+  },
+  {
+   "name": "Shoulder",
+   "one": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "two": "Arm 1 - turntable + shoulder servo:1",
+   "type": 1,
+   "origin": [
+    92.0,
+    23.0,
+    197.4
+   ],
+   "axis": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "limits_deg": [
+    null,
+    null
+   ],
+   "value_deg": 0.0
+  },
+  {
+   "name": "Elbow",
+   "one": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "two": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "type": 1,
+   "origin": [
+    92.0,
+    27.0,
+    302.4
+   ],
+   "axis": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "limits_deg": [
+    null,
+    null
+   ],
+   "value_deg": 0.0
+  },
+  {
+   "name": "Camera cradle on the gripper (rigid)",
+   "one": "Wrist camera cradle (printable; under the gripper):1",
+   "two": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "type": 0
+  }
+ ]
+}

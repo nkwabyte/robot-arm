@@ -38,7 +38,7 @@
 | `output/` | `output/models/` (trained ONNX/CNN/digit/embedder/backup models, binaries gitignored), `output/results/` (tracked training curves & evaluation archive `v1`–`v7` + `backup_ssdlite320_mobilenetv3`), and `output/weigths/` (raw training weights, contents gitignored) |
 | `data/` | Reference photos (`assets/workbench.jpg`, `assets/workbench-format.png`, `assets/bottle_source.jpg`), `workbench_map.json`, `dataset_real/`, and runtime logs/DB (gitignored) |
 | `tools/` | `tools/data/` (`extract_workbench_map.py`, `prepare_vial_dod_dataset.py`, `build_workbench_dataset.py`, `build_vial_ood_dataset.py`, `fetch_ood_dataset.py`, `generate_dataset.py`, `make_yolo_dataset.py`), `tools/train/` (`train_yolo.py`, `train_ssdlite.py`, `build_vial_embeddings.py`, `train_printed_cnn.py`, `train_seq_ocr.py`, `train_printed_digits.py`, `train_handwritten.py`, `train_digit_model.py`), `tools/eval/` (`evaluate_vial_pipeline.py`, `evaluate_detector.py`, `test_vial_frame.py`, `archive_results.py`), `tools/hardware/` (`wiring_test.py`, `calibrate_arm.py`, `calibrate_ik.py`, `ik_pick.py`, `ros2_observer.py`) |
-| `scripts/` | `scripts/setup/` (`install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`), `scripts/ops/` (`start_robot.sh`, `dev_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`), `scripts/dev/` (`check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`) |
+| `scripts/` | `scripts/setup/` (`install.sh`, `setup_pi.sh`, `setup_arduino.sh`, `setup_voice.sh`, `setup_ollama.sh`, `setup_tunnel.sh`, `setup_ui.sh`), `scripts/ops/` (`start_robot.sh`, `dev_sim.sh`, `webots_sim.sh`, `start_tunnel.sh`, `deploy_to_pi.sh`, `fef4sd-robot.service`), `scripts/dev/` (`check.sh`, `doctor.sh`, `build_ui.sh`, `train_pipeline.sh`, `webots_check.sh`) |
 | `tests/` | Pytest suite (`83` unit & integration tests + `1` hardware-optional skip) |
 | `docs/` | [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`DOCUMENTATION.md`](docs/DOCUMENTATION.md) (runbook + consolidated changelog), and [`diagrams/`](docs/diagrams/system_architecture.png) |
 
@@ -132,6 +132,12 @@ docker compose --profile tunnel up -d
 ```bash
 # Quick local simulation + web dashboard (or add --watch-css while editing UI)
 ./scripts/ops/dev_sim.sh --bottles 4 --autostart --console
+
+# 3D Webots simulation (Webots R2027a): opens Webots, then the app + dashboard against it
+./scripts/ops/webots_sim.sh                 # add --console, --pose carry, --headless
+
+# Headless Webots self-checks (world, drive, arm pick/place, vial safety)
+./scripts/dev/webots_check.sh               # --snapshot also refreshes docs/cad/webots_*.png
 
 # Or invoke run.py directly
 .venv/bin/python run.py --simulate --bottles 4 --autostart --console

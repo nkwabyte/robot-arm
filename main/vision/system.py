@@ -407,6 +407,7 @@ class VisionSystem:
         self.slot_seen = {}                    # slot number -> time it was last seen as a card
         self.slot_memory_s = 4.0
         self.f_px = (cfg["camera"]["width"] / 2) / math.tan(math.radians(cfg["camera"]["hfov_deg"]) / 2)
+        self.workbench: Any = None             # WorkbenchOverlay (set by the app): slot markers in vial mode
         self.vial = None
         self.vial_backend_role = None
         self.vial_backup_ready = False
@@ -555,6 +556,16 @@ class VisionSystem:
                 bottles, markers, oods = self.vial.observe(frame)
             else:
                 bottles, markers, oods = [], [], []
+            if not markers and self.workbench is not None:
+                # the vial detector only finds vials: the slots are the workbench spots, located by
+                # registering the 123-node map onto this frame (sticker homography)
+                try:
+                    self.workbench.refine(frame)
+                    p2w = getattr(self.vial, "p2w", None) if self.vial is not None else None
+                    markers = self.workbench.slot_markers(W, H, float(self.cfg["vision"]["marker_width_cm"]), p2w)
+                except Exception as exc:
+                    print(f"[vision] workbench slot markers failed: {exc!r}")
+                    markers = []
         elif self.vial is not None:
             bottles, markers, oods = self.vial.observe(frame)
         elif self.hand is not None:
@@ -615,6 +626,8 @@ def annotate(frame, obs, extra_text=None):
         txt = f"{tid}bottle {num if num else '?'}  {b.get('range_cm_est', 0):.0f}cm"
         cv2.putText(img, txt, (x1, max(14, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 1, cv2.LINE_AA)
     for m in obs.get("markers", []):
+        if m.get("source") == "workbench":
+            continue                                         # drawn by the workbench blueprint overlay instead
         x1, y1, x2, y2 = m["box"]
         cv2.rectangle(img, (x1, y1), (x2, y2), (255, 120, 0), 2)
         tid = f"#{m['id']} " if m.get("id") is not None else ""
@@ -646,7 +659,14 @@ class CameraSource:
                 raise RuntimeError(f"No images in {folder}")
             self.cap = None
         else:
-            self.cap = cv2.VideoCapture(int(src) if str(src).isdigit() else str(src))
+            self.cap = self._open(src)
+            self._latest = None
+            if isinstance(src, str) and src.startswith(("http://", "https://")):
+                # network streams (Webots bridge, IP cameras) buffer every frame while nobody reads them: a reader
+                # thread keeps only the newest, so a camera switched in later never serves seconds-old frames
+                self._latest = {"frame": None, "n": 0, "served": 0, "cond": threading.Condition(), "run": True}
+                threading.Thread(target=self._pump, daemon=True, name="camera-pump").start()
+                return
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(c["width"]))
             self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(c["height"]))
             self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -655,14 +675,51 @@ class CameraSource:
             if not self.cap.isOpened():
                 raise RuntimeError("Camera could not be opened. Check camera.source and /dev/video*.")
 
+    @staticmethod
+    def _open(src):
+        """Index, file/URL, or a device path such as the udev symlink /dev/cam-front (resolved to /dev/videoN
+        and opened with the V4L2 backend, so the camera keeps its role whatever number the kernel gave it)."""
+        if str(src).isdigit():
+            return cv2.VideoCapture(int(src))
+        s = str(src)
+        if s.startswith("/dev/"):
+            import os
+            import re
+            real = os.path.realpath(s)
+            m = re.fullmatch(r"/dev/video(\d+)", real)
+            if m:
+                return cv2.VideoCapture(int(m.group(1)), cv2.CAP_V4L2)
+        return cv2.VideoCapture(s)
+
+    def _pump(self):
+        L = self._latest
+        while L["run"]:
+            ok, frame = self.cap.read()
+            if not ok:
+                time.sleep(0.05)
+                continue
+            with L["cond"]:
+                L["frame"], L["n"] = frame, L["n"] + 1
+                L["cond"].notify_all()
+
     def read(self):
         if self.images is not None:
             img = cv2.imread(str(self.images[self.i % len(self.images)]))
             self.i += 1
             return img is not None, img
+        if self._latest is not None:
+            L = self._latest
+            with L["cond"]:
+                L["cond"].wait_for(lambda: L["n"] > L["served"], timeout=2.0)
+                if L["frame"] is None:
+                    return False, None
+                L["served"] = L["n"]
+                return True, L["frame"].copy()
         return self.cap.read()
 
     def release(self):
+        if getattr(self, "_latest", None) is not None:
+            self._latest["run"] = False
         if self.cap is not None:
             self.cap.release()
 
@@ -706,6 +763,7 @@ class CameraManager:
 
     def read(self):
         with self._lock:
+            self.last_read_name = self.active_name          # which camera this frame came from
             return self.sources[self.active_name].read()
 
     def release(self):
@@ -748,6 +806,7 @@ class VisionWorker:
                     time.sleep(0.1)
                     continue
                 obs = self.vision.inspect(frame)
+                obs["camera"] = getattr(self.camera, "last_read_name", "front")
             except Exception as exc:                         # never let a bad frame kill the thread
                 self.errors += 1
                 print(f"[vision] frame error: {exc!r}")

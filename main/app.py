@@ -12,7 +12,7 @@ from .autonomy.planner import AIPlanner, to_controller_action
 from .core.memory import Memory
 from .core.registry import ObjectRegistry
 from .core.safety import SafetyGuard
-from .core.settings import resolve
+from .core.settings import prox_mask, resolve
 from .hardware.arm import ArmController
 from .hardware.pca9685 import NullPCA9685, PCA9685
 from .hardware.rgb_light import StatusLight
@@ -24,12 +24,18 @@ from .vision.workbench import WorkbenchOverlay
 
 
 class Robot:
-    def __init__(self, cfg, simulate=False, sim_bottles=5, sim_seed=1, sim_speed=30.0, sim_numbers=None):
+    def __init__(self, cfg, simulate=False, sim_bottles=5, sim_seed=1, sim_speed=30.0, sim_numbers=None, webots=None):
+        """webots = host of a running Webots simulation (run.py --webots): the real hardware code paths are used,
+        talking to the simulated UNO, PCA9685 and cameras (see main/hardware/webots.py)."""
         self.cfg = cfg = copy.deepcopy(cfg)
         cfg["simulate"] = simulate or cfg.get("simulate", False)
         self.simulated = cfg["simulate"]
+        self.webots = webots if not self.simulated else None
+        if self.webots:
+            from .hardware import webots as wb
+            wb.apply_config(cfg, self.webots)
         self.world = None
-        self.memory = Memory(":memory:" if self.simulated else resolve(cfg, cfg["memory"]["db_path"]))
+        self.memory = Memory(":memory:" if (self.simulated or self.webots) else resolve(cfg, cfg["memory"]["db_path"]))
         self.guard = SafetyGuard(cfg, simulated=self.simulated)
         self.light = StatusLight(cfg)
         self.arm_ok = True
@@ -56,9 +62,20 @@ class Robot:
                 link.set_motor_trim(cfg["motors"].get("trim", [1.0, 1.0, 1.0, 1.0]))
             except LinkError as exc:
                 print(f"[drive] NOTE: motor TRIM not applied ({exc}); upgrade to arduino/robot 2.0 to enable trim.")
+            mask = prox_mask(cfg)
             try:
-                p = cfg["pca9685"]
-                pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])
+                link.set_proximity(mask)
+                print(f"[safety] proximity sensors enabled: mask {mask}" if mask else
+                      "[safety] proximity sensors DISABLED (config proximity.enabled = false)")
+            except LinkError as exc:
+                print(f"[safety] WARNING: proximity sensors not configured ({exc}). Flash arduino/robot/robot.ino "
+                      "2.1 - without it the table-edge stop is inactive.")
+            try:
+                if self.webots:
+                    pca = wb.WebotsPCA(self.webots)
+                else:
+                    p = cfg["pca9685"]
+                    pca = PCA9685(p["i2c_bus"], p["address"], p["frequency_hz"], p["min_us"], p["max_us"])
             except Exception as exc:
                 print(f"[arm] PCA9685 not available ({exc}). Arm actions are DISABLED.")
                 pca, self.arm_ok = NullPCA9685(), False
@@ -79,12 +96,15 @@ class Robot:
         self.feed = VisionWorker(cfg, camera, self.vision)
         self.nav = Navigator(cfg)
         self.ctrl.nav = self.nav
-        self.registry = ObjectRegistry(self.memory, include_slots=self.simulated)
+        self.registry = ObjectRegistry(self.memory, include_slots=self.simulated, snap_to_workbench=self.simulated)
         self.feed.on_obs.append(lambda obs: self.registry.observe(obs, self.nav.pose()))
         hfov = math.radians(cfg["camera"]["hfov_deg"])
         self.targeting = ClickTargeting(cfg, self.nav, lambda W: (W / 2) / math.tan(hfov / 2))
         if self.world is not None and self.targeting.p2w is None:
             self._sim_floor_calibration()
+        if self.webots:                                      # never the real camera's calibration file
+            self.targeting.p2w = wb.front_camera_p2w(cfg)
+            self.targeting.calibration = "simulated camera (Webots)"
         self.ctrl.p2w = self.targeting.p2w
         if self.vision.vial is not None:
             self.vision.vial.p2w = self.targeting.p2w
@@ -98,7 +118,12 @@ class Robot:
                 self.workbench = WorkbenchOverlay(mp, max_reproj_px=float(wb_cfg.get("max_reproj_px", 4.0)))
         if self.workbench is not None:
             self.feed.post_annotate = self._annotate_workbench
+            if not self.simulated:
+                self.vision.workbench = self.workbench      # vial mode: slots come from the map registration
         self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
+        self.feed.on_obs.append(self._keepout_observe)
+        if "wrist" in (getattr(camera, "sources", None) or {}):
+            self.ctrl.grab_wrist = self._grab_wrist
         self.mission = Mission(cfg, self.ctrl, self.feed, self.memory, self.registry, self.nav)
         self.mission.targeting = self.targeting
         self.mission.workbench = self.workbench
@@ -204,8 +229,8 @@ class Robot:
         if not self.workbench_overlay_on or self.workbench is None:
             return img
         raw = self.feed.frame
-        if not self.simulated and raw is not None:
-            self.workbench.refine(raw)
+        if not self.simulated and raw is not None and self.vision.workbench is not self.workbench:
+            self.workbench.refine(raw)                       # (VisionSystem.inspect already refines in vial mode)
         if not self.workbench.locked and self.workbench.H is None:
             return img
         tid = self.workbench_target or (self.ctrl.holding if self.ctrl.holding and self.ctrl.holding > 0 else None)
@@ -240,13 +265,17 @@ class Robot:
             "bottles": [{"id": b.get("id"), "number": b.get("stable_number") or b.get("number"),
                          "range_cm": b.get("range_cm_est"), "bearing": b.get("bearing_deg")}
                         for b in latest.get("bottles", []) if b.get("number") is not None or b.get("hits", 0) >= 4],
-            "markers": [{"number": m.get("stable_number") or m.get("number"), "range_cm": m.get("range_cm_est")}
-                        for m in latest.get("markers", [])],
+            "markers": (
+                [{"number": m.get("stable_number") or m.get("number"), "range_cm": m.get("range_cm_est")}
+                 for m in latest.get("markers", [])]
+                if self.simulated else []
+            ),
             "oods": [{"box": o.get("box"), "score": o.get("score")} for o in oods],
             "ood_count": len(oods)}
         snap["voice"] = {"status": self.voice.status, "stt": self.voice.engine, "tts": self.speaker.engine,
                          "history": list(self.speaker.history)[-20:]}
-        snap["registry"] = self.registry.table()
+        reg_rows = self.registry.table()
+        snap["registry"] = reg_rows if self.simulated else [o for o in reg_rows if o.get("kind") != "slot"]
         snap["click"] = self.targeting.snapshot()
         snap["workbench"] = {
             "enabled": self.workbench is not None,
@@ -265,10 +294,46 @@ class Robot:
         if self.world is not None:
             with self.world.lock:
                 snap["sim_truth"] = {"robot": [round(self.world.x, 1), round(self.world.y, 1), round(self.world.psi, 1)]}
+        elif self.webots and hasattr(self.arm.pca, "pose"):
+            p = self.arm.pca.pose()
+            if p:
+                snap["sim_truth"] = {"robot": [p["x_cm"], p["y_cm"], p["heading_deg"]], "source": "webots"}
+                ev = self.arm.pca.vial_safety() if hasattr(self.arm.pca, "vial_safety") else None
+                if ev:
+                    snap["sim_truth"]["vial_safety"] = ev
+        snap["vial_keepout"] = self.ctrl.keepout.snapshot(self.nav.pose())
+        snap["grasp_check"] = self.ctrl.grasp.last
         snap["last_command"] = self.last_command
         snap["arm_ok"] = self.arm_ok
         snap["history"] = self.memory.history(5)
         return snap
+
+    def _keepout_observe(self, obs):
+        """Front-camera vials -> the controller's vial keep-out map. Frames taken while the wheels turn are
+        skipped: the odometry pose is only updated when a drive pulse ends."""
+        if obs.get("camera", "front") != "front" or self.ctrl.moving or time.time() - self.ctrl.last_motion_end < 0.4:
+            return
+        self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
+
+    def _grab_wrist(self, timeout=3.0):
+        """A wrist-camera frame captured after this call (the second fresh one, so no buffered frame)."""
+        prev = self.camera.active_name
+        self.camera.set_active("wrist")
+        try:
+            t, got, end = time.time(), 0, time.time() + timeout
+            while time.time() < end:
+                obs = self.feed.wait_newer(t, timeout=max(0.05, end - time.time()))
+                if obs is None:
+                    continue
+                t = obs["timestamp"]
+                if obs.get("camera") == "wrist":
+                    got += 1
+                    if got >= 2:
+                        return None if self.feed.frame is None else self.feed.frame.copy()
+            return None
+        finally:
+            if prev != "wrist":
+                self.camera.set_active(prev)
 
     def shutdown(self):
         self.mission.shutdown()

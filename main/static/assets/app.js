@@ -14,7 +14,9 @@ function render() {
   setChip($("#cLink"), linkOk ? "ok" : "bad", `${state.transportMode}${state.lastRttMs != null ? " " + state.lastRttMs + "ms" : ""}`);
   setChip($("#cArd"), s.comms_ok ? "ok" : "bad", s.simulated ? "SIM" : "ARDUINO");
   const b = s.battery_pct;
-  setChip($("#cBat"), b == null ? "" : b < 15 ? "bad" : b < 35 ? "warn" : "ok", "BAT " + fx(b, 0, "%"));
+  const supply = s.power_mode === "supply";
+  if (supply) setChip($("#cBat"), s.battery_v == null ? "" : s.supply_ok ? "ok" : "bad", "PWR " + fx(s.battery_v, 1, " V"));
+  else setChip($("#cBat"), b == null ? "" : b < 15 ? "bad" : b < 35 ? "warn" : "ok", "BAT " + fx(b, 0, "%"));
 
   $("#estop").classList.toggle("estop-latched", s.estop);
   $("#banner").classList.toggle("hidden", !s.estop);
@@ -65,8 +67,10 @@ function render() {
   // Telemetry
   $("#sDist").textContent = fx(s.dist_cm, 0, " cm");
   $("#sDist").className = "text-right font-mono " + (s.dist_cm != null && s.dist_cm < 12 ? "text-[#ef4444] font-bold" : "");
-  $("#sBat").textContent = b == null ? "—" : `${b.toFixed(0)}% · ${fx(s.battery_v, 2, " V")}`;
-  $("#batBar").style.width = (b || 0) + "%";
+  const edge = s.edge && (s.edge.front || s.edge.rear) ? ` · EDGE ${s.edge.front ? "front" : "rear"}` : "";
+  $("#sBat").textContent = supply ? `${fx(s.battery_v, 1, " V")} supply${edge}`
+    : (b == null ? "—" : `${b.toFixed(0)}% · ${fx(s.battery_v, 2, " V")}`);
+  $("#batBar").style.width = (supply ? (s.battery_v != null && s.supply_ok ? 100 : 0) : (b || 0)) + "%";
   $("#batBar").className = "block h-full transition-all " + (b < 15 ? "bg-[#ef4444]" : b < 35 ? "bg-[#f2a516]" : "bg-[#2fc76b]");
   $("#sHead").textContent = fx(s.map.pose.heading, 0, "°");
   $("#sHold").textContent = s.holding == null ? "empty" : "vial " + (s.holding < 0 ? "?" : s.holding);
@@ -119,9 +123,10 @@ function render() {
   $$("[data-pose],[data-arm],#scan").forEach((x) => (x.disabled = !manual));
   $$("#sliders input").forEach((x) => (x.disabled = !manual));
 
-  // Object registry & simulation-only slot switch
-  const slotsSwitch = $('[data-map-layer="floor"][data-layer-key="slots"]');
-  if (slotsSwitch) slotsSwitch.classList.toggle("hidden", !s.simulated);
+  // Object registry & simulation-only floor-map overlay switches
+  $$('[data-map-layer="floor"]').forEach((el) => el.classList.toggle("hidden", !s.simulated));
+  const wbFloorBtn = $("#floorWbToggle");
+  if (wbFloorBtn) wbFloorBtn.classList.toggle("hidden", !s.simulated);
   const reg = (s.registry || []).filter((o) => s.simulated || o.kind !== "slot");
   $("#objCount").textContent = reg.length;
   $("#objs").innerHTML =

@@ -1,0 +1,362 @@
+[
+ {
+  "file": "b01_Motor_brackets_x4_p_Motor_brackets_x4_print.stl",
+  "comp": "Motor brackets x4 (printable)",
+  "body": "Motor brackets x4 (printable) 1"
+ },
+ {
+  "file": "b02_Motor_brackets_x4_p_Motor_brackets_x4_print.stl",
+  "comp": "Motor brackets x4 (printable)",
+  "body": "Motor brackets x4 (printable) 2"
+ },
+ {
+  "file": "b03_Motor_brackets_x4_p_Motor_brackets_x4_print.stl",
+  "comp": "Motor brackets x4 (printable)",
+  "body": "Motor brackets x4 (printable) 3"
+ },
+ {
+  "file": "b04_Motor_brackets_x4_p_Motor_brackets_x4_print.stl",
+  "comp": "Motor brackets x4 (printable)",
+  "body": "Motor brackets x4 (printable) 4"
+ },
+ {
+  "file": "b05_P5_bracket_printabl_P5_bracket_printable.stl",
+  "comp": "P5 bracket (printable)",
+  "body": "P5 bracket (printable)"
+ },
+ {
+  "file": "b06_Front_bumper_printa_Front_bumper_printable.stl",
+  "comp": "Front bumper (printable)",
+  "body": "Front bumper (printable)"
+ },
+ {
+  "file": "b07_Deck_2_upper_pri_Deck_2_upper_printab.stl",
+  "comp": "Deck 2 (upper) - printable",
+  "body": "Deck 2 (upper) - printable"
+ },
+ {
+  "file": "b08_Standoffs_M3_Standoffs_M3_1.stl",
+  "comp": "Standoffs M3",
+  "body": "Standoffs M3 1"
+ },
+ {
+  "file": "b09_Standoffs_M3_Standoffs_M3_2.stl",
+  "comp": "Standoffs M3",
+  "body": "Standoffs M3 2"
+ },
+ {
+  "file": "b10_Standoffs_M3_Standoffs_M3_3.stl",
+  "comp": "Standoffs M3",
+  "body": "Standoffs M3 3"
+ },
+ {
+  "file": "b11_Standoffs_M3_Standoffs_M3_4.stl",
+  "comp": "Standoffs M3",
+  "body": "Standoffs M3 4"
+ },
+ {
+  "file": "b12_Standoffs_M3_Standoffs_M3_5.stl",
+  "comp": "Standoffs M3",
+  "body": "Standoffs M3 5"
+ },
+ {
+  "file": "b13_Standoffs_M3_Standoffs_M3_6.stl",
+  "comp": "Standoffs M3",
+  "body": "Standoffs M3 6"
+ },
+ {
+  "file": "b14_Motors_TT_M1_FL_M2_Motors_TT_M1_FL_M2_RL.stl",
+  "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+  "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 1"
+ },
+ {
+  "file": "b15_Motors_TT_M1_FL_M2_Motors_TT_M1_FL_M2_RL.stl",
+  "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+  "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 2"
+ },
+ {
+  "file": "b16_Motors_TT_M1_FL_M2_Motors_TT_M1_FL_M2_RL.stl",
+  "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+  "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 3"
+ },
+ {
+  "file": "b17_Motors_TT_M1_FL_M2_Motors_TT_M1_FL_M2_RL.stl",
+  "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
+  "body": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR) 4"
+ },
+ {
+  "file": "b18_Power_bank_Nobis_90_Power_bank_Nobis_90_W.stl",
+  "comp": "Power bank Nobis 90 W",
+  "body": "Power bank Nobis 90 W"
+ },
+ {
+  "file": "b19_Buck1_5_1_V_Pi_B_Buck1_5_1_V_Pi_Buck3.stl",
+  "comp": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
+  "body": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2 1"
+ },
+ {
+  "file": "b20_Buck1_5_1_V_Pi_B_Buck1_5_1_V_Pi_Buck3.stl",
+  "comp": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
+  "body": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2 2"
+ },
+ {
+  "file": "b21_PD_trigger_fuse_PD_trigger_fuse_swit.stl",
+  "comp": "PD trigger + fuse + switch + GND block (deck 1 front)",
+  "body": "PD trigger + fuse + switch + GND block (deck 1 front)"
+ },
+ {
+  "file": "b22_Buck2_6_V_8_A_servo_Buck2_6_V_8_A_servos_u.stl",
+  "comp": "Buck2 6 V 8 A (servos, under deck 2)",
+  "body": "Buck2 6 V 8 A (servos, under deck 2)"
+ },
+ {
+  "file": "b23_PCA9685_under_deck_PCA9685_under_deck_2_t.stl",
+  "comp": "PCA9685 (under deck 2, turned across)",
+  "body": "PCA9685 (under deck 2, turned across)"
+ },
+ {
+  "file": "b24_Raspberry_Pi_5_Raspberry_Pi_5.stl",
+  "comp": "Raspberry Pi 5",
+  "body": "Raspberry Pi 5"
+ },
+ {
+  "file": "b25_Arduino_UNO_HW_130_Arduino_UNO_HW_130.stl",
+  "comp": "Arduino UNO + HW-130",
+  "body": "Arduino UNO + HW-130"
+ },
+ {
+  "file": "b26_Arm_adapter_printab_Arm_adapter_printable.stl",
+  "comp": "Arm adapter (printable)",
+  "body": "Arm adapter (printable)"
+ },
+ {
+  "file": "b27_MG996R_base_servo_MG996R_base_servo.stl",
+  "comp": "MG996R base servo",
+  "body": "MG996R base servo"
+ },
+ {
+  "file": "b28_Wrist_camera_cradle_Wrist_camera_cradle_pri.stl",
+  "comp": "Wrist camera cradle (printable; under the gripper)",
+  "body": "Wrist camera cradle (printable; shown beside the arm, real position depends on the arm)"
+ },
+ {
+  "file": "b29_Edge_sensors_P1_P4_Edge_sensors_P1_P4_M12.stl",
+  "comp": "Edge sensors P1-P4 (M12, down)",
+  "body": "Edge sensors P1-P4 (M12, down) 1"
+ },
+ {
+  "file": "b30_Edge_sensors_P1_P4_Edge_sensors_P1_P4_M12.stl",
+  "comp": "Edge sensors P1-P4 (M12, down)",
+  "body": "Edge sensors P1-P4 (M12, down) 2"
+ },
+ {
+  "file": "b31_Edge_sensors_P1_P4_Edge_sensors_P1_P4_M12.stl",
+  "comp": "Edge sensors P1-P4 (M12, down)",
+  "body": "Edge sensors P1-P4 (M12, down) 3"
+ },
+ {
+  "file": "b32_Edge_sensors_P1_P4_Edge_sensors_P1_P4_M12.stl",
+  "comp": "Edge sensors P1-P4 (M12, down)",
+  "body": "Edge sensors P1-P4 (M12, down) 4"
+ },
+ {
+  "file": "b33_Column_sensor_P5_M1_Column_sensor_P5_M12_f.stl",
+  "comp": "Column sensor P5 (M12, forward)",
+  "body": "Column sensor P5 (M12, forward)"
+ },
+ {
+  "file": "b34_Ultrasonic_HC_SR04_Ultrasonic_HC_SR04.stl",
+  "comp": "Ultrasonic HC-SR04",
+  "body": "Ultrasonic HC-SR04"
+ },
+ {
+  "file": "b35_Sensor_outriggers_x4_Outrigger_P1_front_left.stl",
+  "comp": "Sensor outriggers x4 (printable)",
+  "body": "Outrigger P1 front-left - print A"
+ },
+ {
+  "file": "b36_Sensor_outriggers_x4_Outrigger_P3_rear_left.stl",
+  "comp": "Sensor outriggers x4 (printable)",
+  "body": "Outrigger P3 rear-left - print B"
+ },
+ {
+  "file": "b37_Sensor_outriggers_x4_Outrigger_P2_front_right.stl",
+  "comp": "Sensor outriggers x4 (printable)",
+  "body": "Outrigger P2 front-right - print B"
+ },
+ {
+  "file": "b38_Sensor_outriggers_x4_Outrigger_P4_rear_right.stl",
+  "comp": "Sensor outriggers x4 (printable)",
+  "body": "Outrigger P4 rear-right - print A"
+ },
+ {
+  "file": "b39_Arm_1_turntable_Turntable.stl",
+  "comp": "Arm 1 - turntable + shoulder servo",
+  "body": "Turntable"
+ },
+ {
+  "file": "b40_Arm_1_turntable_Shoulder_servo_MG996R.stl",
+  "comp": "Arm 1 - turntable + shoulder servo",
+  "body": "Shoulder servo MG996R"
+ },
+ {
+  "file": "b41_Arm_2_upper_arm_L_Upper_arm_plate_L.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Upper arm plate L"
+ },
+ {
+  "file": "b42_Arm_2_upper_arm_L_Upper_arm_plate_R.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Upper arm plate R"
+ },
+ {
+  "file": "b43_Arm_2_upper_arm_L_Upper_arm_tie.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Upper arm tie"
+ },
+ {
+  "file": "b44_Arm_2_upper_arm_L_Elbow_servo_MG996R.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Elbow servo MG996R"
+ },
+ {
+  "file": "b45_Arm_2_upper_arm_L_Shoulder_horn_cap_L.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Shoulder horn cap L"
+ },
+ {
+  "file": "b46_Arm_2_upper_arm_L_Shoulder_horn_cap_R.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Shoulder horn cap R"
+ },
+ {
+  "file": "b47_Arm_3_forearm_gr_Forearm_plate_L.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Forearm plate L"
+ },
+ {
+  "file": "b48_Arm_3_forearm_gr_Forearm_plate_R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Forearm plate R"
+ },
+ {
+  "file": "b49_Arm_3_forearm_gr_Forearm_base_plate.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Forearm base plate"
+ },
+ {
+  "file": "b50_Arm_3_forearm_gr_Gripper_servo_MG996R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Gripper servo MG996R"
+ },
+ {
+  "file": "b51_Arm_3_forearm_gr_Jaw_carrier.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Jaw carrier"
+ },
+ {
+  "file": "b52_Arm_3_forearm_gr_Jaw_L.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Jaw L"
+ },
+ {
+  "file": "b53_Arm_3_forearm_gr_Jaw_R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Jaw R"
+ },
+ {
+  "file": "b54_Arm_3_forearm_gr_Elbow_horn_cap_L.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Elbow horn cap L"
+ },
+ {
+  "file": "b55_Arm_3_forearm_gr_Elbow_horn_cap_R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Elbow horn cap R"
+ },
+ {
+  "file": "b56_Deck_1_lower_pri_Deck_1_lower_printab.stl",
+  "comp": "Deck 1 (lower) - printable",
+  "body": "Deck 1 (lower) - printable"
+ },
+ {
+  "file": "b57_Wheels_TT_65x26_st_Tyre.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Tyre"
+ },
+ {
+  "file": "b58_Wheels_TT_65x26_st_Hub.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Hub"
+ },
+ {
+  "file": "b59_Wheels_TT_65x26_st_Tyre.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Tyre"
+ },
+ {
+  "file": "b60_Wheels_TT_65x26_st_Hub.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Hub"
+ },
+ {
+  "file": "b61_Wheels_TT_65x26_st_Tyre.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Tyre"
+ },
+ {
+  "file": "b62_Wheels_TT_65x26_st_Hub.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Hub"
+ },
+ {
+  "file": "b63_Wheels_TT_65x26_st_Tyre.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Tyre"
+ },
+ {
+  "file": "b64_Wheels_TT_65x26_st_Hub.stl",
+  "comp": "Wheels - TT 65x26 stock",
+  "body": "Hub"
+ },
+ {
+  "file": "b65_Enclosure_lid_print_Enclosure_lid.stl",
+  "comp": "Enclosure lid (printable)",
+  "body": "Enclosure lid"
+ },
+ {
+  "file": "b66_Enclosure_vent_grill_Lid_vent_grille.stl",
+  "comp": "Enclosure vent grille (teal, printable)",
+  "body": "Lid vent grille"
+ },
+ {
+  "file": "b67_Enclosure_skirt_pri_Skirt_side_left.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt side left"
+ },
+ {
+  "file": "b68_Enclosure_skirt_pri_Skirt_side_right.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt side right"
+ },
+ {
+  "file": "b69_Enclosure_skirt_pri_Skirt_front.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt front"
+ },
+ {
+  "file": "b70_Enclosure_skirt_pri_Skirt_rear.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt rear"
+ },
+ {
+  "file": "b71_Enclosure_louvres_t_Louvre_left.stl",
+  "comp": "Enclosure louvres (teal, printable)",
+  "body": "Louvre left"
+ },
+ {
+  "file": "b72_Enclosure_louvres_t_Louvre_right.stl",
+  "comp": "Enclosure louvres (teal, printable)",
+  "body": "Louvre right"
+ }
+]

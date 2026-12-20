@@ -1,0 +1,5 @@
+## Fetched from the ESP Component Registry on the first `idf.py build`.
+dependencies:
+  idf: ">=5.1"
+  espressif/esp32-camera: "~2.0.15"
+  espressif/usb_device_uvc: "~1.3.1"

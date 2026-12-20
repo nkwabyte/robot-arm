@@ -256,7 +256,14 @@ class Mission:
 
     def _track_nav(self, r):
         """Navigation-error safety rule: several drive pulses in a row that fail for a reason other than an
-        obstacle (link timeout, refused, Arduino error) -> stop and pause instead of driving blind."""
+        obstacle (link timeout, refused, Arduino error) -> stop and pause instead of driving blind.
+        Table edge (proximity sensors) -> pause at once: autonomous recovery next to a drop is not attempted."""
+        if str(r.get("reason", "")).startswith("edge"):
+            self.nav_fail = 0
+            self.ctrl.stop()
+            self.ctrl.say("Table edge detected - mission paused. Drive the robot back onto the table, then resume.", "error")
+            self.pause("table edge")
+            return r
         if str(r.get("reason", "")).startswith("obstacle"):
             r = dict(r, reason="obstacle")         # firmware stop or validator refusal: an obstacle, not a fault
         if r.get("ok") or r.get("reason") == "obstacle":
@@ -598,6 +605,11 @@ class Mission:
                 bx1, _, bx2, by2 = b["box"]
                 tx, ty = self.targeting.p2w.map((bx1 + bx2) / 2.0, float(by2))
                 if ty > 0:
+                    # the box's bottom edge is the vial's nearest point on the floor: the grasp axis is one radius
+                    # farther along the same line (aiming at the front edge pushes or tips the vial)
+                    r = float(self.cfg.get("vial_radius_cm", 1.4))
+                    dist = math.hypot(tx, ty)
+                    tx, ty = tx * (dist + r) / dist, ty * (dist + r) / dist
                     req["target_xy"] = [round(tx, 1), round(ty, 1)]
         res = self.ctrl.request(req, "auto")
         self.attempts[n] += 1

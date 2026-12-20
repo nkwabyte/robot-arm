@@ -13,6 +13,8 @@ LOG = logging.getLogger("fef4sd")
 
 from ..hardware.ik import ArmIK, Unreachable
 from ..core.safety import SafetyGuard
+from .grasp_check import GraspCheck, grasp_check_config
+from .keepout import VialKeepOut
 
 
 class RobotController:
@@ -22,7 +24,8 @@ class RobotController:
         self.arm_ok: bool = True
         self.mission: Any = None                     # set by app.py
         self.holding = None                          # bottle number in the gripper, or None
-        self.sensors = {"dist_cm": None, "batt_v": None, "batt_pct": None, "link_age_s": None, "comms_ok": True}
+        self.sensors = {"dist_cm": None, "batt_v": None, "batt_pct": None, "link_age_s": None, "comms_ok": True,
+                        "edge_front": False, "edge_rear": False, "contact": False, "prox": None}
         self.heading_deg = 0.0                       # dead reckoning: sum of commanded turns
         self.radar = deque(maxlen=300)               # (time, heading at sample, distance)
         self.log = deque(maxlen=120)
@@ -36,6 +39,10 @@ class RobotController:
         self.ik = ArmIK(cfg)                         # 4-DOF closed-loop inverse kinematics
         self.p2w: Any = None                         # PixelToWorld calibration (set by app)
         self.events = []                             # callbacks(name) for spoken events / dashboard
+        self.keepout = VialKeepOut(cfg)              # vial map + drive sweep check (fed by the app's front camera)
+        self.grab_wrist = None                       # () -> fresh wrist-camera BGR frame or None (set by the app)
+        self.grasp = GraspCheck(cfg, self.ik, arm, lambda: self.grab_wrist() if self.grab_wrist else None,
+                                self.say, self._sleep)
         self.comms_lost_since = None
         threading.Thread(target=self._sensor_loop, daemon=True).start()
 
@@ -51,19 +58,50 @@ class RobotController:
         if not b.get("enabled", True) or adc is None:
             return None, None
         v = adc / 1023.0 * 5.0 * b["divider_ratio"]
+        if b.get("mode") == "supply":            # regulated USB-PD bus: volts only, no state of charge
+            return round(v, 2), None
         per_cell = v / b["cells"]
         pct = (per_cell - b["empty_v_per_cell"]) / (b["full_v_per_cell"] - b["empty_v_per_cell"]) * 100.0
         return round(v, 2), max(0.0, min(100.0, pct))
 
+    PROX_NAMES = (("FL", 0x01), ("FR", 0x02), ("RL", 0x04), ("RR", 0x08), ("COL", 0x10))
+
+    @classmethod
+    def _prox(cls, st):
+        """Decode firmware 2.1 proximity bits: corners without metal = table edge; COL with metal = column contact."""
+        bits, en = st.get("prox"), st.get("prox_en")
+        if bits is None or not en:
+            return {"edge_front": False, "edge_rear": False, "contact": False, "prox": None}
+        bits, en = int(bits), int(en)
+        no_metal = ~bits & en
+        return {"edge_front": bool(no_metal & 0x03), "edge_rear": bool(no_metal & 0x0C),
+                "contact": bool(en & 0x10 and bits & 0x10),
+                "prox": {n: ("off" if not en & b else ("metal" if bits & b else "none")) for n, b in cls.PROX_NAMES}}
+
     def _sensor_loop(self):
         low_warned = False
+        supply_warned = False
         while self._run:
             st = self.link.status()
             age = st.get("age_s")
             dist = st.get("dist_cm")
             v, pct = self._battery(st.get("batt_adc"))
             comms = (age is not None and age < self.cfg["safety"]["comms_watchdog_s"]) or self.link.simulated
-            self.sensors.update(dist_cm=dist, batt_v=v, batt_pct=pct, link_age_s=age, comms_ok=comms)
+            self.sensors.update(dist_cm=dist, batt_v=v, batt_pct=pct, link_age_s=age, comms_ok=comms, **self._prox(st))
+            b = self.cfg["battery"]
+            if b.get("mode") == "supply" and b.get("enabled", True) and v is not None and comms:
+                if v < float(b.get("supply_min_v", 17.0)):
+                    if not supply_warned:
+                        supply_warned = True
+                        self.say(f"Supply voltage low ({v:.1f} V) - power bank sagging or nearly empty", "error")
+                        self.memory.event("safety", {"rule": "supply_low", "v": v}, "error")
+                        self.light.set("low_battery")
+                        self.link.stop()
+                        self.emit("supply_low")
+                        if self.mission is not None and self.mission.state not in ("IDLE", "PAUSED", "COMPLETE", "FAILED"):
+                            self.mission.pause("supply voltage low")
+                else:
+                    supply_warned = False
             if st.get("estop") and not self.guard.estop:       # the firmware latched an e-stop on its own
                 self.emergency_stop("Arduino reported an emergency stop")
             if not comms and not self.guard.estop:
@@ -174,7 +212,7 @@ class RobotController:
             if t == "pick":
                 return self.do_pick(a.get("number"), target_xy=a.get("target_xy"))
             if t == "drop":
-                return self.do_place(a.get("platform"), target_xy=a.get("target_xy"))
+                return self.do_place(a.get("platform"), target_xy=a.get("target_xy"), surface_z_cm=a.get("surface_z_cm"))
             if t == "scan":
                 return self.scan()
             if t == "mode":
@@ -195,6 +233,15 @@ class RobotController:
         sides = {"forward": (sp, sp), "back": (-sp, -sp), "left": (-sp, sp), "right": (sp, -sp)}[direction]
         limit = stop_limit_cm if stop_limit_cm is not None else (
             self.cfg["safety"]["approach_min_cm"] + 0.5 if approach else self.cfg["safety"]["obstacle_stop_cm"])
+        if self.keepout is not None and self.nav is not None:
+            ok, ms_ok, why = self.keepout.check(direction, ms, sp, self.nav.pose(), approach=approach)
+            if not ok:
+                self.say(f"Vial keep-out: {direction} refused - {why}", "warn")
+                self.memory.event("safety", {"rule": "vial_keepout", "direction": direction, "why": why}, "warn")
+                return {"ok": False, "reason": f"obstacle: vial keep-out - {why}"}
+            if ms_ok < ms:
+                self.say(f"Vial keep-out: {direction} {why}", "info")
+                ms = ms_ok
         self.light.set({"forward": "forward", "back": "backward", "left": "left", "right": "right"}[direction])
         self.moving = True
         before = self.link.status().get("dist_cm") if direction == "forward" else None
@@ -205,7 +252,14 @@ class RobotController:
             self.moving = False
             self.last_motion_end = time.time()
             self.light.set("estop" if self.guard.estop else "stopped")
-        done = 1.0 if reason in ("time", "MOVE_DONE", "done") else (0.5 if reason == "obstacle" else 0.0)
+        if reason == "contact":                 # front sensor touching the steel column: treat as an obstacle
+            self.say("Front sensor is touching the column", "warn")
+            reason = "obstacle"
+        if reason == "edge":
+            self.say(f"Table edge detected - {direction} drive stopped", "error")
+            self.memory.event("safety", {"rule": "table_edge", "direction": direction}, "error")
+            self.emit("edge")
+        done = 1.0 if reason in ("time", "MOVE_DONE", "done") else (0.5 if reason in ("obstacle", "edge") else 0.0)
         if reason == "obstacle" and before is not None and before < 150:
             # stopped early by the obstacle limit: the ultrasonic tells how far we actually went
             after = self.link.status().get("dist_cm")
@@ -223,6 +277,8 @@ class RobotController:
         if reason == "obstacle":
             self.emit("obstacle")
         self._radar_sample()
+        if reason == "edge":
+            return {"ok": False, "reason": "edge: table edge detected"}
         return {"ok": reason not in ("refused", "estop", "timeout"), "reason": reason}
 
     def stop(self):
@@ -278,6 +334,26 @@ class RobotController:
             g_open = self.arm.gripper_open
             g_closed = self.arm.gripper_closed
             hover = reach = None
+            gc = grasp_check_config(self.cfg)
+            if gc["enabled"] and not getattr(self.link, "simulated", False):
+                # never close the jaws on a vial they are not centred on (it would be shoved or tipped)
+                if self.grab_wrist is None:
+                    if gc["required"]:
+                        self.say("Pick refused: the grasp check needs the wrist camera (cameras.wrist.enabled)", "error")
+                        return {"ok": False, "reason": "grasp check: no wrist camera"}
+                else:
+                    if target_xy is None:
+                        target_xy = self._pose_point("pick_reach")
+                    self.grasp.moved = []
+                    ok, target_xy, why = self.grasp.centre(target_xy[0], target_xy[1])
+                    ok, target_xy, why = self._square_up(ok, target_xy, why, gc)
+                    if not ok:
+                        self.say(f"Pick abandoned before grasping: {why}", "warn")
+                        self.memory.event("safety", {"rule": "grasp_check", "why": why,
+                                                     "detail": self.grasp.last}, "warn")
+                        self.arm.pose("home")
+                        return {"ok": False, "reason": f"grasp check: {why}"}
+                    self.say(f"Grasp check: {why}")
             if target_xy is not None:
                 try:
                     tx, ty = float(target_xy[0]), float(target_xy[1])
@@ -309,9 +385,42 @@ class RobotController:
         finally:
             self.light.set("estop" if self.guard.estop else "stopped")
         self.holding = number if number is not None else -1
+        if self.keepout is not None and self.nav is not None:
+            self.keepout.picked(self.nav.pose(), target_xy or self._pose_point("pick_reach"))
         return {"ok": True, "reason": "picked"}
 
-    def do_place(self, platform=None, target_xy=None):
+    def _square_up(self, ok, target_xy, why, gc):
+        """The jaws grip a vertical vial square only where the forearm hangs vertical (ArmIK.vertical_reach).
+        If the centred vial is farther or nearer than that, drive the difference straight (through the vial
+        keep-out) and centre again. -> (ok, target_xy, reason)."""
+        r_v = self.ik.vertical_reach(float(self.ik.k["grasp_z_cm"]))
+        for _ in range(int(gc["max_repositions"])):
+            if not ok or r_v is None or abs(target_xy[0]) >= r_v:
+                break
+            want_y = (r_v * r_v - target_xy[0] ** 2) ** 0.5
+            dy = target_xy[1] - want_y
+            if abs(dy) <= gc["square_tolerance_cm"]:
+                break
+            d = self.cfg["drive"]
+            ms = int(1000.0 * abs(dy) / d["forward_cm_per_s"])
+            res = self.drive("forward" if dy > 0 else "back", ms, d["speed"], approach=True)
+            if not res.get("ok") or res.get("reason") not in ("time", "MOVE_DONE", "done"):
+                return False, target_xy, f"could not move {abs(dy):.1f} cm to square up ({res.get('reason')})"
+            self.grasp.moved.append(round(dy, 2))
+            ok, target_xy, why = self.grasp.centre(target_xy[0], want_y)
+        if ok and r_v is not None and abs(target_xy[0]) < r_v:
+            off = target_xy[1] - (r_v * r_v - target_xy[0] ** 2) ** 0.5
+            if abs(off) > gc["square_tolerance_cm"] + 0.3:
+                return False, target_xy, f"the vial stays {off:+.1f} cm off the square grasp reach"
+        return ok, target_xy, why
+
+    def _pose_point(self, pose):
+        x, y, _ = self.ik.forward(dict(zip(("base", "shoulder", "elbow"), self.cfg["arm"]["poses"][pose][:3])))
+        return (x, y)
+
+    def do_place(self, platform=None, target_xy=None, surface_z_cm=None):
+        """Set the held vial down at target_xy on a surface surface_z_cm above the robot's floor (default
+        arm.ik.place_z_cm, the raised plate; 0 = back on the desk). It is released 0.5 cm above the surface."""
         self.say(f"Placing bottle {self.holding} on platform {platform if platform is not None else '?'}")
         self.light.set("arm")
         try:
@@ -321,7 +430,8 @@ class RobotController:
             if target_xy is not None:
                 try:
                     tx, ty = float(target_xy[0]), float(target_xy[1])
-                    z = float(self.ik.k["grasp_z_cm"]) + 0.5
+                    surface = float(self.ik.k.get("place_z_cm", 0.0) if surface_z_cm is None else surface_z_cm)
+                    z = float(self.ik.k["grasp_z_cm"]) + surface + 0.5
                     dz = float(self.ik.k["approach_dz_cm"])
                     hover = self.ik.inverse(tx, ty, z + dz, g_closed)
                     reach = self.ik.inverse(tx, ty, z, g_closed)
@@ -351,6 +461,8 @@ class RobotController:
         finally:
             self.light.set("estop" if self.guard.estop else "stopped")
         self.holding = None
+        if self.keepout is not None and self.nav is not None:
+            self.keepout.placed(self.nav.pose(), target_xy or self._pose_point("place_reach"))
         return {"ok": True, "reason": "placed"}
 
     # ------------------------------------------------------------------ radar
@@ -426,6 +538,12 @@ class RobotController:
             "mode": self.mode, "estop": self.guard.estop, "estop_reason": self.guard.estop_reason,
             "dist_cm": self.sensors["dist_cm"], "battery_pct": self.sensors["batt_pct"],
             "battery_v": self.sensors["batt_v"], "comms_ok": self.sensors["comms_ok"],
+            "power_mode": self.cfg["battery"].get("mode", "battery"),
+            "supply_ok": (self.sensors["batt_v"] is None
+                          or self.sensors["batt_v"] >= float(self.cfg["battery"].get("supply_min_v", 17.0))),
+            "prox": self.sensors.get("prox"),
+            "edge": {"front": self.sensors.get("edge_front", False), "rear": self.sensors.get("edge_rear", False),
+                     "contact": self.sensors.get("contact", False)},
             "holding": self.holding, "moving": self.moving, "light": self.light.state,
             "light_rgb": [round(c, 2) for c in self.light.rgb], "arm": self.arm.snapshot(),
             "heading_deg": round(self.heading_deg % 360, 1),

@@ -357,7 +357,7 @@ export function drawMap() {
   }
 
   const wbMapData = state.wbMapData;
-  if (state.floorWbOn && wbMapData && wbMapData.nodes) {
+  if (state.S.simulated && state.floorWbOn && wbMapData && wbMapData.nodes) {
     const PLAT_Y = 80;
     const grid = wbMapData.grid || {};
     const orig = grid.origin_px || [wbMapData.width / 2, 0];
@@ -546,6 +546,7 @@ export function drawMap() {
     let wx = o.world_x;
     let wy = o.world_y;
     if (
+      state.S.simulated &&
       state.floorWbOn &&
       wbNodeById &&
       o.number != null &&

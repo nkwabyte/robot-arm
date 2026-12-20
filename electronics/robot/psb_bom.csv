@@ -1,0 +1,20 @@
+Qty,References,Value,Footprint,Notes
+2,"C1,C4",220uF 35V,CP_Radial_D8.0mm_P3.50mm,"Electrolytic, 8 x 11.5 mm, 3.5 mm pitch, >=35 V"
+1,C2,100nF,C_Disc_D5.0mm_W2.5mm_P5.00mm,"Ceramic disc/MLCC, 5 mm pitch, 50 V"
+5,D1-D5,1N5817,D_DO-41_SOD81_P10.16mm_Horizontal,"Schottky 1 A 20 V, DO-41"
+1,D6,"green, power on",LED_D5.0mm,5 mm green LED (about 2 mA from 20 V via R3)
+1,F1,5 A slow-blow 5x20,Fuseholder_Cylinder-5x20mm_Schurter_0031_8201_Horizontal_Open,"Schurter 0031.8201 open holder (or 5x20 PCB clips, 22.5 mm pitch) + T5A 5x20 slow-blow fuse"
+1,J1,20V IN,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal","Screw terminal, 5.08 mm, 2-pole (Phoenix MKDS 1,5/2 or clone)"
+1,J2,POWER SWITCH,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal","Screw terminal, 5.08 mm, 2-pole (Phoenix MKDS 1,5/2 or clone)"
+1,J3,to Buck1 5.1 V / 5 A,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal","Screw terminal, 5.08 mm, 2-pole (Phoenix MKDS 1,5/2 or clone)"
+1,J4,to Buck2 6.0 V / >= 8 A,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal","Screw terminal, 5.08 mm, 2-pole (Phoenix MKDS 1,5/2 or clone)"
+1,J5,to Buck3 7.4 V / >= 5 A,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal","Screw terminal, 5.08 mm, 2-pole (Phoenix MKDS 1,5/2 or clone)"
+1,J6,SENSOR P1,"TerminalBlock_Phoenix_PT-1,5-3-3.5-H_1x03_P3.50mm_Horizontal","Screw terminal, 3.5 mm, 3-pole (Phoenix PT 1,5/3 or clone)"
+1,J7,SENSOR P2,"TerminalBlock_Phoenix_PT-1,5-3-3.5-H_1x03_P3.50mm_Horizontal","Screw terminal, 3.5 mm, 3-pole (Phoenix PT 1,5/3 or clone)"
+1,J8,SENSOR P3,"TerminalBlock_Phoenix_PT-1,5-3-3.5-H_1x03_P3.50mm_Horizontal","Screw terminal, 3.5 mm, 3-pole (Phoenix PT 1,5/3 or clone)"
+1,J9,SENSOR P4,"TerminalBlock_Phoenix_PT-1,5-3-3.5-H_1x03_P3.50mm_Horizontal","Screw terminal, 3.5 mm, 3-pole (Phoenix PT 1,5/3 or clone)"
+1,J10,SENSOR P5,"TerminalBlock_Phoenix_PT-1,5-3-3.5-H_1x03_P3.50mm_Horizontal","Screw terminal, 3.5 mm, 3-pole (Phoenix PT 1,5/3 or clone)"
+1,J11,TO UNO,PinHeader_1x08_P2.54mm_Vertical,"Male pin header 1x8, 2.54 mm (Dupont to UNO)"
+1,R1,47k 1%,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,1/4 W metal film
+1,R2,10k 1%,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,1/4 W metal film
+1,R3,10k,R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal,1/4 W metal film

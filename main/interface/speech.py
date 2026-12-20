@@ -41,8 +41,10 @@ EVENT_PHRASES = {
     "home": "Home position reached",
     "mission_stopped": "Mission stopped",
     "low_battery": "Battery low",
+    "edge": "Table edge detected",
+    "supply_low": "Power supply low",
 }
-EVENT_MIN_GAP_S = {"obstacle": 6.0, "object_found": 4.0, "waiting": 20.0}
+EVENT_MIN_GAP_S = {"edge": 4.0, "obstacle": 6.0, "object_found": 4.0, "waiting": 20.0}
 
 
 class Speaker:
