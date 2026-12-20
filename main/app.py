@@ -121,6 +121,9 @@ class Robot:
             if not self.simulated:
                 self.vision.workbench = self.workbench      # vial mode: slots come from the map registration
         self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
+        self.feed.on_obs.append(self._keepout_observe)
+        if "wrist" in (getattr(camera, "sources", None) or {}):
+            self.ctrl.grab_wrist = self._grab_wrist
         self.mission = Mission(cfg, self.ctrl, self.feed, self.memory, self.registry, self.nav)
         self.mission.targeting = self.targeting
         self.mission.workbench = self.workbench
@@ -295,10 +298,42 @@ class Robot:
             p = self.arm.pca.pose()
             if p:
                 snap["sim_truth"] = {"robot": [p["x_cm"], p["y_cm"], p["heading_deg"]], "source": "webots"}
+                ev = self.arm.pca.vial_safety() if hasattr(self.arm.pca, "vial_safety") else None
+                if ev:
+                    snap["sim_truth"]["vial_safety"] = ev
+        snap["vial_keepout"] = self.ctrl.keepout.snapshot(self.nav.pose())
+        snap["grasp_check"] = self.ctrl.grasp.last
         snap["last_command"] = self.last_command
         snap["arm_ok"] = self.arm_ok
         snap["history"] = self.memory.history(5)
         return snap
+
+    def _keepout_observe(self, obs):
+        """Front-camera vials -> the controller's vial keep-out map. Frames taken while the wheels turn are
+        skipped: the odometry pose is only updated when a drive pulse ends."""
+        if obs.get("camera", "front") != "front" or self.ctrl.moving or time.time() - self.ctrl.last_motion_end < 0.4:
+            return
+        self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
+
+    def _grab_wrist(self, timeout=3.0):
+        """A wrist-camera frame captured after this call (the second fresh one, so no buffered frame)."""
+        prev = self.camera.active_name
+        self.camera.set_active("wrist")
+        try:
+            t, got, end = time.time(), 0, time.time() + timeout
+            while time.time() < end:
+                obs = self.feed.wait_newer(t, timeout=max(0.05, end - time.time()))
+                if obs is None:
+                    continue
+                t = obs["timestamp"]
+                if obs.get("camera") == "wrist":
+                    got += 1
+                    if got >= 2:
+                        return None if self.feed.frame is None else self.feed.frame.copy()
+            return None
+        finally:
+            if prev != "wrist":
+                self.camera.set_active(prev)
 
     def shutdown(self):
         self.mission.shutdown()

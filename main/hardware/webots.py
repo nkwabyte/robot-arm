@@ -67,6 +67,13 @@ class WebotsPCA:
         except Exception:
             return None
 
+    def vial_safety(self):
+        """Vial safety events from the simulation's monitor: [{t_s, event, vial, detail}] (simulation only)."""
+        try:
+            return json.loads(self._ask("SAFETY?")).get("events", [])
+        except Exception:
+            return None
+
     def close(self):
         try:
             self._sock.close()

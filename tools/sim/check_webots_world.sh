@@ -38,6 +38,18 @@ WB_PID=$!
 for _ in $(seq 60); do grep -q "fef_robot\] ready" /tmp/webots_bridge.log 2>/dev/null && break; sleep 1; done
 "$ROOT/.venv/bin/python" "$ROOT/tools/sim/webots_bridge_test.py" | grep -v "arm pose" || true
 pkill -P "$WB_PID" 2>/dev/null || true; kill "$WB_PID" 2>/dev/null || true; wait "$WB_PID" 2>/dev/null || true
+# arm test: pick a desk vial, carry it, place it on the plate (fresh simulation)
+"$ROOT/tools/sim/run_webots.sh" --headless > /tmp/webots_arm.log 2>&1 &
+WB_PID=$!
+for _ in $(seq 60); do grep -q "fef_robot\] ready" /tmp/webots_arm.log 2>/dev/null && break; sleep 1; done
+"$ROOT/.venv/bin/python" "$ROOT/tools/sim/webots_arm_test.py" | grep -v "^   " || true
+pkill -P "$WB_PID" 2>/dev/null || true; kill "$WB_PID" 2>/dev/null || true; wait "$WB_PID" 2>/dev/null || true
+# vial safety guards: the whole app against a fresh simulation (keep-out and wrist-camera grasp check)
+"$ROOT/tools/sim/run_webots.sh" --headless > /tmp/webots_guard.log 2>&1 &
+WB_PID=$!
+for _ in $(seq 60); do grep -q "fef_robot\] ready" /tmp/webots_guard.log 2>/dev/null && break; sleep 1; done
+"$ROOT/.venv/bin/python" "$ROOT/tools/sim/webots_guard_test.py" 2>&1 | grep -E "^(OK|FAIL)|webots_guard_test" | cut -c1-160 || true
+pkill -P "$WB_PID" 2>/dev/null || true; kill "$WB_PID" 2>/dev/null || true; wait "$WB_PID" 2>/dev/null || true
 if [[ "${1:-}" == "snapshot" ]]; then
   SNAPSHOT_OUT="$ROOT/docs/cad/webots_workbench.png" run_with snapshot realtime
   SNAPSHOT_OUT="$ROOT/docs/cad/webots_robot.png" SNAPSHOT_VIEW="0.5,0.02,1.17,0.0,0.5,0.86" run_with snapshot realtime

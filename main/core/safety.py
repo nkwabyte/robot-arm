@@ -102,6 +102,13 @@ class SafetyGuard:
                 if not (isinstance(xy, (list, tuple)) and len(xy) == 2):
                     return Verdict(False, "target_xy must be [x_cm, y_cm]")
                 a["target_xy"] = [float(xy[0]), float(xy[1])]
+            if t == "drop" and a.get("surface_z_cm") is not None:
+                try:
+                    a["surface_z_cm"] = float(a["surface_z_cm"])
+                except (TypeError, ValueError):
+                    return Verdict(False, "surface_z_cm must be a number")
+                if not 0.0 <= a["surface_z_cm"] <= 10.0:
+                    return Verdict(False, "surface_z_cm must be 0-10 cm (desk 0, raised plate 5.5)")
             return Verdict(True, "", a)
         return Verdict(False, f"unknown action type '{t}'")
 

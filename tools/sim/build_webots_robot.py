@@ -232,7 +232,7 @@ def main():
                         LinearMotor {{ name "jaw {side}" maxVelocity 0.03 maxForce {f(JAW_FORCE)} minPosition 0 maxPosition {f(JAW_TRAVEL)} }}
                         PositionSensor {{ name "jaw {side} sensor" }}
                       ]
-                      endPoint Solid {{
+                      endPoint DEF JAW_{side} Solid {{
                         translation {vec(*rel(c, el_o))}
                         name "jaw {side}"
                         contactMaterial "gripper"

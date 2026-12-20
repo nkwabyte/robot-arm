@@ -206,7 +206,7 @@ PROTO FefRobot [
                         LinearMotor { name "jaw L" maxVelocity 0.03 maxForce 8 minPosition 0 maxPosition 0.012 }
                         PositionSensor { name "jaw L sensor" }
                       ]
-                      endPoint Solid {
+                      endPoint DEF JAW_L Solid {
                         translation 0.127 0.023 0
                         name "jaw L"
                         contactMaterial "gripper"
@@ -225,7 +225,7 @@ PROTO FefRobot [
                         LinearMotor { name "jaw R" maxVelocity 0.03 maxForce 8 minPosition 0 maxPosition 0.012 }
                         PositionSensor { name "jaw R sensor" }
                       ]
-                      endPoint Solid {
+                      endPoint DEF JAW_R Solid {
                         translation 0.127 -0.023 0
                         name "jaw R"
                         contactMaterial "gripper"

@@ -660,6 +660,13 @@ class CameraSource:
             self.cap = None
         else:
             self.cap = self._open(src)
+            self._latest = None
+            if isinstance(src, str) and src.startswith(("http://", "https://")):
+                # network streams (Webots bridge, IP cameras) buffer every frame while nobody reads them: a reader
+                # thread keeps only the newest, so a camera switched in later never serves seconds-old frames
+                self._latest = {"frame": None, "n": 0, "served": 0, "cond": threading.Condition(), "run": True}
+                threading.Thread(target=self._pump, daemon=True, name="camera-pump").start()
+                return
             self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, int(c["width"]))
             self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, int(c["height"]))
             self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -684,14 +691,35 @@ class CameraSource:
                 return cv2.VideoCapture(int(m.group(1)), cv2.CAP_V4L2)
         return cv2.VideoCapture(s)
 
+    def _pump(self):
+        L = self._latest
+        while L["run"]:
+            ok, frame = self.cap.read()
+            if not ok:
+                time.sleep(0.05)
+                continue
+            with L["cond"]:
+                L["frame"], L["n"] = frame, L["n"] + 1
+                L["cond"].notify_all()
+
     def read(self):
         if self.images is not None:
             img = cv2.imread(str(self.images[self.i % len(self.images)]))
             self.i += 1
             return img is not None, img
+        if self._latest is not None:
+            L = self._latest
+            with L["cond"]:
+                L["cond"].wait_for(lambda: L["n"] > L["served"], timeout=2.0)
+                if L["frame"] is None:
+                    return False, None
+                L["served"] = L["n"]
+                return True, L["frame"].copy()
         return self.cap.read()
 
     def release(self):
+        if getattr(self, "_latest", None) is not None:
+            self._latest["run"] = False
         if self.cap is not None:
             self.cap.release()
 
@@ -735,6 +763,7 @@ class CameraManager:
 
     def read(self):
         with self._lock:
+            self.last_read_name = self.active_name          # which camera this frame came from
             return self.sources[self.active_name].read()
 
     def release(self):
@@ -777,6 +806,7 @@ class VisionWorker:
                     time.sleep(0.1)
                     continue
                 obs = self.vision.inspect(frame)
+                obs["camera"] = getattr(self.camera, "last_read_name", "front")
             except Exception as exc:                         # never let a bad frame kill the thread
                 self.errors += 1
                 print(f"[vision] frame error: {exc!r}")

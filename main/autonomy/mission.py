@@ -605,6 +605,11 @@ class Mission:
                 bx1, _, bx2, by2 = b["box"]
                 tx, ty = self.targeting.p2w.map((bx1 + bx2) / 2.0, float(by2))
                 if ty > 0:
+                    # the box's bottom edge is the vial's nearest point on the floor: the grasp axis is one radius
+                    # farther along the same line (aiming at the front edge pushes or tips the vial)
+                    r = float(self.cfg.get("vial_radius_cm", 1.4))
+                    dist = math.hypot(tx, ty)
+                    tx, ty = tx * (dist + r) / dist, ty * (dist + r) / dist
                     req["target_xy"] = [round(tx, 1), round(ty, 1)]
         res = self.ctrl.request(req, "auto")
         self.attempts[n] += 1

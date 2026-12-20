@@ -129,6 +129,9 @@ check("forward refused at the edge", refused == "edge", f"'{refused}'")
 back = link.drive(-d["speed"], -d["speed"], 800)
 check("reverse allowed at the edge", back == "time", f"'{back}'")
 
+ev = pca.vial_safety()
+check("vial safety", ev == [], "no vial touched, pushed, tipped or dropped" if ev == [] else
+      "; ".join(f"{e['event']} vial {e['vial']} at {e['t_s']} s: {e['detail']}" for e in (ev or [{"event": "NO ANSWER", "vial": 0, "t_s": 0, "detail": ""}])))
 link.close()
 pca.close()
 print("webots_bridge_test:", "ALL OK" if ok_all else "PROBLEMS")

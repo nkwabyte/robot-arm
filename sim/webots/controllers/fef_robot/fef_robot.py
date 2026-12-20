@@ -5,6 +5,13 @@
             The app connects with its normal ArduinoLink using the port "socket://127.0.0.1:5760".
   TCP 5761  virtual PCA9685: "SRV <channel> <angle>" (servo degrees, as the app writes them) -> "ok".
             "POSE?" -> true robot pose {x_cm, y_cm, heading_deg} in the workbench frame (simulation only).
+            "VIAL? <n>" -> true vial position {x_cm, y_cm, z_cm above the desk, tilt_deg} (simulation only).
+            "SAFETY?" -> vial safety events since the start or the last "SAFETY RESET" (simulation only, see below).
+            "VIAL PUT <n> <x_cm> <y_cm> [desk|plate]" -> stand vial n upright there (simulation only, for tests).
+
+Vial safety monitor: every vial is watched for being touched by anything but the gripper jaws (robot body, arm,
+another vial), pushed while standing, tipped, or dropped. Each event is logged ("VIAL SAFETY ...") and kept for
+"SAFETY?"; the sim tests fail on any. The real vials hold hazardous chemicals, so these are treated as accidents.
   HTTP 8765 cameras as MJPEG streams: /front.mjpg, /wrist.mjpg (and single frames /front.jpg, /wrist.jpg).
 
 Ports: FEF_ARDUINO_PORT, FEF_SERVO_PORT, FEF_CAMERA_PORT. Servo degrees -> joint angles use config.json
@@ -338,8 +345,118 @@ class Uno:
 
 
 uno = Uno()
+truth_lock = threading.Lock()
+vial_truth = {}                                      # "n" -> {x_cm, y_cm, z_cm, tilt_deg} (simulation only, for checks)
+vial_nodes = {str(n): robot.getFromDef(f"VIAL_{n}") for n in range(1, 13)}
+vial_nodes = {k: v for k, v in vial_nodes.items() if v is not None}
+
+
+# --- vial safety monitor -------------------------------------------------------------------------------------
+VIAL_R, VIAL_H = 0.014, 0.072
+JAW_HALF = (0.023, 0.003, 0.006)            # jaw pad half extents in its own frame (46 x 6 x 12 mm)
+JAW_MARGIN = 0.003
+PUSH_LIMIT_M = 0.003                         # a standing vial may not slide more than 3 mm unless the jaws hold it
+JAW_SHOVE_LIMIT_M = 0.010                    # ... or 10 mm while the jaws close on it (centring)
+TIP_LIMIT_DEG = 10.0
+DROP_SPEED = 0.6                             # m/s downward = fell more than ~2 cm (placing releases from 0.5 cm)
+SURFACES_Z = (0.7505, 0.805)                 # desk top and plate top (world z of a standing vial's base)
+SAFETY_PERIOD_MS = 32
+jaw_nodes = [me.getFromProtoDef(n) for n in ("JAW_L", "JAW_R")]
+jaw_nodes = [n for n in jaw_nodes if n is not None]
+safety_events = []                           # dicts, newest last
+_vstate = {}                                 # vial -> {"rest": (x, y, z) or None, "flags": set()}
+for _n in vial_nodes.values():
+    _n.enableContactPointsTracking(SAFETY_PERIOD_MS, False)
+
+
+def _local(pt, node):
+    p, R = node.getPosition(), node.getOrientation()
+    d = (pt[0] - p[0], pt[1] - p[1], pt[2] - p[2])
+    return (R[0] * d[0] + R[3] * d[1] + R[6] * d[2], R[1] * d[0] + R[4] * d[1] + R[7] * d[2],
+            R[2] * d[0] + R[5] * d[1] + R[8] * d[2])
+
+
+def _on_jaw(pt):
+    for j in jaw_nodes:
+        lx, ly, lz = _local(pt, j)
+        if abs(lx) <= JAW_HALF[0] + JAW_MARGIN and abs(ly) <= JAW_HALF[1] + JAW_MARGIN and abs(lz) <= JAW_HALF[2] + JAW_MARGIN:
+            return True
+    return False
+
+
+def _toucher(pt, me_key):
+    for k, node in vial_nodes.items():
+        if k != me_key:
+            lx, ly, lz = _local(pt, node)
+            if math.hypot(lx, ly) <= VIAL_R + 0.002 and -0.002 <= lz <= VIAL_H + 0.002:
+                return f"vial {k}"
+    return "robot" if math.dist(pt, me.getPosition()) < 0.6 else "something"
+
+
+def _event(kind, vial, detail):
+    st = _vstate[vial]
+    if kind in st["flags"]:                  # one event of each kind per vial until it is set down again
+        return
+    st["flags"].add(kind)
+    e = {"t_s": round(t_ms / 1000, 2), "event": kind, "vial": int(vial), "detail": detail}
+    with truth_lock:
+        safety_events.append(e)
+    log(f"VIAL SAFETY {kind}: vial {vial} {detail}")
+
+
+def check_vial_safety():
+    for k, node in vial_nodes.items():
+        st = _vstate.setdefault(k, {"rest": None, "flags": set()})
+        if st.get("skip"):
+            st["skip"] -= 1
+            continue
+        p, R = node.getPosition(), node.getOrientation()
+        tilt = math.degrees(math.acos(max(-1.0, min(1.0, R[8]))))
+        vel = node.getVelocity()
+        speed = math.sqrt(sum(v * v for v in vel[:3]))
+        gripped = False
+        for cp in node.getContactPoints(False):
+            pt = cp.getPoint()
+            lz = _local(pt, node)[2]
+            if lz < 0.002 or min(abs(pt[2] - z) for z in SURFACES_Z) < 0.0015:
+                continue                                                 # its base, or resting on the desk/plate
+            if _on_jaw(pt):
+                gripped = True
+                continue
+            _event("TOUCHED", k, f"by {_toucher(pt, k)} at {lz * 1000:.0f} mm up the vial, "
+                                 f"point ({pt[0] * 100:.1f}, {pt[1] * 100:.1f}) cm")
+        if tilt > TIP_LIMIT_DEG:
+            _event("TIPPED", k, f"tilted {tilt:.0f} deg at ({p[0] * 100:.1f}, {p[1] * 100:.1f}) cm")
+        if vel[2] < -DROP_SPEED:
+            _event("DROPPED", k, f"falling at {-vel[2]:.2f} m/s from {(p[2] - 0.75) * 100:.1f} cm")
+        if p[2] < 0.70:
+            _event("FELL OFF", k, f"below the desk top at ({p[0] * 100:.1f}, {p[1] * 100:.1f}) cm")
+        on_surface = min(abs(p[2] - z) for z in SURFACES_Z) < 0.002
+        if st["rest"] is None:
+            if on_surface and speed < 0.003 and tilt < 3.0 and not gripped:
+                st["rest"] = (p[0], p[1], p[2])                          # standing still: new reference
+                st["flags"].clear()
+        else:
+            if abs(p[2] - st["rest"][2]) > 0.004:                         # lifted (or fell): wait until it stands again
+                st["rest"] = None
+                continue
+            slid = math.hypot(p[0] - st["rest"][0], p[1] - st["rest"][1])
+            if slid > (JAW_SHOVE_LIMIT_M if gripped else PUSH_LIMIT_M):
+                _event("PUSHED", k, f"slid {slid * 1000:.0f} mm along the {'plate' if p[2] > 0.78 else 'desk'}"
+                                    f"{' by the closing jaws' if gripped else ''}")
+
+
+def update_vial_truth():
+    out = {}
+    for k, node in vial_nodes.items():
+        p, R = node.getPosition(), node.getOrientation()
+        out[k] = {"x_cm": round(p[0] * 100, 2), "y_cm": round(p[1] * 100, 2), "z_cm": round((p[2] - 0.75) * 100, 2),
+                  "tilt_deg": round(math.degrees(math.acos(max(-1.0, min(1.0, R[8])))), 1)}
+    with truth_lock:
+        vial_truth.update(out)
 servo_lock = threading.Lock()
 servo_queue = []
+vial_puts = []                                       # (vial, x, y, z) requested by "VIAL PUT", applied in the main loop
 frames = {}                                          # camera name -> latest JPEG bytes
 frames_cond = threading.Condition()
 
@@ -377,6 +494,26 @@ class ServoHandler(socketserver.StreamRequestHandler):
                     self.wfile.write(b"err BAD_ARGS\n")
             elif p[0].upper() == "POSE?":
                 self.wfile.write((json.dumps(true_pose()) + "\n").encode())
+            elif p[0].upper() == "SAFETY?":
+                with truth_lock:
+                    ev = list(safety_events)
+                self.wfile.write((json.dumps({"events": ev, "monitored": len(vial_nodes)}) + "\n").encode())
+            elif p[0].upper() == "SAFETY" and len(p) == 2 and p[1].upper() == "RESET":
+                with truth_lock:
+                    safety_events.clear()
+                self.wfile.write(b"ok\n")
+            elif p[0].upper() == "VIAL" and len(p) >= 5 and p[1].upper() == "PUT" and p[2] in vial_nodes:
+                try:
+                    z = SURFACES_Z[1] if len(p) > 5 and p[5].lower() == "plate" else SURFACES_Z[0]
+                    with servo_lock:
+                        vial_puts.append((p[2], float(p[3]) / 100, float(p[4]) / 100, z))
+                    self.wfile.write(b"ok\n")
+                except ValueError:
+                    self.wfile.write(b"err BAD_ARGS\n")
+            elif p[0].upper() == "VIAL?" and len(p) == 2:
+                with truth_lock:
+                    v = vial_truth.get(p[1])
+                self.wfile.write((json.dumps(v) + "\n").encode())
             else:
                 self.wfile.write(b"err UNKNOWN\n")
 
@@ -455,9 +592,20 @@ while robot.step(dt) != -1:
     t_ms += dt
     with servo_lock:
         q, servo_queue[:] = list(servo_queue), []
+        puts, vial_puts[:] = list(vial_puts), []
     for ch, deg in q:
         set_servo(ch, deg)
+    for k, x, y, z in puts:
+        node = vial_nodes[k]
+        node.getField("translation").setSFVec3f([x, y, z])
+        node.getField("rotation").setSFRotation([0, 0, 1, 0])
+        node.resetPhysics()
+        _vstate[k] = {"rest": None, "flags": set(), "skip": 4}        # positions update on the next steps
     uno.tick(t_ms)
+    if t_ms % SAFETY_PERIOD_MS == 0:
+        check_vial_safety()
+    if t_ms % 96 == 0:
+        update_vial_truth()
     if t_ms >= next_cam:
         next_cam = t_ms + cam_period
         new = {}

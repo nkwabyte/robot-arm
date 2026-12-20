@@ -72,6 +72,8 @@ def test_arm_synchronized_proportional_interpolation():
 
     cfg = load_config()
     cfg["arm"]["step_delay_s"] = 0.0
+    cfg["arm"]["poses"]["home"] = [90, 110, 150, 60]          # fixed start pose for the step count below
+    cfg["arm"]["limits"].update(shoulder=[10, 175], elbow=[10, 170])
     pca = RecordingPCA()
     arm = ArmController(cfg, pca)
     arm.start()

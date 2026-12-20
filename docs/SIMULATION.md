@@ -14,7 +14,7 @@ Decision D24 in [HARDWARE_BUILD.md](HARDWARE_BUILD.md): the full robot and workb
 | 2 | Workbench world: desk, metal top, raised spot-map plate, radiator, 12 vials with physics | **Done 2026-12-20** |
 | 3 | Robot model: chassis, 4 wheel motors, arm joints, gripper, cameras, P1–P4 edge sensors, P5, HC-SR04 | **Done 2026-12-20** |
 | 4 | Webots backend: `run.py --webots` (camera frames into the real pipeline, commands out to motors and servos) | **Done 2026-12-20** |
-| 5 | Missions: desk → plate pick-and-place, and clearing vials off the plate. **Blocked on the arm calibration** (see below) | Next |
+| 5 | Missions: desk → plate pick-and-place, and clearing vials off the plate. Arm poses now derived from the model (see below); one scripted pick → carry → place passes | Next |
 | 6 | Checks (reach onto the plate, edge stops, tipping) and a demo video | — |
 
 ## Files
@@ -34,6 +34,9 @@ Decision D24 in [HARDWARE_BUILD.md](HARDWARE_BUILD.md): the full robot and workb
 | `main/hardware/webots.py` | App side of the bridge: config overrides, `WebotsPCA`, the front-camera floor calibration |
 | `tools/sim/run_webots.sh` | Rebuild and open the world in Webots (real time); `--headless` for tests |
 | `tools/sim/webots_bridge_test.py` | Drives the live simulation with the app's own `ArduinoLink`, `ArmController`, `CameraManager` |
+| `tools/sim/webots_guard_test.py` | The whole app in-process against the simulation: the vial keep-out stops drives short of vials the sonar misses; the wrist-camera grasp check centres on off-target vials and abandons a far-off one |
+| `tools/sim/webots_vial_safety_test.py` | Stress test: drives at a standing vial (straight and off-centre) and grasps vials placed off the IK target; prints a grasp-error map |
+| `tools/sim/webots_arm_test.py` | Picks vial 4 off the desk with the app's `ArmIK` / `ArmController`, carries it round the grid and places it on the plate (true pose and vial position from the simulation; `-v` traces the driving) |
 | `sim/webots/controllers/robot_check/` | Robot self-test (runs as the robot, with supervisor rights to read its true pose) |
 | `sim/webots/controllers/snapshot/` | Supervisor that saves the 3D view (`SNAPSHOT_VIEW` = eye and target point) |
 | `tools/sim/check_webots_world.sh` | Rebuild robot + world, run all checks (`snapshot` argument also refreshes both pictures above) |
@@ -140,17 +143,112 @@ How the hardware is modelled in the bridge:
   - the vial YOLO pipeline runs at about 14.5 fps
   - at the desk edge the app's safety layer refuses forward and turns with its normal messages
 
-### Finding: the config arm poses don't fit the modelled arm
+### Arm poses derived from the model (2026-12-20)
 
-The servo poses in `config.json → arm.poses` and the `arm.ik` offsets/signs are still placeholders (`ik.py`: "MEASURE these on the real arm"). On the Fusion arm they give:
+The `config.json` arm values were placeholders (`home` stretched the arm in front of the front camera, `pick_reach` folded the upper arm into the chassis, `base_height_cm` 12 against 19.7 on the model). They are now taken from the Fusion arm, so the simulation and the real robot use the same numbers:
 
-![Config arm poses on the modelled arm](cad/webots_arm_poses.jpg)
+| Value | Was | Now | From the model |
+|---|---|---|---|
+| `ik.base_height_cm` | 12 | **19.74** | shoulder pivot height above the floor (197.4 mm) |
+| `ik.shoulder_fwd_cm` / `upper_arm_cm` / `forearm_cm` | 3 / 10.5 / 15 | same | shoulder 30 mm ahead of the base axis; pivots 105 mm apart; 150 mm elbow pivot → fingertips |
+| `ik.shoulder` offset / sign | 90 / −1 | **110 / −1** | servo 110° = upper arm vertical (the build pose); 20° = folded back, 170° = 60° below level |
+| `ik.elbow` offset / sign | 160 / −1 | **180 / −1** | servo 90° = forearm level with the upper arm vertical (build pose); the forearm hangs straight down at the pick |
+| `limits.shoulder` / `limits.elbow` | 20–175 / 20–160 | **15–170 / 10–170** | joint ranges the model clears without hitting the chassis |
+| `ik.grasp_z_cm` | 3 | **3.2** | the jaw pads' centre on a 58 mm vial (below the cap) |
+| `ik.place_z_cm` | — | **5.5** | new: height of the place surface (the plate top) above the desk. `do_place` adds it to the grasp height |
+| `look_pose` | 90/100/120/35 | **90/20/90/35** | arm upright, out of the front camera's view |
 
-- `home` stretches the arm forward and down, right in front of the front camera.
-- `pick_reach` (shoulder 175°) folds the upper arm back into the chassis.
-- `arm.ik.base_height_cm` is 12, but the shoulder pivot on the model is at 19.7 cm. `shoulder_fwd_cm` (3), `upper_arm_cm` (10.5) and `forearm_cm` (15) match the model.
+Servo poses (base, shoulder, elbow, gripper):
 
-Steps 5–6 need poses that work on this arm. They can come from the real arm's calibration (`tools/calibrate_arm.py`), or from the model until the arm is built.
+| Pose | Servos | What it is |
+|---|---|---|
+| `home` | 90, 20, 90, 60 | upper arm back, forearm level: out of the camera's view |
+| `carry` | 90, 50, 30, 100 | upper arm 60° up, forearm hanging: vial held 10.6 cm off the desk, close to the robot |
+| `pick_ready` | 90, 85, 68, 35 | open, 6 cm above the grasp point |
+| `pick_reach` | 90, 118, 98, 35 | jaws round a desk vial 13.4 cm ahead of the base axis, forearm vertical |
+| `place_ready` | 90, 59, 50, 100 | vial 4 cm above the plate |
+| `place_reach` | 90, 85, 65, 100 | vial base on the plate, 12.5 cm ahead of the base axis |
+
+![Model-derived arm poses](cad/webots_arm_poses.jpg)
+
+All six clear the chassis and the bumper. In `carry` the front camera sees the whole desk and plate edge.
+
+`tools/sim/webots_arm_test.py` runs the full sequence through the app's IK (as `do_pick` / `do_place` with a target point). Result: **ALL OK**.
+- The robot stopped with the vial 13.6 cm ahead and 3.6 cm to the side; the base yaw (75°) took up the side offset.
+- The vial lifted to 10.6 cm with 3° tilt and stayed held while the robot drove 70 cm round the grid.
+- The robot's front stopped 1 cm short of the plate edge. The vial was placed 4.5 cm in from the edge, standing (tilt 0.1°) on the plate top at 5.5 cm.
+
+Open item: with the arm folded back in the new `home`, turns on the spot in the bridge test dropped from 90° to 65° per second (the config expects 85°). Not looked into yet; the weight moving backwards is the likely cause.
+
+What this means for the real robot:
+- The arm must be assembled at the build pose (upper arm vertical, forearm level) with the shoulder servo at 110° and the elbow at 90°. Otherwise re-measure the offsets with `tools/calibrate_arm.py`.
+- The robot can place only about 5 cm in from the plate's front edge: the bumper meets the plate edge (the plate is 5 cm above the desk, and the bumper reaches 5.2 cm). Placing on the spot-map nodes round the column needs the robot at the column's notch, not at the front edge. That is a step 5 mission question.
+- With the forearm vertical, the arm wants the vial centre 13.4 cm ahead of the base axis. The ultrasonic face is then 8.6 cm from the vial front, close to `mission.pick_distance_cm` (9), so that value was left alone. The IK covers the 0.4 cm difference.
+
+## Vial safety (2026-12-20)
+
+The real vials hold hazardous chemicals, so any vial that is touched, pushed, tipped or dropped counts as an accident in the simulation.
+
+**Monitor.** `fef_robot` watches all 12 vials every 32 ms:
+- **TOUCHED:** contact from anything other than the gripper jaws, i.e. the robot body, the arm or another vial. Jaw contacts are told apart by geometry, because Webots reports every contact against the whole robot.
+- **PUSHED:** a standing vial slides more than 3 mm, or more than 10 mm while the jaws close on it.
+- **TIPPED:** a vial tilts more than 10°.
+- **DROPPED:** a vial falls faster than 0.6 m/s.
+- **FELL OFF:** a vial ends up below the desk top.
+
+Events are logged, readable with `SAFETY?` on port 5761, and shown in the app's `sim_truth.vial_safety`. The bridge test and the arm test fail on any event.
+
+**Findings** (`tools/sim/webots_vial_safety_test.py`):
+
+| Risk | Result | Status |
+|---|---|---|
+| Driving into a vial | The HC-SR04 stopped the robot 4 cm short of a vial dead ahead. With the vial 3, 6, 9 or 12 cm off the centre line, the robot drove into it every time, pushing it and at 9 cm tipping it. The sonar cone covers only the middle of the 21 cm bumper, and P5 is inductive, so it does not see glass | **Guarded:** vial keep-out (below) |
+| Grasp aim error | Clean pick only within about ±6 mm sideways and −6 / +3 mm along the arm. Outside that the jaws shove or tip the vial: they hold the top 4 cm of the vial (the jaw carrier stops the cap 6 mm short), above its 2.6 cm centre of mass | **Guarded:** wrist-camera grasp check (below) |
+| Pick aimed at the vial's front edge | `mission._s_pick` aimed the IK at the box's bottom-centre, the vial's nearest floor point, 1.4 cm short of its axis. That error was in the HIT/MISS row | **Fixed:** the target is moved out by `mission.vial_radius_cm` (1.4) |
+| Carrying over other vials | The held vial's base rides at 10.6 cm; vial tops are at 7.2 cm | Clear |
+| `do_place` on the desk | It always added the plate height (5.5 cm), so a vial set back on the desk fell 6 cm and tipped | **Fixed:** `do_place(surface_z_cm=…)` / `drop` action field (desk 0, default `arm.ik.place_z_cm`) |
+
+### Guard 1: vial keep-out (`main/autonomy/keepout.py`, config `safety.vial_keepout`)
+
+**The map.** Each front-camera frame taken while the wheels are still feeds a vial map in the odometry frame. Each position is the box bottom-centre through the floor homography, moved one radius out to the vial's axis.
+- Both vials and "unknown object" detections count. In Webots the embedder demoted the two nearest vials to unknown objects, and a safety map must not drop them.
+- A new sighting blocks after 2 hits.
+- Vials stay mapped when they leave the camera's view, which ends about 13 cm ahead of the bumper. They are dropped after 20 in-view frames without a sighting, or when picked.
+
+**The check.** Every drive, whether a mission pulse, a manual command or a final approach, goes through `RobotController.drive()`. There the motion is swept in 0.25 cm or 1° steps against the 21.4 × 21.4 cm footprint, grown by the vial radius plus a 3 cm clearance. Ramp-down overrun is added: 1.5 cm or 5°.
+- A drive that would come too close is shortened to stop before the vial, or refused as an obstacle, which sends the mission to its detour logic.
+- If a vial is already inside the clearance, only moves away from it are allowed.
+
+**Webots result.** Vials stood 6 and 9 cm off the centre line were mapped within 1.3 cm of their true position. A 40 cm forward drive stopped with the bumper 3.6 and 4.2 cm short of them. The same drive without the guard hit them.
+
+**Consequence for missions.** The vial grid has 25 cm centres, and a 21.4 cm robot plus 2 × 4.4 cm of clearance needs 30.2 cm. So the robot cannot drive between two vials. Only vials on the outside of the group can be approached: the front row from the front, the outer columns from the side, the back row from behind. The two middle vials, 6 and 7, become reachable once a neighbour is gone. Step 5 must order its picks that way, or the grid needs about 31 cm spacing.
+
+### Guard 2: wrist-camera grasp check (`main/autonomy/grasp_check.py`, config `arm.grasp_check`)
+
+The wrist camera sits under the forearm and looks down only while the forearm is level. In the pick pose the forearm hangs straight down, so the check adds a look step before the descent. `do_pick` (IK and pose fallback alike):
+1. Holds the forearm level with the camera straight above the target (`ArmIK.look_above`, camera 7.4 cm along the forearm and 2.85 cm below it, from the Fusion model).
+2. Finds the vial cap, a dark disc of the expected size, in the wrist image and converts its pixel offset to cm (pinhole model; the camera height is known from the arm pose).
+3. Moves the target onto the cap and looks again, until it is within 3 mm.
+4. Squares up: the jaws grip a vertical vial square only at 13.4 cm from the base axis, where the forearm hangs vertical (`ArmIK.vertical_reach`); each cm off adds about 4° of tilt. If the vial is more than 5 mm off that reach, the robot drives the difference (through the keep-out, with the approach stop limit) and looks again.
+
+The pick is abandoned with the jaws open in any of these cases:
+- the cap is not found
+- the vial is more than 3 cm from where it was expected
+- it will not centre
+- it cannot be squared up
+
+`required: true` means a real robot without a wrist camera refuses to pick. The 2D `--simulate` link is exempt.
+
+**Webots result.** The vial was stood off the IK target by errors that knocked it over in the stress test: (+0.6, +0.6), (−0.8, −1.0), (0, −1.4) and (+1.0, +1.0) cm. Every time, the check centred to within 1 mm, squared up with 1–2 short drives, picked cleanly and set the vial back down. A vial 4 cm off was abandoned without the jaws closing. The safety monitor recorded no event in any run.
+
+Simulator detail: network camera streams (`http://…`) now go through a newest-frame reader thread. The Webots MJPEG streams buffered seconds of video while unread, so the wrist camera served stale frames right after a camera switch. USB cameras are unchanged.
+
+**Still open (hardware or real-robot work):**
+- `cameras.wrist.enabled` is `false` in `config.json`, so with `grasp_check.required` the real robot refuses every pick until the wrist camera is fitted and enabled.
+- The cap detector expects a dark cap (HSV value ≤ 90) on the brighter desk. Check it with the real vials and the real wrist camera.
+- Check the image directions: `u_sign` / `v_sign`.
+- The keep-out only knows what the front camera has detected. Two corner distance sensors (VL53L0X) would give a second, independent layer.
+- The bumper (top 5.2 cm) and the outriggers (top 6.2 cm) reach above the plate's underside (5.0 cm), so driving right up to the plate pushes it. Nothing detects the plate edge yet.
 
 ## Updating after lab measurements
 

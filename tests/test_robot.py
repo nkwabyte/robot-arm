@@ -195,13 +195,14 @@ def test_real_slot_photos_are_slots():
     assert seen >= 0.9 * len(_real("slots"))
 
 
-def test_shoulder_can_reach_175():
-    from main.hardware.arm import ArmController
+def test_pick_reach_within_limits():
+    """Every configured pose is reachable as written (no joint clamped by the limits)."""
+    from main.hardware.arm import ArmController, JOINTS
     from main.hardware.pca9685 import NullPCA9685
     from main.core.settings import load_config
     cfg = load_config()
     arm = ArmController(cfg, NullPCA9685())
     arm.step_delay = 0
-    arm.set_joint("shoulder", 175)
-    assert arm.angles["shoulder"] == 175
-    assert cfg["arm"]["poses"]["pick_reach"][1] == 175
+    for name, pose in cfg["arm"]["poses"].items():
+        arm.pose(name)
+        assert [arm.angles[j] for j in JOINTS] == [float(a) for a in pose], name
