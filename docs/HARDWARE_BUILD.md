@@ -197,6 +197,8 @@ Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/
 | D24 | 2026-12-20 | **3D simulation in Webots** (R2027a, macOS arm64; installed 2026-12-20 from the GitHub release, sha256 verified; the app is only ad-hoc signed, so it got a one-app Gatekeeper exception by removing its quarantine flag), plugged in where the 2D `SimWorld` sits so the real vision, mission, IK and safety code drives it | Free, runs on the Mac, ready-made camera / distance / proximity sensors and wheeled-robot physics; MuJoCo (better grip physics, plainer) and Gazebo/Isaac (poor Mac support / needs NVIDIA) considered. Progress and files: [SIMULATION.md](SIMULATION.md). Workbench world, robot model and the `run.py --webots` hardware bridge done 2026-12-20. The sim front-camera mount (deck 2 front edge, 20° down) is an assumption until the camera is fitted |
 | D25 | 2026-12-20 | **Arm IK and poses derived from the Fusion arm model** into `config.json` (base height 19.74 cm; shoulder servo 110° and elbow 90° = build pose; new `ik.place_z_cm` 5.5 for the raised plate); the earlier placeholder values are no longer used | The placeholders put `home` in front of the camera and `pick_reach` into the chassis. Checked in Webots: pick → carry → place onto the plate passes ([SIMULATION.md](SIMULATION.md)). The real arm must be assembled at the build pose with those servo angles, or re-calibrated with `tools/calibrate_arm.py` |
 | D26 | 2026-12-20 | **Vial safety guards in the app:** a vial keep-out that shortens or refuses any drive coming within 3 cm of a vial seen by the front camera (`safety.vial_keepout`), and a wrist-camera grasp check that centres on the cap and squares up before the jaws close (`arm.grasp_check`, `required: true`) | The vials hold hazardous chemicals. In Webots the HC-SR04 missed vials 3 cm or more off the centre line and the robot drove into them, and the jaws tipped vials when off by more than about 6 mm. With the guards, no vial was touched in any test ([SIMULATION.md](SIMULATION.md)). The real robot now needs the wrist camera enabled to pick; corner ToF sensors are a possible second layer |
+| D27 | 2026-12-20 | **Turn speed:** `drive.turn_speed` 140 → 172 (PWM), and force-dependent slip (0.02) on the wheels in Webots | With the model-derived `home` the sim robot turned at 65°/s, not the configured 85°/s. Cause: the near-square skid-steer chassis scrubs; only weight far forward (the old placeholder arm pose) let it reach 85–90°/s, and ODE made that an on/off switch. With wheel slip the rate follows the arm smoothly (78–98°/s across poses), and 172 gives 85°/s at `home`. Both values still need measuring on the real robot; the 0.08 N·m datasheet TT torque may be too weak to turn well ([SIMULATION.md](SIMULATION.md)) |
+| D28 | 2026-12-20 | **Finish (v9):** stock TT wheel model, softened deck/bumper/outrigger edges, rounded arm links with horn caps, lab white + charcoal + teal colours; bumper kept plain (no lettering); edge sensors kept 2 mm above the desk | Looks only, no fit or clearance change (§14.0h). The edge sensors can't be raised: their range is 4 mm. The sim export now carries each part's placement (`tools/sim/fusion_export_robot.py` + `import_fusion_robot.py`) |
 
 ## 8. Open Items
 
@@ -626,6 +628,24 @@ The raised plate carries the spot map (`data/assets/workbench-format-engraved.pn
 `wb_w` and `col_y` are formulas; type a number over them if the lab measurement doesn't follow. Not modelled:
 the hoist, the drum's lifting shackles. No clashes. **Measure in the lab:** all the parameters above,
 especially the radiator base and column sizes and where the column sits relative to the vial plate.
+
+### 14.0h Finish and wheels — v9 (2026-12-20)
+
+Looks only: no part moved and no clearance changed (checked by re-importing into Webots: no existing body moved more than 0.6 mm; all simulation checks pass).
+
+| Part | Change | Print file (`cad/stl/`) |
+|---|---|---|
+| Wheels | Modelled as the stock 65 × 26 mm TT wheel: yellow 6-spoke hub (spokes at the outer face, centre cap, 5.4 mm D bore with a 3.7 mm flat, boss toward the motor) and a black tyre with a staggered block tread and a centre groove. One component, four placements | Bought, not printed |
+| Decks 1 and 2 | 1 mm round on the top outer edge, 0.5 mm chamfer on the bottom edge (prints cleanly on the bed). Corners stay at 6 mm: an 8 mm round would leave under 1 mm of wall at deck 1's outrigger bolt holes (±96, ±46) | `deck1.stl`, `deck2.stl` (re-exported) |
+| Front bumper | 1 mm round on the long front edges; front face left plain. No pattern: its middle is the 1.2 mm window P5 senses through | `bumper.stl` (re-exported) |
+| Sensor outriggers | 3 mm round on the tall outer corners, 1.2 mm on the top edges and 1 mm on most other edges (73 of 100; the rest are short edges where two rounds meet). Holes untouched; volume 11.6 → 11.5 cm³ | `sensor_outrigger_A_FL_RR.stl`, `sensor_outrigger_B_FR_RL.stl` (re-exported) |
+| Arm | Link plates rounded to a full radius (12.5 mm) round each pivot; forearm's gripper end 3 mm. 4 cosmetic horn caps Ø 20 × 2 mm on the outside of the shoulder and elbow | `servo_horn_cap.stl` (print 4, glue on; optional) |
+| Electronics and motor boxes | Placeholder blocks rounded so they read as cased parts: 4 mm (power bank, Arduino, servo buck, TT motors), 2–3.6 mm (Pi, small boards, ultrasonic), 1.5 mm (the MG996R servos). Outer sizes unchanged, so no clearance changes | Not printed |
+| Colours | Lab white (decks, bumper), charcoal #3A3D40 (brackets, outriggers, arm adapter, camera cradle), teal #0E8C8C (horn caps); arm links satin aluminium; electronics keep their own colours | Filament choice |
+
+Edge sensors P1–P4 stay with their face 2 mm above the desk. They are 4 mm inductive sensors (§5), so raising them toward the wheel centre would put the desk out of range and the robot would see an edge everywhere.
+
+The Fusion `robot` file is saved with these changes (2026-12-20).
 
 ### 14.1 Problem found: the two rear 25GA-370 motors don't fit side by side — resolved by D19 (option C)
 

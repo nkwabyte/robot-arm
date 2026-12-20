@@ -335,7 +335,7 @@
     27.5,
     52.0
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 6.651
   },
   {
@@ -353,7 +353,7 @@
     -13.5,
     52.0
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 6.651
   },
   {
@@ -371,7 +371,7 @@
     -13.5,
     52.0
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 6.651
   },
   {
@@ -389,7 +389,7 @@
     27.5,
     52.0
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 6.651
   },
   {
@@ -407,7 +407,7 @@
     13.0,
     52.0
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 3.596
   },
   {
@@ -425,8 +425,8 @@
     80.0,
     52.0
    ],
-   "appearance": "Plastic - Matte (Yellow)",
-   "volume_cm3": 27.255
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 27.128
   },
   {
    "comp": "Deck 2 (upper) - printable",
@@ -444,7 +444,7 @@
     119.0
    ],
    "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 74.241
+   "volume_cm3": 74.041
   },
   {
    "comp": "Standoffs M3",
@@ -453,12 +453,12 @@
    "visible": true,
    "min": [
     72.0,
-    43.0,
+    43.01,
     56.0
    ],
    "max": [
     78.0,
-    49.0,
+    48.99,
     110.0
    ],
    "appearance": "Steel - Satin",
@@ -471,12 +471,12 @@
    "visible": true,
    "min": [
     72.0,
-    -49.0,
+    -48.99,
     56.0
    ],
    "max": [
     78.0,
-    -43.0,
+    -43.01,
     110.0
    ],
    "appearance": "Steel - Satin",
@@ -489,12 +489,12 @@
    "visible": true,
    "min": [
     -78.0,
-    43.0,
+    43.01,
     56.0
    ],
    "max": [
     -72.0,
-    49.0,
+    48.99,
     110.0
    ],
    "appearance": "Steel - Satin",
@@ -507,12 +507,12 @@
    "visible": true,
    "min": [
     -78.0,
-    -49.0,
+    -48.99,
     56.0
    ],
    "max": [
     -72.0,
-    -43.0,
+    -43.01,
     110.0
    ],
    "appearance": "Steel - Satin",
@@ -525,12 +525,12 @@
    "visible": true,
    "min": [
     57.0,
-    43.0,
+    43.01,
     56.0
    ],
    "max": [
     63.0,
-    49.0,
+    48.99,
     110.0
    ],
    "appearance": "Steel - Satin",
@@ -543,88 +543,16 @@
    "visible": true,
    "min": [
     57.0,
-    -49.0,
+    -48.99,
     56.0
    ],
    "max": [
     63.0,
-    -43.0,
+    -43.01,
     110.0
    ],
    "appearance": "Steel - Satin",
    "volume_cm3": 1.527
-  },
-  {
-   "comp": "Wheels (65 x 26 assumed)",
-   "occ": "Wheels (65 x 26 assumed):1",
-   "body": "Wheels (65 x 26 assumed) 1",
-   "visible": true,
-   "min": [
-    33.5,
-    54.0,
-    0.0
-   ],
-   "max": [
-    98.5,
-    80.0,
-    65.0
-   ],
-   "appearance": "Rubber - Soft",
-   "volume_cm3": 86.276
-  },
-  {
-   "comp": "Wheels (65 x 26 assumed)",
-   "occ": "Wheels (65 x 26 assumed):1",
-   "body": "Wheels (65 x 26 assumed) 2",
-   "visible": true,
-   "min": [
-    33.5,
-    -80.0,
-    0.0
-   ],
-   "max": [
-    98.5,
-    -54.0,
-    65.0
-   ],
-   "appearance": "Rubber - Soft",
-   "volume_cm3": 86.276
-  },
-  {
-   "comp": "Wheels (65 x 26 assumed)",
-   "occ": "Wheels (65 x 26 assumed):1",
-   "body": "Wheels (65 x 26 assumed) 3",
-   "visible": true,
-   "min": [
-    -98.5,
-    54.0,
-    0.0
-   ],
-   "max": [
-    -33.5,
-    80.0,
-    65.0
-   ],
-   "appearance": "Rubber - Soft",
-   "volume_cm3": 86.276
-  },
-  {
-   "comp": "Wheels (65 x 26 assumed)",
-   "occ": "Wheels (65 x 26 assumed):1",
-   "body": "Wheels (65 x 26 assumed) 4",
-   "visible": true,
-   "min": [
-    -98.5,
-    -80.0,
-    0.0
-   ],
-   "max": [
-    -33.5,
-    -54.0,
-    65.0
-   ],
-   "appearance": "Rubber - Soft",
-   "volume_cm3": 86.276
   },
   {
    "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
@@ -642,7 +570,7 @@
     51.0
    ],
    "appearance": "Plastic - Matte (Yellow)",
-   "volume_cm3": 58.275
+   "volume_cm3": 56.582
   },
   {
    "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
@@ -660,7 +588,7 @@
     51.0
    ],
    "appearance": "Plastic - Matte (Yellow)",
-   "volume_cm3": 58.275
+   "volume_cm3": 56.582
   },
   {
    "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
@@ -678,7 +606,7 @@
     51.0
    ],
    "appearance": "Plastic - Matte (Yellow)",
-   "volume_cm3": 58.275
+   "volume_cm3": 56.582
   },
   {
    "comp": "Motors TT (M1 FL, M2 RL, M3 RR, M4 FR)",
@@ -696,7 +624,7 @@
     51.0
    ],
    "appearance": "Plastic - Matte (Yellow)",
-   "volume_cm3": 58.275
+   "volume_cm3": 56.582
   },
   {
    "comp": "Power bank Nobis 90 W",
@@ -714,7 +642,7 @@
     84.6
    ],
    "appearance": "Paint - Enamel Glossy (Dark Grey)",
-   "volume_cm3": 274.274
+   "volume_cm3": 271.124
   },
   {
    "comp": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
@@ -732,7 +660,7 @@
     110.0
    ],
    "appearance": "Plastic - Glossy (Blue)",
-   "volume_cm3": 12.642
+   "volume_cm3": 12.244
   },
   {
    "comp": "Buck1 5.1 V (Pi) + Buck3 7.4 V (motors), under deck 2",
@@ -750,7 +678,7 @@
     110.0
    ],
    "appearance": "Plastic - Glossy (Blue)",
-   "volume_cm3": 12.642
+   "volume_cm3": 12.244
   },
   {
    "comp": "PD trigger + fuse + switch + GND block (deck 1 front)",
@@ -768,7 +696,7 @@
     71.0
    ],
    "appearance": "Plastic - Matte (Black)",
-   "volume_cm3": 8.1
+   "volume_cm3": 7.732
   },
   {
    "comp": "Buck2 6 V 8 A (servos, under deck 2)",
@@ -786,7 +714,7 @@
     110.0
    ],
    "appearance": "Plastic - Glossy (Blue)",
-   "volume_cm3": 67.32
+   "volume_cm3": 65.579
   },
   {
    "comp": "PCA9685 (under deck 2, turned across)",
@@ -804,7 +732,7 @@
     110.0
    ],
    "appearance": "Plastic - Glossy (Blue)",
-   "volume_cm3": 23.25
+   "volume_cm3": 22.638
   },
   {
    "comp": "Raspberry Pi 5",
@@ -822,7 +750,7 @@
     139.0
    ],
    "appearance": "Plastic - Glossy (Green)",
-   "volume_cm3": 95.2
+   "volume_cm3": 93.471
   },
   {
    "comp": "Arduino UNO + HW-130",
@@ -840,7 +768,7 @@
     149.0
    ],
    "appearance": "Plastic - Glossy (Blue)",
-   "volume_cm3": 109.71
+   "volume_cm3": 107.708
   },
   {
    "comp": "Arm adapter (printable)",
@@ -857,7 +785,7 @@
     41.0,
     145.5
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 35.942
   },
   {
@@ -879,24 +807,6 @@
    "volume_cm3": 30.513
   },
   {
-   "comp": "Arm envelope (old placeholder, replaced by Arm 1-3)",
-   "occ": "Arm envelope (old placeholder, replaced by Arm 1-3):1",
-   "body": "Arm above the base servo (envelope)",
-   "visible": false,
-   "min": [
-    22.0,
-    -40.0,
-    161.9
-   ],
-   "max": [
-    102.0,
-    40.0,
-    206.9
-   ],
-   "appearance": "Steel - Satin",
-   "volume_cm3": 226.195
-  },
-  {
    "comp": "Wrist camera cradle (printable; under the gripper)",
    "occ": "Wrist camera cradle (printable; under the gripper):1",
    "body": "Wrist camera cradle (printable; shown beside the arm, real position depends on the arm)",
@@ -911,7 +821,7 @@
     16.5,
     286.39
    ],
-   "appearance": "Steel - Satin",
+   "appearance": "FEF charcoal (matte)",
    "volume_cm3": 6.739
   },
   {
@@ -1020,7 +930,7 @@
     81.0
    ],
    "appearance": "Plastic - Glossy (Blue)",
-   "volume_cm3": 9.9
+   "volume_cm3": 9.65
   },
   {
    "comp": "Sensor outriggers x4 (printable)",
@@ -1037,8 +947,8 @@
     107.0,
     62.0
    ],
-   "appearance": "Steel - Satin",
-   "volume_cm3": 11.695
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.489
   },
   {
    "comp": "Sensor outriggers x4 (printable)",
@@ -1055,8 +965,8 @@
     107.0,
     62.0
    ],
-   "appearance": "Steel - Satin",
-   "volume_cm3": 11.695
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.489
   },
   {
    "comp": "Sensor outriggers x4 (printable)",
@@ -1073,8 +983,8 @@
     -30.0,
     62.0
    ],
-   "appearance": "Steel - Satin",
-   "volume_cm3": 11.695
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.489
   },
   {
    "comp": "Sensor outriggers x4 (printable)",
@@ -1091,8 +1001,8 @@
     -30.0,
     62.0
    ],
-   "appearance": "Steel - Satin",
-   "volume_cm3": 11.695
+   "appearance": "FEF charcoal (matte)",
+   "volume_cm3": 11.473
   },
   {
    "comp": "Arm 1 - turntable + shoulder servo",
@@ -1101,12 +1011,12 @@
    "visible": true,
    "min": [
     30.0,
-    -32.0,
+    -31.99,
     162.9
    ],
    "max": [
     94.0,
-    32.0,
+    31.99,
     166.9
    ],
    "appearance": "Aluminum - Satin",
@@ -1128,7 +1038,7 @@
     207.6
    ],
    "appearance": "Plastic - Matte (Black)",
-   "volume_cm3": 30.468
+   "volume_cm3": 30.282
   },
   {
    "comp": "Arm 2 - upper arm (L1 = 105 mm)",
@@ -1146,7 +1056,7 @@
     315.4
    ],
    "appearance": "Aluminum - Satin",
-   "volume_cm3": 9.916
+   "volume_cm3": 9.514
   },
   {
    "comp": "Arm 2 - upper arm (L1 = 105 mm)",
@@ -1164,7 +1074,7 @@
     315.4
    ],
    "appearance": "Aluminum - Satin",
-   "volume_cm3": 9.916
+   "volume_cm3": 9.514
   },
   {
    "comp": "Arm 2 - upper arm (L1 = 105 mm)",
@@ -1200,7 +1110,43 @@
     312.6
    ],
    "appearance": "Plastic - Matte (Black)",
-   "volume_cm3": 30.468
+   "volume_cm3": 30.282
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Shoulder horn cap L",
+   "visible": true,
+   "min": [
+    82.0,
+    26.0,
+    187.4
+   ],
+   "max": [
+    101.99,
+    28.0,
+    207.4
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
+   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "body": "Shoulder horn cap R",
+   "visible": true,
+   "min": [
+    82.0,
+    -28.0,
+    187.4
+   ],
+   "max": [
+    101.99,
+    -26.0,
+    207.4
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
   },
   {
    "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
@@ -1218,7 +1164,7 @@
     315.4
    ],
    "appearance": "Aluminum - Satin",
-   "volume_cm3": 6.323
+   "volume_cm3": 6.11
   },
   {
    "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
@@ -1236,7 +1182,7 @@
     315.4
    ],
    "appearance": "Aluminum - Satin",
-   "volume_cm3": 6.323
+   "volume_cm3": 6.11
   },
   {
    "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
@@ -1272,7 +1218,7 @@
     327.4
    ],
    "appearance": "Plastic - Matte (Black)",
-   "volume_cm3": 30.468
+   "volume_cm3": 30.282
   },
   {
    "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
@@ -1329,6 +1275,42 @@
    "volume_cm3": 3.312
   },
   {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Elbow horn cap L",
+   "visible": true,
+   "min": [
+    82.0,
+    30.0,
+    292.41
+   ],
+   "max": [
+    102.0,
+    32.0,
+    312.39
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
+   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "body": "Elbow horn cap R",
+   "visible": true,
+   "min": [
+    82.0,
+    -32.0,
+    292.41
+   ],
+   "max": [
+    102.0,
+    -30.0,
+    312.39
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 0.628
+  },
+  {
    "comp": "Deck 1 (lower) - printable",
    "occ": "Deck 1 (lower) - printable:2",
    "body": "Deck 1 (lower) - printable",
@@ -1344,7 +1326,295 @@
     85.0
    ],
    "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 87.147
+   "volume_cm3": 86.971
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:5",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    33.5,
+    54.0,
+    0.0
+   ],
+   "max": [
+    98.5,
+    80.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:5",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    40.0,
+    55.5,
+    6.5
+   ],
+   "max": [
+    92.0,
+    78.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:9",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    -98.5,
+    54.0,
+    0.0
+   ],
+   "max": [
+    -33.5,
+    80.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:9",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    -92.0,
+    55.5,
+    6.5
+   ],
+   "max": [
+    -40.0,
+    78.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:10",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    -98.5,
+    -80.0,
+    0.0
+   ],
+   "max": [
+    -33.5,
+    -54.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:10",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    -92.0,
+    -78.5,
+    6.5
+   ],
+   "max": [
+    -40.0,
+    -55.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:11",
+   "body": "Tyre",
+   "visible": true,
+   "min": [
+    33.5,
+    -80.0,
+    0.0
+   ],
+   "max": [
+    98.5,
+    -54.0,
+    65.0
+   ],
+   "appearance": "Rubber - Soft",
+   "volume_cm3": 27.732
+  },
+  {
+   "comp": "Wheels - TT 65x26 stock",
+   "occ": "Wheels - TT 65x26 stock:11",
+   "body": "Hub",
+   "visible": true,
+   "min": [
+    40.0,
+    -78.5,
+    6.5
+   ],
+   "max": [
+    92.0,
+    -55.5,
+    58.5
+   ],
+   "appearance": "Plastic - Glossy (Yellow)",
+   "volume_cm3": 18.693
+  },
+  {
+   "comp": "Enclosure lid (printable)",
+   "occ": "Enclosure lid (printable):1",
+   "body": "Enclosure lid",
+   "visible": true,
+   "min": [
+    -100.0,
+    -50.0,
+    119.0
+   ],
+   "max": [
+    22.2,
+    50.0,
+    160.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 42.506
+  },
+  {
+   "comp": "Enclosure vent grille (teal, printable)",
+   "occ": "Enclosure vent grille (teal, printable):1",
+   "body": "Lid vent grille",
+   "visible": true,
+   "min": [
+    -91.8,
+    -35.8,
+    158.0
+   ],
+   "max": [
+    -44.2,
+    35.8,
+    160.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.128
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt side left",
+   "visible": true,
+   "min": [
+    -86.0,
+    41.5,
+    56.1
+   ],
+   "max": [
+    86.0,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 12.685
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt side right",
+   "visible": true,
+   "min": [
+    -86.0,
+    -51.2,
+    56.1
+   ],
+   "max": [
+    86.0,
+    -41.5,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 12.685
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt front",
+   "visible": true,
+   "min": [
+    86.0,
+    -51.2,
+    62.5
+   ],
+   "max": [
+    101.2,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 8.398
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt rear",
+   "visible": true,
+   "min": [
+    -101.2,
+    -51.2,
+    62.5
+   ],
+   "max": [
+    -86.0,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 9.459
+  },
+  {
+   "comp": "Enclosure louvres (teal, printable)",
+   "occ": "Enclosure louvres (teal, printable):1",
+   "body": "Louvre left",
+   "visible": true,
+   "min": [
+    -62.0,
+    48.4,
+    68.0
+   ],
+   "max": [
+    22.0,
+    51.2,
+    102.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.717
+  },
+  {
+   "comp": "Enclosure louvres (teal, printable)",
+   "occ": "Enclosure louvres (teal, printable):1",
+   "body": "Louvre right",
+   "visible": true,
+   "min": [
+    -62.0,
+    -51.2,
+    68.0
+   ],
+   "max": [
+    22.0,
+    -48.4,
+    102.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.717
   }
  ],
  "joints": [

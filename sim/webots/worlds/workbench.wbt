@@ -16,7 +16,7 @@ WorldInfo {
   contactProperties [
     ContactProperties { material1 "vial" material2 "desk" coulombFriction [ 0.6 ] bounce 0.05 softCFM 0.0001 }
     ContactProperties { material1 "vial" material2 "vial" coulombFriction [ 0.4 ] bounce 0.05 }
-    ContactProperties { material1 "wheel" material2 "desk" coulombFriction [ 0.7 ] bounce 0 softCFM 0.00001 }
+    ContactProperties { material1 "wheel" material2 "desk" coulombFriction [ 0.7 ] bounce 0 softCFM 0.00001 forceDependentSlip [ 0.02 ] }
     ContactProperties { material1 "gripper" material2 "vial" coulombFriction [ 1.2 ] bounce 0 softCFM 0.0001 }
   ]
 }

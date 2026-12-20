@@ -30,12 +30,15 @@ MASS_G = {
     "Wheels": 30, "Motors TT": 30, "Power bank": 400, "Buck1": 25, "PD trigger": 30, "Buck2": 40,
     "PCA9685": 10, "Raspberry Pi 5": 60, "Arduino UNO": 60, "Arm adapter": 40, "MG996R base servo": 55,
     "Wrist camera cradle": 15, "Edge sensors": 25, "Column sensor": 25, "Ultrasonic": 9, "Sensor outriggers": 15,
-    # arm bodies, by body name
+    # wheel and arm bodies, by body name (a stock TT wheel is ~30 g: tyre + hub)
+    "Tyre": 18, "Hub": 12, "Shoulder horn cap": 2, "Elbow horn cap": 2,
     "Turntable": 15, "Shoulder servo": 55, "Upper arm plate": 12, "Upper arm tie": 5, "Elbow servo": 55,
     "Forearm plate": 12, "Forearm base plate": 10, "Gripper servo": 55, "Jaw carrier": 8, "Jaw": 6,
+    # enclosure (PETG volume x 1.27 g/cm3, plus its magnets): lid 42 cm3, panels 9-13 cm3, inserts 4-5 cm3
+    "Enclosure lid": 58, "Lid vent grille": 5, "Skirt side": 17, "Skirt front": 12, "Skirt rear": 13, "Louvre": 6,
 }
 WHEEL_R, WHEEL_W = 0.0325, 0.026
-TT_MAX_VEL, TT_MAX_TORQUE = 21.0, 0.15          # TT 1:48: ~200 rpm; 0.15 N·m (not the 0.08 stall) so skid-steer turns reach drive.turn_deg_per_s
+TT_MAX_VEL, TT_MAX_TORQUE = 21.0, 0.15          # TT 1:48: ~200 rpm; 0.15 N·m (not the 0.08 stall): at 0.08 the skid-steer scrub stalls turns at ~50 deg/s
 SERVO_MAX_VEL, SERVO_MAX_TORQUE = 6.2, 1.0      # MG996R: 0.17 s/60°, ~10 kg·cm
 JAW_TRAVEL, JAW_FORCE, JAW_MASS = 0.012, 8.0, 0.04   # each jaw slides in up to 12 mm (40 -> 16 mm gap)
 FRONT_CAM_MM, FRONT_CAM_TILT_DEG = (99.0, 0.0, 132.0), 20.0   # ASSUMED mount: front edge of deck 2, tilted down
@@ -47,6 +50,9 @@ APPEAR = {
     "Plastic - Glossy (Blue)": "PBRAppearance { baseColor 0.15 0.2 0.55 roughness 0.3 metalness 0 }",
     "Plastic - Glossy (Green)": "PBRAppearance { baseColor 0.2 0.55 0.25 roughness 0.3 metalness 0 }",
     "Paint - Enamel Glossy (Dark Grey)": "PBRAppearance { baseColor 0.2 0.2 0.21 roughness 0.3 metalness 0 }",
+    "Plastic - Glossy (Yellow)": "PBRAppearance { baseColor 0.96 0.72 0.12 roughness 0.3 metalness 0 }",
+    "FEF teal (matte)": "PBRAppearance { baseColor 0.055 0.55 0.55 roughness 0.6 metalness 0 }",
+    "FEF charcoal (matte)": "PBRAppearance { baseColor 0.23 0.24 0.25 roughness 0.6 metalness 0 }",
     "Rubber - Soft": "PBRAppearance { baseColor 0.04 0.04 0.04 roughness 0.95 metalness 0 }",
     "Steel - Satin": "PBRAppearance { baseColor 0.6 0.6 0.6 roughness 0.35 metalness 1 }",
     "Aluminum - Satin": "PBRAppearance { baseColor 0.85 0.85 0.85 roughness 0.35 metalness 1 }",
@@ -157,18 +163,24 @@ def main():
     lim = J["Base (yaw)"].get("limits_deg") or [-80, 80]
     rel = lambda a, b: [(x - y) / 1000 for x, y in zip(a, b)]  # noqa: E731
 
-    # chassis collision: decks, bumper, outriggers, power bank, adapter, base servo
+    # chassis collision: decks, bumper, outriggers, power bank, adapter, base servo, enclosure
     ch_bound = [box(p["min"], p["max"], (0, 0, 0)) for p in parts["chassis"]
                 if any(p["comp"].startswith(k) for k in ("Deck", "Front bumper", "Sensor outriggers", "Power bank",
-                                                           "Arm adapter", "MG996R base servo", "Motors TT"))]
+                                                           "Arm adapter", "MG996R base servo", "Motors TT", "Enclosure"))]
     ch_phys, m_ch = physics(parts["chassis"], (0, 0, 0))
 
-    # wheels (one mesh each), motors M1 FL, M2 RL, M3 RR, M4 FR
+    # wheels (tyre + hub meshes per corner), motors M1 FL, M2 RL, M3 RR, M4 FR
     wheels = []
     names = {(1, 1): "M1 FL", (-1, 1): "M2 RL", (-1, -1): "M3 RR", (1, -1): "M4 FR"}
+    corner = {}
     for w in parts["wheel"]:
-        c = [(a + b) / 2 for a, b in zip(w["min"], w["max"])]
-        key = (1 if c[0] > 0 else -1, 1 if c[1] > 0 else -1)
+        cx, cy = (w["min"][0] + w["max"][0]) / 2, (w["min"][1] + w["max"][1]) / 2
+        corner.setdefault((1 if cx > 0 else -1, 1 if cy > 0 else -1), []).append(w)
+    for key, ws in sorted(corner.items()):
+        lo = [min(w["min"][i] for w in ws) for i in range(3)]
+        hi = [max(w["max"][i] for w in ws) for i in range(3)]
+        c = [(a + b) / 2 for a, b in zip(lo, hi)]
+        w = {"mass_g": sum(p["mass_g"] for p in ws)}
         nm = names[key]
         tag = nm.split()[0]
         wheels.append(f"""      HingeJoint {{
@@ -182,7 +194,7 @@ def main():
           name "wheel {nm}"
           contactMaterial "wheel"
           children [
-        {meshes([w], c)}
+        {meshes(ws, c)}
           ]
           boundingObject Pose {{ rotation 1 0 0 1.5708 children [ Cylinder {{ height {f(WHEEL_W)} radius {f(WHEEL_R)} subdivision 32 }} ] }}
           physics Physics {{ density -1 mass {f(w["mass_g"] / 1000 + 0.0)} }}

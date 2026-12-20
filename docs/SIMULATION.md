@@ -27,7 +27,9 @@ Decision D24 in [HARDWARE_BUILD.md](HARDWARE_BUILD.md): the full robot and workb
 | `sim/webots/worlds/textures/` | `spot_map.jpg` (the engraved map over dark cast steel, mapped onto the plate's top face) and `vial_label_1…12.png` |
 | `sim/webots/controllers/world_check/` | Headless supervisor: vials settle on the desk, then a drop test on pink spots 1, 3, 6, 9, 11 round the column cut-out |
 | `data/sim/robot_geometry.json` | Export from the Fusion "robot" file: user parameters, every body's bounding box (model mm: x forward, y left, z up; origin = chassis centre on the ground), appearance, and the arm joints |
-| `data/sim/robot_meshes_index.json`, `sim/webots/protos/meshes/` | One binary STL per visible body (56, model mm), exported from Fusion, and which body each belongs to |
+| `data/sim/robot_meshes_index.json`, `sim/webots/protos/meshes/` | One binary STL per visible body (64, model mm), exported from Fusion, and which body each belongs to |
+| `tools/sim/fusion_export_robot.py` | Fusion script: every visible body as STL (in its component frame) plus the matrix to the model frame, to `/tmp/robot_stl/` |
+| `tools/sim/import_fusion_robot.py` | Moves those STLs into the model frame and rewrites the mesh index and the body list in `robot_geometry.json` (parameters and joints kept) |
 | `tools/sim/build_webots_robot.py` | Generates the robot PROTO from those. **Generated — don't edit `FefRobot.proto` by hand.** Masses, motor limits and sensor specs are constants at the top |
 | `sim/webots/protos/FefRobot.proto` | The robot (`DEF ROBOT FefRobot` in the world, controller `fef_robot`) |
 | `sim/webots/controllers/fef_robot/` | The robot's controller = the hardware bridge (virtual UNO, virtual PCA9685, camera streams), see below |
@@ -72,7 +74,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 
 | Device (Webots name) | Model | Notes |
 |---|---|---|
-| `M1`…`M4` + `M1 sensor`… | TT motor, 1:48 | max 21 rad/s (~200 rpm), 0.15 N·m. Raised from the 0.08 N·m datasheet stall torque: with 0.08 the skid-steer scrub stalled the wheels and the robot turned at 52°/s instead of the configured 85°/s |
+| `M1`…`M4` + `M1 sensor`… | TT motor, 1:48 | max 21 rad/s (~200 rpm), 0.15 N·m. Raised from the 0.08 N·m datasheet stall torque: at 0.08 the skid-steer scrub stalls the wheels and turns drop to about 50°/s, unevenly left and right |
 | `base`, `shoulder`, `elbow` + `… sensor` | MG996R | max 6.2 rad/s (0.17 s/60°), 1.0 N·m |
 | `jaw L`, `jaw R` + `… sensor` | Gripper servo, modelled as two sliders | 0 = open (40 mm gap), 12 mm = closed to 16 mm; 8 N each. **Simplification**: the real gripper is one servo |
 | `cam front` | ESP32-S3-CAM (OV5640), 640×480, 60° | **Mount ASSUMED** (not in the Fusion model): front edge of deck 2, 132 mm up, tilted 20° down |
@@ -81,10 +83,11 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 | `P5 COL` | M12 NPN proximity, forward | Same, 20 mm range |
 | `HC-SR04` | Ultrasonic, forward | Sonar, 2–400 cm, reads cm, 15° aperture, 5 rays |
 
-- **Visuals:** the Fusion meshes with their Fusion colours. The wrist camera cradle's STL comes out of Fusion without its rigid-joint placement, so the generator moves any mesh whose extent doesn't match its Fusion bounding box back onto it.
+- **Visuals:** the Fusion meshes with their Fusion colours (lab white, charcoal and teal since v9). Fusion writes each STL in its component frame; the export carries the placement matrix, which the import applies. The wrist camera cradle is modelled beside the arm in Fusion, so it keeps its stored box and the generator moves its mesh onto it.
+- **Wheels:** each wheel is a tyre and a hub mesh on one hinge (30 g together); collision is still a 65 × 26 mm cylinder.
 - **Collision:** boxes from each part's bounding box (decks, bumper, outriggers, power bank, adapter, base servo, motors; each arm link's parts). Wheels are cylinders.
 - **Mass:** estimates per part, total 1.74 kg (the Fusion tipping check used 1.82 kg including a 30 g vial and a heavier arm estimate). The power bank, 400 g, dominates.
-- **Contact:** wheel rubber on the desk, friction 0.7, stiff contact (softCFM 1e-5); gripper on vial glass, friction 1.2 (ASSUMED). Direction-dependent (asymmetric) wheel friction was tried for the skid-steer scrub and stopped turning completely, so it isn't used.
+- **Contact:** wheel rubber on the desk, friction 0.7, force-dependent slip 0.02 m/s per N, stiff contact (softCFM 1e-5); gripper on vial glass, friction 1.2 (ASSUMED). Direction-dependent (asymmetric) wheel friction was tried for the skid-steer scrub and stopped turning completely, so it isn't used.
 - **Desk collision:** one seamless box from the front edge to the start of the column notch, overlapping strips round the notch. The first version was all 13 mm strips; an edge-sensor ray landing on a seam read "no desk" and caused false edge stops.
 - **Joint angles vs `main/hardware/ik.py`:** base = −geometric base angle, shoulder = 90° − geometric shoulder, elbow = geometric elbow − 90°. Step 4 maps servo degrees through `config.json → arm.ik` offsets and signs to these.
 - **Start pose:** centre of the desk, 450 mm from the front edge, facing the vials (`ROBOT_START` in `build_webots_world.py`).
@@ -97,7 +100,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 - **Robot self-test** (`/tmp/robot_check.txt`), all OK:
   - Rests on its four wheels, level (tilt 0.00°). The edge sensors read 2 mm to the desk; the HC-SR04 sees the first vial row at 90 cm.
   - Straight drive, 2 s at 8 rad/s: 523 mm (520 ideal), heading drift −0.1°.
-  - Turn in place, 1.5 s at ±6 rad/s: 161°, the centre wanders 110 mm. Skid steering scrubs, as on the real robot.
+  - Turn in place, 1.5 s at ±6 rad/s: 168°, the centre wanders 94 mm. Skid steering scrubs, as on the real robot.
   - Arm: base +30°, shoulder +40°, elbow −20° all reached within 0.1°; the chassis stays level (the arm doesn't tip it).
   - Jaws close 10 mm each and reopen.
   - Desk edge: creeping toward the front edge at ~10 cm/s, the first edge sensor to see "no desk" stops the robot with the front wheels still 24 mm from the edge.
@@ -133,8 +136,8 @@ How the hardware is modelled in the bridge:
 
 `tools/sim/webots_bridge_test.py`, all OK:
 - **UNO:** answers as firmware 2.1; the proximity mask from config (31) is applied and all four edge sensors read metal.
-- **Drive:** `drive.speed` for 1.5 s gives 20.8 cm (config: 21.0). `turn_speed` for 1 s gives 90.5° right and 90.5° left (config: 85°/s); the centre wanders 9 cm while turning.
-- **Short pulses** (the app's 250 ms `forward` / `turn right`): 3.3 cm against 3.5 cm dead-reckoned, 20.5° against 21.2°.
+- **Drive:** `drive.speed` for 1.5 s gives 20.7 cm (config: 21.0). `turn_speed` (172) for 1 s with the arm at `home` gives 85.0° right and 85.3° left (config: 85°/s); the centre wanders 6 cm while turning.
+- **Short pulses** (the app's 250 ms `forward` / `turn right`): 3.3 cm against 3.5 cm dead-reckoned; turns 19.1° against 21.2° (the wheels' spin-up costs about 2° per pulse).
 - **Cameras:** both stream at 15–16 fps. The front camera model matches the image to about 1 px (ten vial caps checked).
 - **Table edge:** driving at the front edge stops with `EDGE` (robot centre 9.4 cm from the edge, front wheels about 3 cm from it). Forward is then refused with `EDGE`; reverse is allowed.
 - **`run.py --webots`:**
@@ -178,7 +181,32 @@ All six clear the chassis and the bumper. In `carry` the front camera sees the w
 - The vial lifted to 10.6 cm with 3° tilt and stayed held while the robot drove 70 cm round the grid.
 - The robot's front stopped 1 cm short of the plate edge. The vial was placed 4.5 cm in from the edge, standing (tilt 0.1°) on the plate top at 5.5 cm.
 
-Open item: with the arm folded back in the new `home`, turns on the spot in the bridge test dropped from 90° to 65° per second (the config expects 85°). Not looked into yet; the weight moving backwards is the likely cause.
+### Turn speed and the arm pose (2026-12-20)
+
+With the new `home` the robot turned on the spot at 65°/s instead of the configured 85°/s. Measured in Webots, turning 1 s each way with the arm held in different poses:
+
+- **Not the motors:** all four wheels spun at the commanded speed, and four times the motor torque changed nothing.
+- **Not the height of the arm:** what decided it was how far the centre of mass sits ahead of the chassis centre. Below about 32 mm ahead (`home`, `carry`, `look`, arm folded) it turned at 64–66°/s; above about 34 mm (arm reaching forward, like the old placeholder `home`) at 86–91°/s, with nothing in between.
+- **Why:** the chassis is nearly square (13.4 cm track, 13.2 cm wheelbase), so in a skid-steer turn every wheel has to scrub sideways. Weight far forward lightens the rear wheels and they scrub easily. ODE's friction model (a "pyramid", capped separately in two directions) turned that into an on/off switch.
+
+The fix:
+- **Wheel slip** (`WHEEL_FDS` in `tools/sim/build_webots_world.py`): force-dependent slip 0.02 m/s per N on the wheel–desk contact. The tyres creep under side load as rubber does, and the turn rate now changes smoothly with the arm pose. Straight driving is unchanged (20.7 cm in 1.5 s).
+- **`drive.turn_speed` 140 → 172** (PWM): turns with the arm at `home` are back at 85°/s, matching `drive.turn_deg_per_s`.
+
+| Arm pose | Turn rate at `turn_speed` 172 |
+|---|---|
+| `home` | 85°/s |
+| `look` | 84°/s |
+| `carry` | 81°/s |
+| forearm folded down (110, 20) | 78°/s |
+| `pick_ready` | 94°/s |
+| arm reaching forward (70, 90) | 98°/s |
+
+So a dead-reckoned turn can be off by up to about 10% when the arm isn't at `home`; the mission's camera checks correct this. If that ever matters, a per-pose rate (or a gyro) would remove it.
+
+What this means for the real robot:
+- `turn_speed` and `turn_deg_per_s` are still placeholders. Measure the pivot rate with the arm at `home` (`tools/hardware/wiring_test.py`) and expect it to change with the arm pose there too.
+- The datasheet TT torque (0.08 N·m) may not be enough: in the sim it stalls turns at about 50°/s, unevenly left and right. If the real robot turns slowly or lopsidedly on the desk, that's the likely cause (motor voltage from the HW-130 shield, or wheel grip).
 
 What this means for the real robot:
 - The arm must be assembled at the build pose (upper arm vertical, forearm level) with the shoulder servo at 110° and the elbow at 90°. Otherwise re-measure the offsets with `tools/calibrate_arm.py`.
@@ -253,7 +281,7 @@ Simulator detail: network camera streams (`http://…`) now go through a newest-
 ## Updating after lab measurements
 
 Change the parameters in the Fusion "Workbench" or "robot" file, then:
-1. Re-export `data/sim/workbench_geometry.json` and/or `data/sim/robot_geometry.json` + the robot STLs (Fusion scripts: user parameters, body bounding boxes, joints; one STL per visible body).
+1. Re-export `data/sim/workbench_geometry.json` (Fusion script) and/or the robot: run `tools/sim/fusion_export_robot.py` in Fusion, then `.venv/bin/python tools/sim/import_fusion_robot.py`. A changed user parameter or arm joint still needs its value updated in `robot_geometry.json`.
 2. Weigh the parts and correct `MASS_G` in `tools/sim/build_webots_robot.py`. Fix the front camera mount (`FRONT_CAM_MM`, `FRONT_CAM_TILT_DEG`) once it is fitted.
 3. Run `tools/sim/check_webots_world.sh snapshot`.
 

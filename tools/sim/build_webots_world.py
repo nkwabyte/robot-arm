@@ -22,6 +22,8 @@ VIAL_MASS_KG = 0.036          # glass ~17 g + 14 mL liquid + cap ~5 g (ASSUMED u
 VIAL_FRICTION = 0.6           # glass on brushed steel (ASSUMED)
 ARC_STEPS = 48                # segments on the half circle round the column
 WHEEL_MU = 0.7                # wheel rubber on the desk (asymmetric friction on the wheel cylinders stopped all turning)
+WHEEL_FDS = 0.02              # force-dependent slip, m/s per N: rubber creeps under side load. Without it ODE's friction
+                              # pyramid made skid-steer turns flip between 65 and 88 deg/s as the arm moved the CoM
 ROBOT_START = (0.0, 0.45, 0.75, 1.5708)   # x, y, z (on the desk top), heading: facing the vials (+y)
 
 
@@ -292,7 +294,7 @@ WorldInfo {{
   contactProperties [
     ContactProperties {{ material1 "vial" material2 "desk" coulombFriction [ {VIAL_FRICTION} ] bounce 0.05 softCFM 0.0001 }}
     ContactProperties {{ material1 "vial" material2 "vial" coulombFriction [ 0.4 ] bounce 0.05 }}
-    ContactProperties {{ material1 "wheel" material2 "desk" coulombFriction [ {WHEEL_MU} ] bounce 0 softCFM 0.00001 }}
+    ContactProperties {{ material1 "wheel" material2 "desk" coulombFriction [ {WHEEL_MU} ] bounce 0 softCFM 0.00001 forceDependentSlip [ {WHEEL_FDS} ] }}
     ContactProperties {{ material1 "gripper" material2 "vial" coulombFriction [ 1.2 ] bounce 0 softCFM 0.0001 }}
   ]
 }}
