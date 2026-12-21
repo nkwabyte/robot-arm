@@ -258,7 +258,7 @@ def cover():
     layers = [  # (name, z0, z1, x0, x1, colour, lift)
         ("Wheels + motors", 0, 52, -98, 98, C["motor"], 0),
         ("Deck 1", 52, 56, -100, 100, C["deck_edge"], 40),
-        ("Power bank + power block + weight", 56, 85, -99, 84, C["power"], 40),
+        ("Power bank + power block", 56, 85, -76, 84, C["power"], 40),
         ("Bucks + PCA9685 (hang under deck 2)", 88, 110, -80, 15, C["v6"], 80),
         ("Deck 2", 110, 119, -100, 100, C["deck_edge"], 80),
         ("Pi 5 · UNO · arm base", 119, 162, -96, 99, C["compute"], 120),
@@ -307,7 +307,7 @@ def parts():
     W, H = 900, 520
     groups = [
         ("Chassis", C["motor"], ["4 × TT gear motor + wheel 65 mm", "2 × plate ≈ 200 × 100 mm", "6 × M3 standoff 54 mm",
-                                  "M3 screws, nuts, zip ties", "≈ 1.9 kg steel (stand-in weight)"]),
+                                  "M3 screws, nuts, zip ties"]),
         ("Power", C["power"], ["Nobis 90 W power bank", "USB-C cable 5 A (e-marked)", "PD trigger, fixed 20 V",
                                "Fuse holder + 5 A slow-blow", "Rocker switch ≥ 5 A", "2 × 5-way lever connector",
                                "Buck 5.1 V / 5 A (USB-C out)", "Buck 6.0 V / ≥ 8 A", "Buck 7.4 V / ≥ 5 A",
@@ -317,8 +317,8 @@ def parts():
         ("Sensing", C["sensor"], ["5 × M12 inductive sensor (NPN NO)", "5 × 1N5817 (or 1N4148) diode",
                                   "HC-SR04 ultrasonic", "47 kΩ + 10 kΩ resistor", "Perfboard ≈ 70 × 50 (sense board)",
                                   "2 × ESP32-S3-CAM (front, wrist)"]),
-        ("Arm (bench test only)", C["arm"], ["Base servo (MG996R)", "Shoulder 35 kg·cm, elbow 25 kg·cm",
-                                             "Wrist + gripper MG90S", "2 × Actuonix L16 linear servo"]),
+        ("Arm (short arm)", C["arm"], ["4 × MG996R servo", "(base, shoulder, elbow, gripper)",
+                                       "Arm plates + turntable"]),
     ]
     s, col_x, y0 = "", [10, 310, 610], 20
     pos = [(0, 0), (1, 0), (2, 0), (2, 1), (0, 1)]
@@ -334,8 +334,8 @@ def parts():
             s += f'<rect x="{x + 12}" y="{yy - 12}" width="14" height="14" rx="2" fill="#fff" stroke="#333" stroke-width="1.2"/>'
             s += text(x + 34, yy, it, 13)
         ys[c] = y + h + 14
-    s += text(10, ys[0] + 8, "Tools: multimeter · small screwdrivers · wire strippers · soldering iron", 13, C["grey"], "700")
-    return svg(W, max(ys.values()) + 20, s)
+    s += text(10, max(ys.values()) + 12, "Tools: multimeter · small screwdrivers · wire strippers · soldering iron", 13, C["grey"], "700")
+    return svg(W, max(ys.values()) + 24, s)
 
 
 page(None, "Check you have everything", ["Tick each box.", "Missing PD trigger or bucks? Stop here — nothing runs without them."],
@@ -364,22 +364,20 @@ page(1, "Motors + wheels",
 tv = TopView(1000, 600, 2.9, 500, 320)
 deck(tv, name="plate 1, top side")
 wheels(tv, 0.2)
-BANK, PBLK, WGT, US = (-76, 62, -35, 35), (66, 84, -15, 15), (-99, -77, -48, 48), (85, 96, -22, 22)
+BANK, PBLK, US = (-76, 62, -35, 35), (66, 84, -15, 15), (85, 96, -22, 22)
 tv.rect(*BANK, C["power"], label="POWER BANK", fs=15)
 tv.rect(*PBLK, C["v20"], label="P", fs=12)
-tv.rect(*WGT, C["weight"], label="W", fs=12)
 tv.rect(*US, C["sensor"], label="U", fs=11)
 for sx, sy in STANDOFFS:
     tv.circle(sx, sy, 4, "#c9a227", "#7a6212")
 tv.callout(PBLK, 990, 110, "P  Power block\nPD trigger → fuse → switch\n+20 V bus · GND bus", C["v20"], "end")
 tv.callout(US, 990, 520, "U  HC-SR04 on the front edge\neyes forward, 6–8 cm up", C["sensor"], "end")
-tv.callout(WGT, 10, 110, "W  Steel ≈ 1.2 kg\nback edge, strap down", C["weight"])
 tv.callout(BANK, 10, 520, "Bank flat, centred\nUSB-C ports → front", C["power"])
 tv.callout((75, -46), 600, 570, "6 × M3 standoff, 54 mm", "#7a6212", "middle", 12)
 tv.raw(front_arrow(tv))
-page(2, "Plate 1: bank, power block, weight",
+page(2, "Plate 1: bank, power block, sonar",
      ["Plate 1 on the motors.", "Bank in the middle.", "Power block at the front.",
-      "Steel at the back.", "Standoffs in the 6 gold spots."],
+      "HC-SR04 on the front edge.", "Standoffs in the 6 gold spots."],
      tv.svg(), warn="Do NOT plug the bank in yet.")
 
 # --- step 3: under deck 2
@@ -677,12 +675,11 @@ page(10, "Wire each sensor (× 5)", ["Brown → +20 V, blue → GND on the sense
 def servos():
     W, H = 900, 520
     s = ""
-    s += box(60, 60, 220, 400, C["compute"], None)
+    s += box(60, 60, 220, 260, C["compute"], None)
     s += text(170, 90, "PCA9685", 18, "#fff", "700", "middle")
     s += text(170, 110, "channel: G V S", 12, "#dbe9f6", "400", "middle")
-    ch = [("0", "Base (turntable)", "MG996R"), ("1", "Shoulder", "35 kg·cm"), ("2", "Elbow", "25 kg·cm"),
-          ("3", "Gripper", "MG90S"), ("4", "Wrist", "MG90S"), ("5", "Forearm slide", "L16-140 linear"),
-          ("6", "Upper-arm slide", "L16-100 linear")]
+    ch = [("0", "Base (turntable)", "MG996R"), ("1", "Shoulder", "MG996R"), ("2", "Elbow", "MG996R"),
+          ("3", "Gripper", "MG996R")]
     for i, (n, name, kind) in enumerate(ch):
         y = 135 + i * 45
         for j, col in enumerate(["#5d4037", "#d32f2f", "#ff9800"]):
@@ -697,15 +694,15 @@ def servos():
         s += f'<rect x="655" y="{170 + i * 28}" width="16" height="20" fill="{col}"/>'
         s += text(680, 185 + i * 28, t, 13)
     s += f'<rect x="640" y="290" width="230" height="110" rx="8" fill="#fff5f5" stroke="{C["warn"]}" stroke-width="2"/>'
-    s += text(652, 314, "The long arm tips the robot!", 13, C["warn"], "700")
-    s += text(652, 338, "Test servos on the bench.", 13)
-    s += text(652, 360, "Mount the arm only with", 13)
-    s += text(652, 380, "≥ 6 ballast plates fitted.", 13, C["ink"], "700")
+    s += text(652, 314, "First arm test: no vials!", 13, C["warn"], "700")
+    s += text(652, 338, "Wheels lifted, arm in reach", 13)
+    s += text(652, 360, "of nothing. Start from the", 13)
+    s += text(652, 380, "home pose.", 13, C["ink"], "700")
     return svg(W, H, s)
 
 
-page(11, "Arm servos → PCA9685", ["One servo per channel, 0 to 6.", "Brown wire to the board edge.",
-                                  "Linear servos use the same 3-pin plug."], servos(),
+page(11, "Arm servos → PCA9685", ["One servo per channel, 0 to 3.", "Brown wire to the board edge.",
+                                  "Channels 4–15 stay empty."], servos(),
      note="V+ on the PCA9685 comes from Buck 2 (6 V) with the 2200 µF capacitor at the terminal.")
 
 # --- step 12: final checks
@@ -715,7 +712,7 @@ def final():
     checks = [("Wheels spin free", "lift the robot, nothing rubs"), ("Every buck re-measured", "5.1 / 6.0 / 7.4 V"),
               ("PWR jumper OFF", "on the motor shield"), ("All grounds joined", "one GND bus"),
               ("Sensors read right", "steel → LOW, air → HIGH"), ("Cameras seen", "Pi lists 2 video devices"),
-              ("Weight at the back", "before the arm goes on"), ("Bank: one port only", "nothing else plugged in")]
+              ("Arm moves free", "base, shoulder, elbow by hand"), ("Bank: one port only", "nothing else plugged in")]
     for i, (a, b) in enumerate(checks):
         c, r = i % 2, i // 2
         x, y = 40 + c * 430, 40 + r * 110

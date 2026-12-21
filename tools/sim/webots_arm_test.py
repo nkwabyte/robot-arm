@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Pick a vial off the desk and place it deep on the raised plate (PLACE_IN cm in from the front edge, D37 long arm),
-in the live Webots simulation, with the app's own ArduinoLink, ArmIK and ArmController (the same straight-line paths
-RobotController.do_pick / do_place use: up to the travel height, across, straight down, gripper vertical).
+"""Pick a vial off the desk and place it on the raised plate's front edge, in the live Webots simulation, with the
+app's own ArduinoLink, ArmIK and ArmController (the same calls RobotController.do_pick / do_place make).
 
 Driving is closed-loop on the true pose from the simulation (navigation is not under test here); the arm targets
 come from the true vial position (vision is not under test either). Checks: the vial lifts with the robot, stays
@@ -20,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from main.core.settings import load_config, prox_mask  # noqa: E402
 from main.hardware import webots as wb  # noqa: E402
-from main.hardware.arm import JOINTS, ArmController  # noqa: E402
+from main.hardware.arm import ArmController  # noqa: E402
 from main.hardware.ik import ArmIK  # noqa: E402
 from main.hardware.serial_link import ArduinoLink  # noqa: E402
 
@@ -30,7 +29,7 @@ PLATE_TOP = 5.5               # cm above the desk
 ROBOT_FRONT = 10.7            # cm ahead of the chassis centre (bumper / outriggers)
 BASE_AXIS = 6.2               # cm ahead of the chassis centre
 DEBUG = "-v" in sys.argv
-PLACE_IN = 60.0              # cm: place target (fingertips) in from the plate front edge (pink hotspots 60-75)
+PLACE_IN = 5.0               # cm: place target (fingertips) in from the plate front edge
 LANE_X = 65.0                 # cm: drive lane right of the vial grid
 
 cfg = wb.apply_config(copy.deepcopy(load_config(None, {})))
@@ -119,25 +118,6 @@ def advance(heading, along):
     return False
 
 
-def arm_path(waypoints, gripper, end_pose=None):
-    """Run the fingertips through waypoints in straight steps, as RobotController._run_path does (and, with
-    end_pose, slide the telescoping forearm to that pose's length with the fingertips still, D39)."""
-    path = ik.line_path(arm.angles, waypoints, gripper)
-    if end_pose and path:
-        pose_ = dict(zip(JOINTS, cfg["arm"]["poses"][end_pose]))
-        path += ik.slide_to(path[-1], ik.forearm_of(pose_), gripper, ik.upper_of(pose_))
-    for a in path:
-        arm.move_to(a)
-        time.sleep(ik.path_step_s())
-
-
-def up_to_pose(name, hover_z, gripper):
-    x0, y0, _ = ik.forward(arm.angles)
-    px_, py_, pz_ = ik.forward(dict(zip(JOINTS, cfg["arm"]["poses"][name])))
-    top = max(hover_z, ik.k["travel_z_cm"], pz_)
-    arm_path([(x0, y0, hover_z), (x0, y0, top), (px_, py_, top), (px_, py_, pz_)], gripper, name)
-
-
 def target_in_robot_frame(px, py):
     """World point (cm) -> IK frame (x right, y forward, origin below the base axis)."""
     p = pose()
@@ -152,8 +132,9 @@ arm.start()
 v0 = vial()
 print(f"vial {VIAL} at ({v0['x_cm']:.1f}, {v0['y_cm']:.1f}) cm, robot {pose()}")
 
-# --- approach: stand in front of the vial, base axis at the configured pick reach short of it
-reach_y = ik.forward(dict(zip(JOINTS, cfg["arm"]["poses"]["pick_reach"])))[1]
+# --- approach: stand in front of the vial, base axis 13.4 cm short of it (where the jaws hang vertically)
+reach_y = ik.k["shoulder_fwd_cm"] + math.sqrt(ik.k["upper_arm_cm"] ** 2 - (ik.k["grasp_z_cm"] - ik.k["base_height_cm"]
+                                                                           + ik.k["forearm_cm"]) ** 2)
 stand_y = v0["y_cm"] - reach_y - BASE_AXIS
 go_to(v0["x_cm"], stand_y - 15)
 advance(0.0, stand_y)
@@ -163,12 +144,15 @@ check("approach", abs(tx) < 5 and abs(ty - reach_y) < 2.5,
 
 # --- pick (as RobotController.do_pick with a target point)
 z, dz = ik.k["grasp_z_cm"], ik.k["approach_dz_cm"]
-print(f"   pick hover {ik.inverse(tx, ty, z + dz)}, reach {ik.inverse(tx, ty, z)}")
-arm_path(ik.via_travel(arm.angles, tx, ty, z + dz, z), arm.gripper_open)
+hover = ik.inverse(tx, ty, z + dz, arm.gripper_open)
+reach = ik.inverse(tx, ty, z, arm.gripper_open)
+print(f"   pick hover {hover}, reach {reach}")
+arm.move_to(hover)
+arm.move_to(reach)
 time.sleep(0.3)
 arm.close_gripper()
 time.sleep(0.6)
-up_to_pose("carry", z + dz, arm.gripper_closed)
+arm.move_to(dict(hover, gripper=arm.gripper_closed))
 arm.pose("carry")
 time.sleep(0.8)
 v1 = vial()
@@ -189,18 +173,20 @@ check("carry: vial still held", v2["z_cm"] > 5.0 and v2["tilt_deg"] < 25,
 _, ry_plate = target_in_robot_frame(LANE_X, PLATE_EDGE_Y)
 px, py = target_in_robot_frame(LANE_X, PLATE_EDGE_Y + PLACE_IN)
 zp = ik.k["grasp_z_cm"] + ik.k.get("place_z_cm", 0.0) + 0.5
-print(f"   plate edge {ry_plate:.1f} cm ahead of the base axis; place at ({px:.1f}, {py:.1f}) cm: "
-      f"hover {ik.inverse(px, py, zp + dz)}, reach {ik.inverse(px, py, zp)}")
-arm_path(ik.via_travel(arm.angles, px, py, zp + dz, zp), arm.gripper_closed)
+hover = ik.inverse(px, py, zp + dz, arm.gripper_closed)
+reach = ik.inverse(px, py, zp, arm.gripper_closed)
+print(f"   plate edge {ry_plate:.1f} cm ahead of the base axis; place hover {hover}, reach {reach}")
+arm.move_to(hover)
+arm.move_to(reach)
 time.sleep(0.3)
 arm.open_gripper()
 time.sleep(0.5)
-up_to_pose("home", zp + dz, arm.gripper_open)
+arm.move_to(dict(hover, gripper=arm.gripper_open))
 arm.close_gripper()
 arm.pose("home")
 time.sleep(1.0)
 v3 = vial()
-on_plate = abs(v3["z_cm"] - PLATE_TOP) < 0.6 and abs(v3["y_cm"] - (PLATE_EDGE_Y + PLACE_IN)) < 2.0
+on_plate = abs(v3["z_cm"] - PLATE_TOP) < 0.6 and v3["y_cm"] > PLATE_EDGE_Y + 2.5
 check("place: vial standing on the plate", on_plate and v3["tilt_deg"] < 5,
       f"vial at ({v3['x_cm']:.1f}, {v3['y_cm']:.1f}) cm, base {v3['z_cm']:.1f} cm (plate top {PLATE_TOP}), "
       f"{v3['y_cm'] - PLATE_EDGE_Y:.1f} cm in from the edge, tilt {v3['tilt_deg']:.1f} deg")

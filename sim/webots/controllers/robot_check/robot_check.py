@@ -24,6 +24,8 @@ for w in wheels:
     w.setPosition(float("inf"))
     w.setVelocity(0)
 arm = {n: r.getDevice(n) for n in ("base", "shoulder", "elbow", "wrist", "extend", "upper_extend")}
+arm = {n: d for n, d in arm.items() if d is not None}       # the short arm has base, shoulder and elbow only
+LONG = "wrist" in arm
 armS = {n: r.getDevice(n + " sensor") for n in arm}
 jaws = [r.getDevice("jaw L"), r.getDevice("jaw R")]
 jawS = [r.getDevice("jaw L sensor"), r.getDevice("jaw R sensor")]
@@ -35,9 +37,9 @@ for d in ds.values():
 cams = {n: r.getDevice(n) for n in ("cam front", "cam wrist")}
 for c in cams.values():
     c.enable(dt * 4)
-# hold the long arm folded up (D37: upper arm vertical, forearm pointing straight up, inside the footprint) with the
-# telescoping forearm and upper arm retracted (D39/D40: "extend"/"upper_extend" are slides in m, 0 = fully extended)
-STOW = {"base": 0.0, "shoulder": 0.0, "elbow": math.radians(-90), "wrist": 0.0, "extend": -0.14, "upper_extend": -0.10}
+# hold the arm still: the short arm in its build pose; the long arm (D37-D40) folded up with both slides retracted
+STOW = ({"base": 0.0, "shoulder": 0.0, "elbow": math.radians(-90), "wrist": 0.0, "extend": -0.14, "upper_extend": -0.10}
+        if LONG else {"base": 0.0, "shoulder": 0.0, "elbow": 0.0})
 for n, m in arm.items():
     m.setPosition(STOW[n])
 
@@ -90,8 +92,9 @@ p2, y2, _ = pose()
 log(f"turn in place 1.5 s: yaw change {((y2-y1+180)%360)-180:+.1f} deg, centre moved {math.dist(p1[:2], p2[:2])*1000:.0f} mm")
 
 # arm + jaws
-tgt = {"base": math.radians(30), "shoulder": math.radians(10), "elbow": math.radians(-80), "wrist": math.radians(20),
-       "extend": -0.07, "upper_extend": -0.05}
+tgt = ({"base": math.radians(30), "shoulder": math.radians(10), "elbow": math.radians(-80), "wrist": math.radians(20),
+        "extend": -0.07, "upper_extend": -0.05} if LONG else
+       {"base": math.radians(30), "shoulder": math.radians(40), "elbow": math.radians(-20)})
 for n, v in tgt.items():
     arm[n].setPosition(v)
 for j in jaws:

@@ -318,11 +318,6 @@ def validate(cfg):
         raise ValueError('vision.slot_card_hsv must be null or {"lower": [h, s, v], "upper": [h, s, v]}')
     if not 1 <= v["label_min"] <= v["label_max"] <= 99:
         raise ValueError("label_min/label_max must be within 1..99")
-    b = cfg["arm"].get("ballast")
-    if b is not None:                       # D41: steel plates in the rear ballast box keep the robot from tipping
-        if not 0 <= b["min_plates"] <= b["plates"] <= b["capacity"]:
-            raise ValueError(f"arm.ballast: {b['plates']} plates loaded; the long arm needs at least "
-                             f"{b['min_plates']} (1.5x tipping margin) and the box holds {b['capacity']}")
 
 
 def resolve(cfg, rel):

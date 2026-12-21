@@ -72,6 +72,7 @@ for w, ps in zip(wheels, wheel_pos):
     ps.enable(dt)
 LEFT, RIGHT = (0, 1), (2, 3)
 joint = {n: robot.getDevice(n) for n in ("base", "shoulder", "elbow", "wrist", "extend", "upper_extend")}
+joint = {n: d for n, d in joint.items() if d is not None}   # short arm: base, shoulder, elbow only
 joint_sensor = {n: robot.getDevice(n + " sensor") for n in joint}
 for _s in joint_sensor.values():
     _s.enable(dt)
@@ -662,8 +663,9 @@ while robot.step(dt) != -1:
         update_vial_truth()
         a = {n: round(math.degrees(sn.getValue()), 2) for n, sn in joint_sensor.items()
              if n not in ("extend", "upper_extend")}
-        a["extend_mm"] = round(joint_sensor["extend"].getValue() * 1000, 1)
-        a["upper_extend_mm"] = round(joint_sensor["upper_extend"].getValue() * 1000, 1)
+        for n in ("extend", "upper_extend"):
+            if n in joint_sensor:
+                a[n + "_mm"] = round(joint_sensor[n].getValue() * 1000, 1)
         a["jaws_mm"] = [round(j.getTargetPosition() * 1000, 1) for j in jaws]
         a["jaws_at_mm"] = [round(sn.getValue() * 1000, 1) for sn in jaw_sensors]   # measured slide (0 = open)
         a["jaw_world_cm"] = [[round(v * 100, 2) for v in n.getPosition()] for n in jaw_nodes]

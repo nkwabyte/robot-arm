@@ -76,7 +76,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 |---|---|---|
 | `M1`…`M4` + `M1 sensor`… | TT motor, 1:48 | max 21 rad/s (~200 rpm), 0.15 N·m. Raised from the 0.08 N·m datasheet stall torque: at 0.08 the skid-steer scrub stalls the wheels and turns drop to about 50°/s, unevenly left and right |
 | `base`, `shoulder`, `elbow` + `… sensor` | MG996R | max 6.2 rad/s (0.17 s/60°), 1.0 N·m |
-| `jaw L`, `jaw R` + `… sensor` | Gripper servo, modelled as two sliders | 0 = open (40 mm gap), 12 mm = closed to 16 mm; 8 N each. **Simplification**: the real gripper is one servo |
+| `jaw L`, `jaw R` + `… sensor` | Gripper servo, modelled as two sliders | 0 = open (40 mm gap), 12 mm = closed to 16 mm; 8 N each. Hard stops 1 mm past that range (D42). **Simplification**: the real gripper is one servo |
 | `cam front` | ESP32-S3-CAM (OV5640), 640×480, 60° | **Mount ASSUMED** (not in the Fusion model): front edge of deck 2, 132 mm up, tilted 20° down |
 | `cam wrist` | ESP32-S3-CAM camera module, 640×480, 60° | Under the gripper on the cradle, looking straight down |
 | `P1 FL`, `P2 FR`, `P3 RL`, `P4 RR` | M12 NPN proximity, facing down | Reads mm to the surface below, 20 = nothing within 20 mm (desk edge). The driver will turn this into the real sensor's on/off |
@@ -86,7 +86,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 - **Visuals:** the Fusion meshes with their Fusion colours (lab white, charcoal and teal since v9). Fusion writes each STL in its component frame; the export carries the placement matrix, which the import applies. The wrist camera cradle is modelled beside the arm in Fusion, so it keeps its stored box and the generator moves its mesh onto it.
 - **Wheels:** each wheel is a tyre and a hub mesh on one hinge (30 g together); collision is still a 65 × 26 mm cylinder.
 - **Collision:** boxes from each part's bounding box (decks, bumper, outriggers, power bank, adapter, base servo, motors; each arm link's parts). Wheels are cylinders.
-- **Mass:** estimates per part, total 1.74 kg (the Fusion tipping check used 1.82 kg including a 30 g vial and a heavier arm estimate). The power bank, 400 g, dominates.
+- **Mass:** estimates per part, total 1.89 kg (no counterweight or ballast since D43) (the Fusion tipping check used 1.82 kg including a 30 g vial and a heavier arm estimate). The power bank, 400 g, dominates.
 - **Contact:** wheel rubber on the desk, friction 0.7, force-dependent slip 0.02 m/s per N, stiff contact (softCFM 1e-5); gripper on vial glass, friction 1.2 (ASSUMED). Direction-dependent (asymmetric) wheel friction was tried for the skid-steer scrub and stopped turning completely, so it isn't used.
 - **Desk collision:** one seamless box from the front edge to the start of the column notch, overlapping strips round the notch. The first version was all 13 mm strips; an edge-sensor ray landing on a seam read "no desk" and caused false edge stops.
 - **Joint angles vs `main/hardware/ik.py`:** base = −geometric base angle, shoulder = 90° − geometric shoulder, elbow = geometric elbow − 90°. Step 4 maps servo degrees through `config.json → arm.ik` offsets and signs to these.
@@ -410,7 +410,9 @@ Traced in Webots with frame and map timing:
 - `drive.turn_ramp_ms` (80) and `turn_deg_per_s` are Webots values; measure both on the real robot (turn 120, 350, 1000 and 1500 ms pulses).
 - The bumper (top 5.2 cm) and the outriggers (top 6.2 cm) reach above the plate's underside (5.0 cm), so driving right up to the plate pushes it. Nothing detects the plate edge yet.
 
-### Telescoping forearm in Webots (D39, 2026-12-21): picks still tip vials intermittently (fixed in D42)
+> **D39–D42 below are history.** They describe the long telescoping arm, which was retired in D43: the simulation runs the original short arm again (see the D43 section). The D42 fix (stops past the motor range) is kept for the jaws.
+
+### Telescoping forearm in Webots (D39, 2026-12-21, long arm retired in D43): picks still tip vials intermittently (fixed in D42)
 
 - **Robot.** `FefRobot.proto` is rebuilt from the Fusion export: the arm has the long upper arm, an outer forearm stage, an `extend` slider (−0.14…0 m, 32 mm/s, 50 N; 0 = fully extended), the inner stage with the wrist camera, the wrist and the 52 mm jaws. Steel counterweight 1.79 kg; estimated total 3.86 kg. `fef_robot.py` drives the slider from servo channel 5, and `ARM?` also reports `extend_mm`. `robot_check` moves the slider and passes.
 - **Fixed on the way.**
@@ -425,14 +427,14 @@ Traced in Webots with frame and map timing:
 - **Suspected cause (not proven).** The cap is 30 mm and the open jaws leave 40 mm, so there is 5 mm each side. In the logs the jaw spacing and the slide position jump by several mm while the arm accelerates: the jaw sliders (8 N) and the forearm slider (50 N) are pushed by the arm's own motion. Next to check: slower final descent, stiffer jaw/slide motors in Webots (the real L16 holds 250 N static), or a wider jaw opening.
 - **Turning.** At 3.86 kg the robot turns 51°/s in place against 85°/s in `config.json` (`drive.turn_deg_per_s`). The config has not been changed: the real TT drive needs measuring.
 
-### Telescoping upper arm in Webots (D40, 2026-12-21)
+### Telescoping upper arm in Webots (D40, 2026-12-21, retired in D43)
 
 - **Robot.** A second slider, `upper_extend` (−0.10…0 m, 0 = fully extended), sits between the upper arm's outer stage (arm2) and its inner stage (arm2b, elbow servo). The elbow hinge rides on arm2b. `fef_robot.py` drives it from servo channel 6; `ARM?` also reports `upper_extend_mm`; `robot_check` moves it and folds with both stages retracted. Estimated mass 4.06 kg.
 - **Results (fresh-world full suite).** `world_check`, `robot_check`, `webots_arm_test` (pick, carry, place 60.2 cm in on the plate, tilt 0.1°) and `webots_guard_test` (five offset picks and set-downs, 4 cm-off pick abandoned, keep-out stops) all ALL OK, with no vial touched, pushed or tipped. A second `webots_arm_test` run also passed. The D39 runs had failed intermittently, so this needs more repeat runs before it counts as fixed.
 - **Test order matters.** Running `webots_guard_test` straight after `webots_arm_test` in the same simulation is invalid: the robot starts next to the raised plate, not at its start spot. In one such run the robot stopped at the plate edge and a vial on the plate tipped, which also matches the open plate-bump issue below. Use `scripts/dev/webots_check.sh`, which starts a fresh world per test.
 - **Still failing.** Turning in place: 53°/s against 85°/s in `config.json` (heavier robot; measure the real TT drive before changing the config).
 
-### Ballast box in Webots (D41, 2026-12-21): pick tipping is still intermittent (fixed in D42)
+### Ballast box in Webots (D41, 2026-12-21, retired in D43): pick tipping is still intermittent (fixed in D42)
 
 - **Robot.** The solid tail block is replaced by the ballast tray, lid, spacer and 7 steel plates (96 g each); robot ≈4.11 kg.
 - **Full suite.** `world_check`, `robot_check` and `webots_arm_test` ALL OK. The turn rate fails (53°/s vs 85°/s). In `webots_guard_test` the vial was lifted every time, but 4 of 5 offset picks were marked FAIL and one set-down touched the vial 71 mm up. The suite log cuts the lines short, so the exact reason is not recorded.
@@ -443,10 +445,22 @@ Traced in Webots with frame and map timing:
 
 - **Symptom.** About 1 pick in 5 tipped the vial (D39–D41), usually as the open jaws passed the cap.
 - **Cause.** Found with a 20 Hz trace of `ARM?` plus the jaws' measured slide (`jaws_at_mm`, new). With the gripper open, the jaws were meant to sit at 0 mm. Every ~2 s, even with the arm standing still, they snapped up to 10 mm inward, faster than their motor can move, then crept back. The snap-in was faster than the jaw motor can drive, so ODE had shoved them; the shoulder twitched at the same moments. Each slider's hard stop was exactly at its motor's end position (jaws 0 / 12 mm, both arm slides fully retracted), so the motor held the joint against its own stop and ODE kicked it off the stop periodically, with "LCP internal error" messages in the log. When a kick came as the jaws passed the 30 mm cap (5 mm clearance per side), a jaw landed on it.
-- **Fix.** `build_webots_robot.py` puts every slider's stops 1 mm past its motor range (`STOP_MARGIN`). Jaw drift with the gripper open is now 0.0 mm and the logs show no LCP errors.
+- **Fix.** `build_webots_robot.py` puts every slider's stops 1 mm past its motor range (`STOP_MARGIN`; since D43 only the jaws are sliders). Jaw drift with the gripper open is now 0.0 mm and the logs show no LCP errors.
 - **Regression check.** `robot_check` holds the jaws fully open, then fully closed, for 6 s each and fails on more than 0.5 mm drift.
 - **Results.** 11 offset picks and set-downs in a row in a standalone loop, then 3 full `webots_check.sh` runs. `world_check`, `robot_check`, `webots_arm_test` and `webots_guard_test` were ALL OK in every run, with no vial touched, pushed or tipped. Only the turn-rate check fails (52°/s vs 85°/s).
 - **Real robot.** This was a simulator artefact: real servo-driven jaws do not get kicked like this. The margin is still small (40 mm open gap on a 30 mm cap), and the near pick folds the elbow to ~160°, where joint lag moves the jaws most. A wider jaw opening or a longer `mission.pick_distance_cm` would add safety on the real arm.
+
+### Short arm restored (D43, 2026-12-21)
+
+The long telescoping arm (D37–D40), the steel counterweight and the ballast box (D41) are retired. The simulation runs the original short arm again, as described in "How the robot is modelled" above.
+
+- **Robot.** `FefRobot.proto` is rebuilt from the short-arm Fusion export kept in git (commit e9ba9dc): `data/sim/robot_geometry.json`, `robot_meshes_index.json` and the meshes. The arm is base, shoulder and elbow (MG996R), a 105 mm upper arm, a 150 mm forearm and the gripper. Estimated mass is 1.89 kg. The only difference from the e9ba9dc robot is the D42 jaw stop margin.
+- **Config.** `config.json → arm` is back to the e9ba9dc values: channels 0–3 and the original poses, limits and IK offsets. The `arm.ballast` check in `settings.validate()` is removed.
+- **Controllers.** `fef_robot.py` and `robot_check.py` use whichever arm joints the robot has. With the short arm, `ARM?` has no slide fields, and `robot_check` holds and moves the arm as before D37. The D42 jaw-hold check stays.
+- **App code.** The long-arm IK (wrist, both slides) stays in `main/hardware/ik.py`. It is idle because the config has no `wrist`, `extend` or `upper_extend` channels, so pick and place use the hover-then-reach moves again. The long-arm tests in `tests/test_vial_safety.py` skip on this config. The ballast test was removed.
+- **Arm test.** `tools/sim/webots_arm_test.py` is back to the short-arm version: it places on the plate front edge (5 cm in), not 60 cm deep.
+- **Results (full `scripts/dev/webots_check.sh`).** PASS, all 6 checks OK, with no vial touched, pushed or tipped. The pick lifted the vial 10.6 cm (tilt 1°), it was still held after the drive, and the place left it 4.6 cm in from the plate edge (tilt 0.1°). In the guard test, all five offset picks and set-downs passed, the 4 cm-off pick was abandoned, and the keep-out stops worked. The jaws held at 0 and 12 mm for 6 s with 0.0 mm drift. Turning in place now passes as well: 85°/s, matching `config.json`, because the robot is light again.
+- **Back to the old limit.** The short arm reaches only the front edge of the raised plate, which is why the long arm was built. Placing deeper on the plate (the hotspots 60–75 cm in) is not possible with this arm; see "Why the slots are never found" above.
 
 ## Updating after lab measurements
 

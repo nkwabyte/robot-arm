@@ -29,6 +29,13 @@ def cm(cfg, ms, direction="forward"):
     return d["forward_cm_per_s"] * ms / 1000.0 if direction in ("forward", "back") else turn_deg(d, ms)
 
 
+
+def _needs(cfg, joint):
+    """Long-arm tests (D37-D40): the short arm is back in config.json (D43), so they only run on a config that has
+    the joint (wrist / extend / upper_extend). The code they cover is still in main/hardware/ik.py."""
+    if joint not in cfg["arm"]["channels"]:
+        pytest.skip(f"short arm: no '{joint}' joint in config.json (D43)")
+
 def test_vial_ahead_shortens_the_drive(cfg):
     ko = ko_with(cfg, (0.0, 40.0))
     ok, ms, why = ko.check("forward", 3000, cfg["drive"]["speed"], (0, 0, 0))
@@ -195,6 +202,7 @@ def test_vertical_reach_is_where_the_forearm_hangs_straight_down(cfg):
 
 def test_wrist_keeps_the_vial_upright_at_every_reach(cfg):
     """D38: with the wrist the gripper hangs straight down wherever the arm picks, carries or places."""
+    _needs(cfg, "wrist")
     ik = ArmIK(cfg)
     assert ik.has_wrist and ik.vertical_reach(3.2) is None
     z_place = float(ik.k["grasp_z_cm"]) + float(ik.k["place_z_cm"]) + 0.5
@@ -316,6 +324,7 @@ def test_set_down_spot_check_turns_uncertain_vials_round_the_robot(cfg):
 def test_long_arm_moves_straight_up_across_and_down(cfg):
     """D38: pick and place move the fingertips up to the travel height, across, then straight down onto the
     target, with the gripper vertical all the way; a held vial is never swung low across the workspace."""
+    _needs(cfg, "wrist")
     from main.app import Robot
     robot = Robot(load_config(), simulate=True, sim_bottles=0)
     try:
@@ -349,6 +358,7 @@ def test_long_arm_moves_straight_up_across_and_down(cfg):
 def test_telescoping_forearm_reaches_the_whole_plate_upright(cfg):
     """D39: the forearm telescopes 31-45 cm; every reach uses a length inside that range, keeps the gripper
     vertical, and lands the fingertips on the target."""
+    _needs(cfg, "extend")
     ik = ArmIK(cfg)
     assert ik.has_slide and (ik.l_min, ik.l_max) == (31.0, 45.0)
     z_place = float(ik.k["grasp_z_cm"]) + float(ik.k["place_z_cm"]) + 0.5
@@ -364,6 +374,7 @@ def test_telescoping_forearm_reaches_the_whole_plate_upright(cfg):
 
 
 def test_telescoping_forearm_picks_the_shortest_length_and_holds_it_along_a_path(cfg):
+    _needs(cfg, "extend")
     ik = ArmIK(cfg)
     assert ik.forearm_of(ik.inverse(0.0, 40.0, 9.2)) == pytest.approx(31.0)       # fully retracted is enough
     assert ik.forearm_of(ik.inverse(0.0, 81.0, 9.2)) > 31.0                       # the deepest spot needs more
@@ -382,6 +393,7 @@ def test_telescoping_forearm_picks_the_shortest_length_and_holds_it_along_a_path
 def test_linear_servo_is_driven_1_to_2_ms_and_never_rushed(cfg):
     """The L16-R linear servo: 1.0 ms = retracted, 2.0 ms = extended; the arm driver stretches any move so the
     slide is never commanded faster than arm.max_deg_per_s."""
+    _needs(cfg, "extend")
     from main.hardware.arm import ArmController
     from main.hardware.pca9685 import angle_to_count
     lo, hi = cfg["arm"]["limits"]["extend"]
@@ -415,6 +427,7 @@ def test_telescoping_upper_arm_adapts_and_keeps_the_gripper_upright(cfg):
     """D40: the upper arm telescopes 30-40 cm. Every reach keeps the gripper vertical and lands on the target; near
     the robot both stages retract (less elbow fold), the deepest spot still works, and a length change on a path
     only happens with the fingertips still, at the travel height."""
+    _needs(cfg, "upper_extend")
     ik = ArmIK(cfg)
     assert ik.has_lift and (ik.u_min, ik.u_max) == (30.0, 40.0)
     z_place = float(ik.k["grasp_z_cm"]) + float(ik.k["place_z_cm"]) + 0.5
@@ -440,14 +453,3 @@ def test_telescoping_upper_arm_adapts_and_keeps_the_gripper_upright(cfg):
     lo, hi = cfg["arm"]["limits"]["upper_extend"]
     assert ik._servo("upper_extend", 30.0) == pytest.approx(lo) and ik._servo("upper_extend", 40.0) == pytest.approx(hi)
 
-
-def test_ballast_box_must_hold_enough_plates(cfg):
-    """D41: the robot refuses to start with fewer steel plates than the tipping margin needs."""
-    import copy
-    from main.core.settings import validate
-    b = cfg["arm"]["ballast"]
-    assert b["min_plates"] <= b["plates"] <= b["capacity"]
-    light = copy.deepcopy(cfg)
-    light["arm"]["ballast"]["plates"] = b["min_plates"] - 1
-    with pytest.raises(ValueError, match="ballast"):
-        validate(light)

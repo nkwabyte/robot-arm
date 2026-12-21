@@ -195,313 +195,168 @@
   "body": "Turntable"
  },
  {
-  "file": "b40_Arm_1_turntable_Shoulder_servo_35_kg_cm.stl",
+  "file": "b40_Arm_1_turntable_Shoulder_servo_MG996R.stl",
   "comp": "Arm 1 - turntable + shoulder servo",
-  "body": "Shoulder servo 35 kg-cm (DS3235 class, MG996R-size body)"
+  "body": "Shoulder servo MG996R"
  },
  {
-  "file": "b41_Arm_2_upper_arm_ou_Upper_arm_tie.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
-  "body": "Upper arm tie"
- },
- {
-  "file": "b42_Arm_2_upper_arm_ou_Shoulder_horn_cap_L.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
-  "body": "Shoulder horn cap L"
- },
- {
-  "file": "b43_Arm_2_upper_arm_ou_Shoulder_horn_cap_R.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
-  "body": "Shoulder horn cap R"
- },
- {
-  "file": "b44_Arm_2_upper_arm_ou_Upper_arm_plate_L.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+  "file": "b41_Arm_2_upper_arm_L_Upper_arm_plate_L.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
   "body": "Upper arm plate L"
  },
  {
-  "file": "b45_Arm_2_upper_arm_ou_Upper_arm_plate_R.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+  "file": "b42_Arm_2_upper_arm_L_Upper_arm_plate_R.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
   "body": "Upper arm plate R"
  },
  {
-  "file": "b46_Arm_2_upper_arm_ou_Linear_servo_L16_100_35.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
-  "body": "Linear servo L16-100-35-6-R body"
+  "file": "b43_Arm_2_upper_arm_L_Upper_arm_tie.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Upper arm tie"
  },
  {
-  "file": "b47_Arm_2_upper_arm_ou_Linear_servo_rear_clevis.stl",
-  "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
-  "body": "Linear servo rear clevis block (upper)"
+  "file": "b44_Arm_2_upper_arm_L_Elbow_servo_MG996R.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Elbow servo MG996R"
  },
  {
-  "file": "b48_Arm_3_forearm_oute_Forearm_plate_L.stl",
-  "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+  "file": "b45_Arm_2_upper_arm_L_Shoulder_horn_cap_L.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Shoulder horn cap L"
+ },
+ {
+  "file": "b46_Arm_2_upper_arm_L_Shoulder_horn_cap_R.stl",
+  "comp": "Arm 2 - upper arm (L1 = 105 mm)",
+  "body": "Shoulder horn cap R"
+ },
+ {
+  "file": "b47_Arm_3_forearm_gr_Forearm_plate_L.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
   "body": "Forearm plate L"
  },
  {
-  "file": "b49_Arm_3_forearm_oute_Forearm_plate_R.stl",
-  "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+  "file": "b48_Arm_3_forearm_gr_Forearm_plate_R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
   "body": "Forearm plate R"
  },
  {
-  "file": "b50_Arm_3_forearm_oute_Elbow_horn_cap_L.stl",
-  "comp": "Arm 3 - forearm outer stage + L16 actuator body",
-  "body": "Elbow horn cap L"
+  "file": "b49_Arm_3_forearm_gr_Forearm_base_plate.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Forearm base plate"
  },
  {
-  "file": "b51_Arm_3_forearm_oute_Elbow_horn_cap_R.stl",
-  "comp": "Arm 3 - forearm outer stage + L16 actuator body",
-  "body": "Elbow horn cap R"
+  "file": "b50_Arm_3_forearm_gr_Gripper_servo_MG996R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Gripper servo MG996R"
  },
  {
-  "file": "b52_Arm_3_forearm_oute_Linear_servo_L16_140_35.stl",
-  "comp": "Arm 3 - forearm outer stage + L16 actuator body",
-  "body": "Linear servo L16-140-35-6-R body"
- },
- {
-  "file": "b53_Arm_3_forearm_oute_Linear_servo_rear_clevis.stl",
-  "comp": "Arm 3 - forearm outer stage + L16 actuator body",
-  "body": "Linear servo rear clevis block"
- },
- {
-  "file": "b54_Enclosure_lid_print_Enclosure_lid.stl",
-  "comp": "Enclosure lid (printable)",
-  "body": "Enclosure lid"
- },
- {
-  "file": "b55_Enclosure_vent_grill_Lid_vent_grille.stl",
-  "comp": "Enclosure vent grille (teal, printable)",
-  "body": "Lid vent grille"
- },
- {
-  "file": "b56_Enclosure_skirt_pri_Skirt_side_left.stl",
-  "comp": "Enclosure skirt (printable)",
-  "body": "Skirt side left"
- },
- {
-  "file": "b57_Enclosure_skirt_pri_Skirt_side_right.stl",
-  "comp": "Enclosure skirt (printable)",
-  "body": "Skirt side right"
- },
- {
-  "file": "b58_Enclosure_skirt_pri_Skirt_front.stl",
-  "comp": "Enclosure skirt (printable)",
-  "body": "Skirt front"
- },
- {
-  "file": "b59_Enclosure_skirt_pri_Skirt_rear.stl",
-  "comp": "Enclosure skirt (printable)",
-  "body": "Skirt rear"
- },
- {
-  "file": "b60_Enclosure_louvres_t_Louvre_left.stl",
-  "comp": "Enclosure louvres (teal, printable)",
-  "body": "Louvre left"
- },
- {
-  "file": "b61_Enclosure_louvres_t_Louvre_right.stl",
-  "comp": "Enclosure louvres (teal, printable)",
-  "body": "Louvre right"
- },
- {
-  "file": "b62_Counterweight_3_st_Upper_block_on_deck_1.stl",
-  "comp": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41)",
-  "body": "Upper block (on deck 1, behind the power bank)"
- },
- {
-  "file": "b63_Counterweight_3_st_Lower_block_under_deck.stl",
-  "comp": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41)",
-  "body": "Lower block (under deck 1, behind the rear motors)"
- },
- {
-  "file": "b64_Counterweight_3_st_Top_strip_on_the_upper.stl",
-  "comp": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41)",
-  "body": "Top strip (on the upper block, under deck 2)"
- },
- {
-  "file": "b65_Arm_4_wrist_bracke_Wrist_horn.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
-  "body": "Wrist horn"
- },
- {
-  "file": "b66_Arm_4_wrist_bracke_Wrist_bracket.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
-  "body": "Wrist bracket"
- },
- {
-  "file": "b67_Arm_4_wrist_bracke_Wrist_bracket_web.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
-  "body": "Wrist bracket web"
- },
- {
-  "file": "b68_Arm_4_wrist_bracke_Gripper_servo_MG90S.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
-  "body": "Gripper servo MG90S"
- },
- {
-  "file": "b69_Arm_4_wrist_bracke_Jaw_carrier.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+  "file": "b51_Arm_3_forearm_gr_Jaw_carrier.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
   "body": "Jaw carrier"
  },
  {
-  "file": "b70_Arm_4_wrist_bracke_Jaw_L.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+  "file": "b52_Arm_3_forearm_gr_Jaw_L.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
   "body": "Jaw L"
  },
  {
-  "file": "b71_Arm_4_wrist_bracke_Jaw_R.stl",
-  "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+  "file": "b53_Arm_3_forearm_gr_Jaw_R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
   "body": "Jaw R"
  },
  {
-  "file": "b72_Arm_3b_forearm_inn_Inner_plate_L.stl",
-  "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
-  "body": "Inner plate L"
+  "file": "b54_Arm_3_forearm_gr_Elbow_horn_cap_L.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Elbow horn cap L"
  },
  {
-  "file": "b73_Arm_3b_forearm_inn_Inner_plate_R.stl",
-  "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
-  "body": "Inner plate R"
+  "file": "b55_Arm_3_forearm_gr_Elbow_horn_cap_R.stl",
+  "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
+  "body": "Elbow horn cap R"
  },
  {
-  "file": "b74_Arm_3b_forearm_inn_Wrist_servo_cross_plate.stl",
-  "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
-  "body": "Wrist servo cross plate"
- },
- {
-  "file": "b75_Arm_3b_forearm_inn_Wrist_servo_MG90S.stl",
-  "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
-  "body": "Wrist servo MG90S"
- },
- {
-  "file": "b76_Arm_3b_forearm_inn_Rod_end_bridge.stl",
-  "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
-  "body": "Rod-end bridge"
- },
- {
-  "file": "b77_Arm_3b_forearm_inn_Linear_servo_rod.stl",
-  "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
-  "body": "Linear servo rod"
- },
- {
-  "file": "b78_Deck_1_lower_pri_Deck_1_lower_printab.stl",
+  "file": "b56_Deck_1_lower_pri_Deck_1_lower_printab.stl",
   "comp": "Deck 1 (lower) - printable",
   "body": "Deck 1 (lower) - printable"
  },
  {
-  "file": "b79_Wheels_TT_65x26_st_Tyre.stl",
+  "file": "b57_Wheels_TT_65x26_st_Tyre.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Tyre"
  },
  {
-  "file": "b80_Wheels_TT_65x26_st_Hub.stl",
+  "file": "b58_Wheels_TT_65x26_st_Hub.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Hub"
  },
  {
-  "file": "b81_Wheels_TT_65x26_st_Tyre.stl",
+  "file": "b59_Wheels_TT_65x26_st_Tyre.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Tyre"
  },
  {
-  "file": "b82_Wheels_TT_65x26_st_Hub.stl",
+  "file": "b60_Wheels_TT_65x26_st_Hub.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Hub"
  },
  {
-  "file": "b83_Wheels_TT_65x26_st_Tyre.stl",
+  "file": "b61_Wheels_TT_65x26_st_Tyre.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Tyre"
  },
  {
-  "file": "b84_Wheels_TT_65x26_st_Hub.stl",
+  "file": "b62_Wheels_TT_65x26_st_Hub.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Hub"
  },
  {
-  "file": "b85_Wheels_TT_65x26_st_Tyre.stl",
+  "file": "b63_Wheels_TT_65x26_st_Tyre.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Tyre"
  },
  {
-  "file": "b86_Wheels_TT_65x26_st_Hub.stl",
+  "file": "b64_Wheels_TT_65x26_st_Hub.stl",
   "comp": "Wheels - TT 65x26 stock",
   "body": "Hub"
  },
  {
-  "file": "b87_Arm_2b_upper_arm_i_Inner_upper_plate_L.stl",
-  "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
-  "body": "Inner upper plate L"
+  "file": "b65_Enclosure_lid_print_Enclosure_lid.stl",
+  "comp": "Enclosure lid (printable)",
+  "body": "Enclosure lid"
  },
  {
-  "file": "b88_Arm_2b_upper_arm_i_Inner_upper_plate_R.stl",
-  "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
-  "body": "Inner upper plate R"
+  "file": "b66_Enclosure_vent_grill_Lid_vent_grille.stl",
+  "comp": "Enclosure vent grille (teal, printable)",
+  "body": "Lid vent grille"
  },
  {
-  "file": "b89_Arm_2b_upper_arm_i_Elbow_servo_25_kg_cm_DS.stl",
-  "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
-  "body": "Elbow servo 25 kg-cm (DS3225 class)"
+  "file": "b67_Enclosure_skirt_pri_Skirt_side_left.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt side left"
  },
  {
-  "file": "b90_Arm_2b_upper_arm_i_Upper_rod_end_bridge.stl",
-  "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
-  "body": "Upper rod-end bridge"
+  "file": "b68_Enclosure_skirt_pri_Skirt_side_right.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt side right"
  },
  {
-  "file": "b91_Arm_2b_upper_arm_i_Upper_linear_servo_rod.stl",
-  "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
-  "body": "Upper linear servo rod"
+  "file": "b69_Enclosure_skirt_pri_Skirt_front.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt front"
  },
  {
-  "file": "b92_Ballast_box_printab_Ballast_tray.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast tray"
+  "file": "b70_Enclosure_skirt_pri_Skirt_rear.stl",
+  "comp": "Enclosure skirt (printable)",
+  "body": "Skirt rear"
  },
  {
-  "file": "b93_Ballast_box_printab_Ballast_lid.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast lid"
+  "file": "b71_Enclosure_louvres_t_Louvre_left.stl",
+  "comp": "Enclosure louvres (teal, printable)",
+  "body": "Louvre left"
  },
  {
-  "file": "b94_Ballast_box_printab_Ballast_spacer_printed.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast spacer (printed, fills empty slots)"
- },
- {
-  "file": "b95_Ballast_box_printab_Ballast_plate_1_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 1 (steel 6x40x51 mm)"
- },
- {
-  "file": "b96_Ballast_box_printab_Ballast_plate_2_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 2 (steel 6x40x51 mm)"
- },
- {
-  "file": "b97_Ballast_box_printab_Ballast_plate_3_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 3 (steel 6x40x51 mm)"
- },
- {
-  "file": "b98_Ballast_box_printab_Ballast_plate_4_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 4 (steel 6x40x51 mm)"
- },
- {
-  "file": "b99_Ballast_box_printab_Ballast_plate_5_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 5 (steel 6x40x51 mm)"
- },
- {
-  "file": "b100_Ballast_box_printab_Ballast_plate_6_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 6 (steel 6x40x51 mm)"
- },
- {
-  "file": "b101_Ballast_box_printab_Ballast_plate_7_steel_6.stl",
-  "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
-  "body": "Ballast plate 7 (steel 6x40x51 mm)"
+  "file": "b72_Enclosure_louvres_t_Louvre_right.stl",
+  "comp": "Enclosure louvres (teal, printable)",
+  "body": "Louvre right"
  }
 ]
