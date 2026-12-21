@@ -41,7 +41,7 @@ DEFAULTS = {
     # the plate is a wide dark band; a dark area narrower than this share of the picture is not the plate (the
     # black vial caps are dark too: lines through their bottoms were taken for the plate edge, see plate_edge)
     "edge_min_width_frac": 0.25,
-    "edge_min_cover": 0.6,          # share of the edge's columns that must lie on the line
+    "edge_min_cover": 0.4,          # share of the edge's columns on the line (vial caps in front hide parts of it)
 }
 
 
@@ -222,7 +222,7 @@ def plate_edge(row, frame):
     # the line must run along most of its own length (a real edge is continuous; caps give a few short pieces)
     uc = np.unique(np.array(cols)[best])
     span = (int(uc.max()) - int(uc.min())) // 4 + 1
-    if uc.size < float(c.get("edge_min_cover", 0.6)) * span or (uc.max() - uc.min()) < min_w:
+    if uc.size < float(c.get("edge_min_cover", 0.4)) * span or (uc.max() - uc.min()) < min_w:
         return None
     a = a[best]
     vx, vy, x0, y0 = [float(v) for v in cv2.fitLine(a, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()]
