@@ -790,6 +790,8 @@ Buy the parts in `psb_bom.csv` (all common through-hole; terminals in MKDS 1,5 /
 
 ### 15.5 Assembly manual
 
+**Quick picture manual (2026-12-21):** `docs/manual/quick/FEF-AI_4SD_Quick_Assembly.pdf`, built by `docs/manual/quick/build_quick_manual.py`. It covers the open-chassis build (flat plates in place of the printed decks), 12 one-page steps with arrows and colour-coded wires, and is current for the long arm (PCA9685 channels 0–6) and the ballast. The front-camera and sense-board spots are suggestions.
+
 [`docs/manual/FEF-AI_4SD_Assembly_Manual.pdf`](manual/FEF-AI_4SD_Assembly_Manual.pdf) (20 pages): parts and tools,
 mechanical steps, PSB soldering, every connection pin by pin with diagrams, wire list W1–W37, power-up and bring-up,
 troubleshooting, and the no-PSB alternative. Rebuild with `docs/manual/build_manual.py` (needs reportlab, matplotlib,
