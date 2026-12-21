@@ -87,6 +87,33 @@ class VialKeepOut:
         self.last_refusal = None
         self.last_obs_t = 0.0                            # when the map last took a front-camera frame
         self.obs_times = []
+        self.plate = None                                # (edge point, normal into the plate), odometry
+        pr = (cfg.get("mission") or {}).get("plate_row") or {}
+        self.cam_h = float(pr.get("cam_height_cm", 13.2))  # front camera above the desk / ahead of the base axis
+        self.cam_y = float(pr.get("cam_ahead_cm", 3.7))
+        self.vial_h = float(cfg.get("mission", {}).get("vial_height_cm", 7.2))
+
+    # ------------------------------------------------------------------ the raised plate (D44)
+    def set_plate(self, pose, edge):
+        """The plate's front edge, seen by the mission while it drives to the plate (plate_row.plate_edge, arm
+        frame). Mapped vials behind that edge are ignored by the drive checks: they stand ON the plate, or they are
+        its support rods (the detector takes the silver M10 rods for vials), and the chassis cannot get under the
+        plate to touch either. Everything in front of the edge is still guarded."""
+        ahead = self.c["base_axis_ahead_cm"]
+        p = self._to_odom(pose, edge["p"][0], edge["p"][1] + ahead)
+        q = self._to_odom(pose, edge["p"][0] + edge["n"][0], edge["p"][1] + edge["n"][1] + ahead)
+        with self.lock:
+            self.plate = (p, (q[0] - p[0], q[1] - p[1]))
+
+    def clear_plate(self):
+        with self.lock:
+            self.plate = None
+
+    def _behind_plate(self, v, margin=1.5):
+        if self.plate is None:
+            return False
+        (px, py), (nx, ny) = self.plate
+        return (v["x"] - px) * nx + (v["y"] - py) * ny > margin
 
     # ------------------------------------------------------------------ map
     def _to_odom(self, pose, xc, yc):
@@ -160,8 +187,29 @@ class VialKeepOut:
         dist = math.hypot(ax, ay)
         if ay <= 0 or dist < 1e-6:
             return None
+        if not self._standing_size(box, ax, ay, p2w):
+            return None
         ax, ay = ax * (dist + self.r) / dist, ay * (dist + self.r) / dist
         return self._to_odom(pose, ax, ay + self.c["base_axis_ahead_cm"])
+
+    def _standing_size(self, box, ax, ay, p2w, slack=1.7):
+        """Is the box about the size of a vial STANDING on the desk at (ax, ay)? A vial held up in the gripper (while
+        it is lifted after a pick) has its bottom edge high in the picture, so the floor homography puts it far
+        away - where a real vial would look much smaller. Those sightings made phantom vials that blocked the
+        drive to the plate (Webots, 2026-12-21). Too-small boxes are kept (a vial partly hidden is still a vial)."""
+        if self.vial_h >= self.cam_h:
+            return True
+        k = self.cam_h / (self.cam_h - self.vial_h)      # the vial's top lies on the ray through this floor point
+        tx, ty = ax * k, self.cam_y + (ay - self.cam_y) * k
+        try:
+            q = np.linalg.inv(p2w.H) @ np.array([tx, ty, 1.0])
+        except Exception:
+            return True
+        if abs(q[2]) < 1e-9:
+            return True
+        v_top = q[1] / q[2]
+        expected = float(box[3]) - v_top
+        return expected <= 0 or (float(box[3]) - float(box[1])) <= slack * expected
 
     def reach_blocker(self, pose, target_xy, stop_cm):
         """Can the robot reach the vial at odometry `target_xy` by turning to face it and driving straight until
@@ -182,7 +230,8 @@ class VialKeepOut:
         cf, sf = math.cos(face), math.sin(face)
         end_front = dist - self.r - stop_cm               # bumper position along the path at the pick
         with self.lock:
-            vials = [(v, self.unc_cm(v, pose)) for v in self.vials if v["hits"] >= c["confirm_hits"]]
+            vials = [(v, self.unc_cm(v, pose)) for v in self.vials
+                     if v["hits"] >= c["confirm_hits"] and not self._behind_plate(v)]
         for v, unc in vials:
             if math.hypot(v["x"] - target_xy[0], v["y"] - target_xy[1]) <= c["merge_cm"] + unc:
                 continue                                  # the target itself
@@ -281,6 +330,19 @@ class VialKeepOut:
         with self.lock:
             self.vials = []
 
+    def forget_unseen(self, fresh_s=1.5):
+        """Drop every remembered vial the front camera has not sighted in the last fresh_s seconds (vials in view
+        are re-sighted every frame, so they stay and keep blocking). Only on a person's request in MANUAL mode:
+        a vial behind the robot is never re-sighted, so its uncertainty only grows and in the end blocks turning
+        and reversing (2026-12-21). -> list of the dropped vials (odometry x, y cm)."""
+        now = time.time()
+        with self.lock:
+            keep = [v for v in self.vials if now - v["seen_t"] <= fresh_s]
+            dropped = [(round(v["x"], 1), round(v["y"], 1)) for v in self.vials
+                       if v not in keep and v["hits"] >= self.c["confirm_hits"]]
+            self.vials = keep
+        return dropped
+
     def snapshot(self, pose=None):
         with self.lock:
             out = []
@@ -312,7 +374,7 @@ class VialKeepOut:
             return True, ms, ""
         with self.lock:
             vials = [self._to_chassis(pose, v["x"], v["y"]) + (v.get("ua", 0.0), v.get("ur", 0.0))
-                     for v in self.vials if v["hits"] >= c["confirm_hits"]]
+                     for v in self.vials if v["hits"] >= c["confirm_hits"] and not self._behind_plate(v)]
         if not vials:
             return True, ms, ""
         turn = direction in ("left", "right")

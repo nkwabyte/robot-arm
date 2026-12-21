@@ -134,6 +134,12 @@ def create_app(robot):
             return jsonify(robot.ctrl.request(a, "web"))
         return jsonify(ok=False, reason="unknown manual command"), 400
 
+    @app.post("/api/vials/forget")
+    def forget_vials():
+        """MANUAL only: drop remembered vials the front camera cannot see now (they keep growing more uncertain and
+        end up blocking every drive). Vials in view still block."""
+        return jsonify(robot.ctrl.request({"type": "forget_vials"}, "web"))
+
     @app.post("/api/joystick")
     def joystick():
         """x, y in [-1, 1] from the on-screen joystick. One short validated pulse per call; the page repeats the call

@@ -120,7 +120,7 @@ function render() {
     }
   });
   const manual = s.mode === "manual" && !s.estop;
-  $$("[data-pose],[data-arm],#scan").forEach((x) => (x.disabled = !manual));
+  $$("[data-pose],[data-arm],#scan,#forgetVials").forEach((x) => (x.disabled = !manual));
   $$("#sliders input").forEach((x) => (x.disabled = !manual));
 
   // Object registry & simulation-only floor-map overlay switches

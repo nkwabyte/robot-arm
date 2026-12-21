@@ -201,6 +201,8 @@ class RobotController:
                 return {"ok": True, "reason": "emergency stop"}
             if t == "clear_estop":
                 return self.clear_estop()
+            if t == "forget_vials":
+                return self.forget_vials(source)
             if t == "drive":
                 return self.drive(a["direction"], a["ms"], a["speed"], approach=a.get("approach", False))
             if t == "arm_pose":
@@ -229,6 +231,18 @@ class RobotController:
             self.stop()
             return {"ok": False, "reason": f"error: {exc}"}
         return {"ok": False, "reason": f"unhandled action {t}"}
+
+    def forget_vials(self, source):
+        if self.keepout is None:
+            return {"ok": False, "reason": "the vial keep-out is not running"}
+        dropped = self.keepout.forget_unseen()
+        kept = len(self.keepout.snapshot())
+        self.say(f"Vial keep-out: forgot {len(dropped)} vial(s) out of sight on request from {source}; "
+                 f"{kept} in view still block", "warn")
+        self.memory.event("safety", {"rule": "vial_keepout", "forgot": dropped, "kept": kept, "source": source},
+                          "warn")
+        return {"ok": True, "reason": f"forgot {len(dropped)} vial(s) out of sight; {kept} in view still block",
+                "forgot": len(dropped), "kept": kept}
 
     # ------------------------------------------------------------------ wheels
     def drive(self, direction, ms, speed, approach=False, stop_limit_cm=None):

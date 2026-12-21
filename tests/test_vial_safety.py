@@ -453,3 +453,28 @@ def test_telescoping_upper_arm_adapts_and_keeps_the_gripper_upright(cfg):
     lo, hi = cfg["arm"]["limits"]["upper_extend"]
     assert ik._servo("upper_extend", 30.0) == pytest.approx(lo) and ik._servo("upper_extend", 40.0) == pytest.approx(hi)
 
+
+
+def test_forget_vials_out_of_sight_frees_a_boxed_in_robot_but_keeps_vials_in_view(cfg):
+    """2026-12-21 manual session: a vial 27 cm left, 35 cm behind (never re-sighted: the camera faces forward) had
+    grown ~25 cm of uncertainty, so reversing and turning were refused, and at the table edge nothing else was
+    allowed. The person driving can drop vials out of sight; a vial in view still blocks."""
+    import time
+    from main.core.safety import SafetyGuard
+    ko = VialKeepOut(cfg)
+    stale = {"x": -27.0, "y": -35.0, "hits": 9, "seen_t": time.time() - 120, "miss": 0, "ua": 40.0, "ur": 25.5}
+    ahead = {"x": 0.0, "y": 10.7 + 1.4 + 1.0, "hits": 9, "seen_t": time.time(), "miss": 0, "ua": 0.0, "ur": 1.5}
+    ko.vials = [stale, ahead]
+    pose, sp, tsp = (0.0, 0.0, 0.0), cfg["drive"]["speed"], cfg["drive"]["turn_speed"]
+    assert not ko.check("back", 250, sp, pose)[0]
+    assert not ko.check("left", 250, tsp, pose)[0]
+    dropped = ko.forget_unseen()
+    assert dropped == [(-27.0, -35.0)] and ko.vials == [ahead]
+    assert ko.check("back", 250, sp, pose)[0]
+    assert not ko.check("forward", 250, sp, pose)[0]            # the vial in view still blocks
+
+    g = SafetyGuard(cfg, simulated=True)
+    assert g.validate({"type": "forget_vials"}, "web", {"mode": "manual"}).ok
+    assert not g.validate({"type": "forget_vials"}, "web", {"mode": "auto"}).ok
+    for src in ("ai", "auto", "voice"):
+        assert not g.validate({"type": "forget_vials"}, src, {"mode": "manual"}).ok

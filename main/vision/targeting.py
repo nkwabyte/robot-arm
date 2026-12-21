@@ -5,14 +5,18 @@
        - anywhere else              -> a generic object: a box is cut around the click (GrabCut) and followed by
                                        OpenCV's CSRT tracker (any object, no label needed)
   2. SELECT PLACE, click the destination
-       - on a slot card             -> that slot (track ID + number)
-       - on the floor               -> that floor point, converted to world coordinates with the floor calibration
-                                       from tools/calibrate_ik.py (camera fixed on the body) and the robot's pose
+       - on the raised plate        -> the nearest spot of the plate's FRONT ROW (green dots, row 7): the short
+                                       arm (D43) reaches only that row (plate_row.py)
        - nothing selected           -> the robot puts the object down in front of itself
   3. GO -> Mission.start_click(): TRACK -> APPROACH -> ALIGN -> PICK -> TRANSPORT -> DROP -> COMPLETE
 
+Simple and robust (2026-12-21): with the floor calibration, both clicks become fixed points in the odometry frame
+the moment they are made (the object's floor position; the spot on the plate). The robot drives to those points by
+dead reckoning. The camera only refines a point when it sees the object (or spot) near where it should be, so a few
+frames without it (a turn, motion blur, the object below the camera's view) no longer end the task with "lost sight
+of the target". Without the calibration the old bearing tracking is used and only the object can be chosen.
+
 Every movement still goes through the SafetyGuard; this module only says WHERE the target is.
-Floor clicks need the camera calibration: without it only slots can be chosen as the destination.
 """
 import math
 import threading
@@ -23,6 +27,7 @@ import numpy as np
 
 from ..core.settings import resolve
 from ..hardware.ik import PixelToWorld, ik_config
+from .plate_row import PlateRow, arm_to_odom, edge_row_point, odom_to_arm, plate_edge
 
 
 def _make_tracker():
@@ -80,6 +85,10 @@ class ClickTargeting:
             self.calibration = f"{len(info['pixels'])} points, max error {info['max_error_cm']} cm"
         except Exception:
             pass
+        self.base_ahead = float(((cfg.get("safety") or {}).get("vial_keepout") or {}).get("base_axis_ahead_cm", 6.2))
+        self.radius = float((cfg.get("mission") or {}).get("vial_radius_cm", 1.4))
+        self.refine_cm = float((cfg.get("mission") or {}).get("click_refine_cm", 6.0))
+        self.plate = PlateRow(cfg, self.p2w)
 
     # ------------------------------------------------------------------ geometry
     def _bearing(self, cx, W):
@@ -93,9 +102,22 @@ class ClickTargeting:
         return (x, y) if y > 0 else None
 
     def _to_world(self, rx, ry):
-        x0, y0, h = self.nav.pose()
-        a = math.radians(h)
-        return x0 + rx * math.cos(a) + ry * math.sin(a), y0 - rx * math.sin(a) + ry * math.cos(a)
+        """Arm-frame point -> odometry (the frame the Navigator and the vial keep-out use)."""
+        return arm_to_odom(self.nav.pose(), (rx, ry), self.base_ahead)
+
+    def to_arm(self, world):
+        """Odometry point -> arm-frame (x, y) cm from the current pose."""
+        return odom_to_arm(self.nav.pose(), world, self.base_ahead)
+
+    def _box_world(self, box):
+        """Odometry position of the axis of a vial / object standing on the desk in detection box `box`: the box's
+        bottom-centre is its nearest point on the desk, the axis one radius farther. None without calibration."""
+        f = self._floor((box[0] + box[2]) / 2.0, float(box[3])) if box else None
+        if f is None:
+            return None
+        d = math.hypot(*f)
+        x, y = f[0] * (d + self.radius) / d, f[1] * (d + self.radius) / d
+        return self._to_world(x, y)
 
     # ------------------------------------------------------------------ selection
     def clear(self, what="all"):
@@ -116,6 +138,7 @@ class ClickTargeting:
         if stage == "pick":
             return self._select_pick(px, py, obs, frame)
         if stage == "place":
+            self._frame = frame
             return self._select_place(px, py, obs)
         return {"ok": False, "reason": "stage must be pick or place"}
 
@@ -140,31 +163,49 @@ class ClickTargeting:
                 what += " - it is small in the picture, so tracking may fail; drive closer first if it does"
         b = t["box"]
         t["bearing"] = round(self._bearing((b[0] + b[2]) / 2, frame.shape[1]), 2)
+        w = self._box_world(b)
+        if w is not None:
+            t["world"] = (round(w[0], 1), round(w[1], 1))     # a fixed point from now on (see the module doc)
         self._remember(t)                            # known direction from the moment of the click
         with self.lock:
             self.pick = t
         return {"ok": True, "reason": f"target: {what}"}
 
     def _select_place(self, px, py, obs):
-        hits = [m for m in obs.get("markers", []) if m.get("id") is not None and m.get("box") and _contains(m["box"], px, py)]
-        if hits:
-            m = hits[0]
-            p = {"kind": "slot", "track_id": m["id"], "number": m.get("stable_number"), "box": list(m["box"]), "lost": 0,
-                 "bearing": m.get("bearing_deg", 0.0), "range": m.get("range_cm_est")}
-            self._remember(p)
-            what = f"slot {m.get('stable_number') or '?'} (track #{m['id']})"
-        else:
-            f = self._floor(px, py)
-            if f is None:
-                return {"ok": False, "reason": "floor clicks need the camera calibration (tools/calibrate_ik.py); "
-                                               "click on a slot card instead" if self.p2w is None else
-                        "that point is not on the floor in front of the robot"}
-            wx, wy = self._to_world(*f)
-            p = {"kind": "floor", "world": (round(wx, 1), round(wy, 1)), "pixel": (px, py)}
-            what = f"floor point {f[0]:+.0f} cm right, {f[1]:.0f} cm ahead"
+        """The destination is a spot of the plate's first row: the one nearest the click."""
+        if self.p2w is None:
+            return {"ok": False, "reason": "choosing a place needs the camera calibration (tools/calibrate_ik.py)"}
+        frame = getattr(self, "_frame", None)
+        self.plate.p2w = self.p2w                           # the calibration may be (re)loaded after start-up
+        spots = self.plate.first_row(frame, list(obs.get("bottles", [])) + list(obs.get("ood", [])))
+        c = self.plate.to_plate(px, py)
+        if not spots:
+            # too far to make out the dots (beyond ~55 cm): aim at the front row from the plate's edge; the robot
+            # places only once it sees a free dot there (mission.py)
+            e = plate_edge(self.plate, frame)
+            if e is None:
+                return {"ok": False, "reason": "the raised plate is not in view: turn toward it and click on it"}
+            near = c if c is not None else e["p"]
+            if not (e["x_range"][0] - 5 <= near[0] <= e["x_range"][1] + 5):
+                return {"ok": False, "reason": "click on the plate itself (its front row)"}
+            x, y = edge_row_point(e, near, float(self.plate.c["row_in_cm"]))
+            wx, wy = self._to_world(x, y)
+            with self.lock:
+                self.place = {"kind": "row_spot", "world": (round(wx, 1), round(wy, 1)), "estimated": True,
+                              "pixel": (round(px, 1), round(py, 1)), "xy_at_click": (round(x, 1), round(y, 1))}
+            return {"ok": True, "reason": f"place: the plate's front row about {y:.0f} cm ahead (the exact spot is "
+                                          "picked when the robot is close enough to see the dots)"}
+        best = min(spots, key=lambda sp: math.hypot(sp["xy"][0] - c[0], sp["xy"][1] - c[1]) if c else
+                   math.hypot(sp["px"][0] - px, sp["px"][1] - py))
+        if not best["free"]:
+            return {"ok": False, "reason": "that front-row spot already has a vial on it: click a free one"}
+        wx, wy = self._to_world(*best["xy"])
+        p = {"kind": "row_spot", "world": (round(wx, 1), round(wy, 1)), "pixel": best["px"],
+             "xy_at_click": best["xy"]}
         with self.lock:
             self.place = p
-        return {"ok": True, "reason": f"place: {what}"}
+        return {"ok": True, "reason": f"place: front-row spot {best['xy'][0]:+.0f} cm right, "
+                                      f"{best['xy'][1]:.0f} cm ahead"}
 
     def _remember(self, t):
         """Store where the target is in WORLD bearing, so it can be found again after the robot turns."""
@@ -220,6 +261,10 @@ class ClickTargeting:
                                                    or b.get("stable_number") in (None, pk["number"])], W)
                     if det is not None:
                         pk["track_id"] = det["id"]              # same bottle, possibly a new track after a turn
+                    if det is None and pk.get("world") is not None:
+                        det = self._near_world(pk, bs)          # same place on the desk: the same object
+                        if det is not None:
+                            pk["track_id"] = det["id"]
                     if det is not None:
                         pk["number"] = pk.get("number") or det.get("stable_number")
                         pk["box"] = list(det["box"])
@@ -243,6 +288,11 @@ class ClickTargeting:
                         pk["range"] = round(math.hypot(*f), 1)
                         pk["bearing"] = round(math.degrees(math.atan2(f[0], f[1])), 2)
                     self._remember(pk)
+                    if pk.get("world") is not None:
+                        w = self._box_world(pk["box"])
+                        # refine only from a sighting near the remembered point (a far one is another object)
+                        if w is not None and math.hypot(w[0] - pk["world"][0], w[1] - pk["world"][1]) <= self.refine_cm:
+                            pk["world"] = (round(w[0], 1), round(w[1], 1))
             if pl is not None and pl["kind"] == "slot":
                 ms = obs.get("markers", [])
                 m = None
@@ -263,6 +313,20 @@ class ClickTargeting:
                               bearing=m.get("bearing_deg"), range=m.get("range_cm_est"))
                     self._remember(pl)
             obs["click"] = self._snap_locked(W, H)
+
+    def _near_world(self, t, dets):
+        """The detection standing within refine_cm of the target's remembered desk position, if any."""
+        best = None
+        for d in dets:
+            if d.get("id") is None or not d.get("box"):
+                continue
+            w = self._box_world(d["box"])
+            if w is None:
+                continue
+            e = math.hypot(w[0] - t["world"][0], w[1] - t["world"][1])
+            if e <= self.refine_cm and (best is None or e < best[0]):
+                best = (e, d)
+        return best[1] if best else None
 
     def _rematch(self, t, frame):
         """Generic object lost by the tracker (e.g. after a turn): template search near the predicted position."""

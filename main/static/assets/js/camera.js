@@ -65,7 +65,7 @@ export function setSel(stage) {
   $("#selPick").classList.toggle("border-[#f2a516]", stage === "pick");
   $("#selPlace").classList.toggle("border-[#22c3c9]", stage === "place");
   if (stage) {
-    $("#clickMsg").textContent = stage === "pick" ? "Click the object to pick up…" : "Click a slot or a spot on the floor…";
+    $("#clickMsg").textContent = stage === "pick" ? "Click the object to pick up…" : "Click a green dot on the plate's front row…";
   }
 }
 

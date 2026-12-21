@@ -70,13 +70,41 @@ def test_click_elsewhere_starts_a_generic_tracker():
     assert b[0] <= 320 <= b[2] and b[1] <= 230 <= b[3]
 
 
-def test_floor_place_needs_calibration():
+def _plate_frame(*pts):
+    """A picture with green front-row dots drawn at pixel points (the plate's spot map)."""
+    import cv2
+    f = FRAME.copy()
+    for u, v in pts:
+        cv2.ellipse(f, (u, v), (14, 7), 0, 0, 360, (60, 170, 80), -1)
+    return f
+
+
+def test_place_snaps_to_the_plates_front_row():
+    """Short arm (D43): the destination is always a spot of the plate's first row, the one nearest the click."""
     assert not make(calibrated=False).select("place", 320, 300, obs(), FRAME)["ok"]
     t = make()
     r = t.select("place", 320, 300, obs(), FRAME)
-    assert r["ok"] and t.place["kind"] == "floor"
-    turn, dist = t.floor_target()
-    assert abs(turn) < 3 and 15 < dist < 35
+    assert not r["ok"] and "plate" in r["reason"]                  # no dots and no plate in view
+    f = _plate_frame((220, 330), (420, 330), (240, 250), (400, 250))   # front row (near) and the row behind it
+    r = t.select("place", 410, 300, obs(), f)
+    assert r["ok"] and t.place["kind"] == "row_spot"
+    x, y = t.to_arm(t.place["world"])
+    near = t.plate.to_plate(420, 330)
+    assert abs(x - near[0]) < 0.6 and abs(y - near[1]) < 0.6 and x > 0   # the right-hand dot of the near row
+    v = dict(bottle(4, 420), box=[408, 300, 432, 331])             # a vial standing on that spot
+    assert not t.select("place", 410, 300, obs([v]), f)["ok"]
+
+
+def test_a_selected_object_is_a_fixed_point_that_is_never_lost():
+    """'lost sight of the target' ended click tasks: now the click fixes the object's desk position in odometry."""
+    t = make()
+    t.select("pick", 400, 260, obs([bottle(7, 400, 2)]), FRAME)
+    assert t.pick.get("world") is not None
+    x0, y0 = t.to_arm(t.pick["world"])
+    t.nav.moved("forward", cm=10.0)
+    t.update(obs(), FRAME)                                         # not seen in this frame
+    x1, y1 = t.to_arm(t.pick["world"])
+    assert abs(x1 - x0) < 0.01 and abs((y0 - y1) - 10.0) < 0.01
 
 
 def test_target_is_found_again_after_the_robot_turns():
@@ -100,16 +128,6 @@ def test_a_different_object_is_not_taken_after_a_turn():
     assert o["click"]["pick"]["lost"] == 2
 
 
-def test_slot_keeps_its_number():
-    t = make()
-    m6 = {"id": 5, "box": [300, 200, 340, 240], "stable_number": 6, "bearing_deg": 0.0, "range_cm_est": 50.0}
-    t.select("place", 320, 220, obs(markers=[m6]), FRAME)
-    m7 = dict(m6, stable_number=7)                              # the ID jumped to the neighbouring card
-    o = obs(markers=[m7])
-    t.update(o, FRAME)
-    assert o["click"]["place"]["number"] == 6 and o["click"]["place"]["lost"] == 1
-
-
 def test_click_api_and_go(tmp_path):
     from main.app import Robot
     from main.interface.webapp import create_app
@@ -121,9 +139,10 @@ def test_click_api_and_go(tmp_path):
         assert c.post("/api/mission", json={"op": "click"}, headers=H_).get_json()["ok"] is False   # nothing selected
         time.sleep(1.0)
         assert c.post("/api/click", json={"stage": "pick", "x": 320, "y": 300}, headers=H_).get_json()["ok"]
-        assert c.post("/api/click", json={"stage": "place", "x": 320, "y": 400}, headers=H_).get_json()["ok"]
+        r_ = c.post("/api/click", json={"stage": "place", "x": 320, "y": 400}, headers=H_).get_json()
+        assert not r_["ok"]                       # the 2D simulator draws no raised plate: no front-row spot to snap to
         s = c.get("/api/state", headers=H_).get_json()["click"]
-        assert s["pick"] and s["place"]["kind"] == "floor"
+        assert s["pick"] and s["place"] is None
         assert c.post("/api/click", json={"clear": "all"}, headers=H_).get_json()["ok"]
         assert c.get("/api/state", headers=H_).get_json()["click"]["pick"] is None
     finally:

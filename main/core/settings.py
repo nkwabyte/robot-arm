@@ -151,6 +151,9 @@ DEFAULTS = {
         "marker_order": "ascending_left_to_right",   # slot numbers grow to the right (or None to disable inference)
         "slot_pitch_cm": 10.0,           # centre-to-centre spacing of the platform slots (measure yours)
         "platform_read_range_cm": 55.0,  # approach the platform to this range before choosing a slot
+        "place_on": "first_row",         # short arm (D43): vials go side by side on the raised plate's front row
+                                         # (plate_row.py; needs the floor calibration), "slots" = numbered slots
+        "click_refine_cm": 6.0,          # click targets / front-row spots: a sighting this near updates the point
         "allow_unlabeled_approach": True,    # drive toward a visible cap to read its number
         "read_range_cm": 25.0,           # distance at which the label is read
         "blind_range_cm": 28.0,          # below this the bottle may be out of frame: finish with ultrasonic

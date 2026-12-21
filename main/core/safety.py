@@ -57,6 +57,13 @@ class SafetyGuard:
             if source not in ("web", "cli"):
                 return Verdict(False, "the emergency stop can only be cleared from the web page or the keyboard")
             return Verdict(True, "", a)
+        if t == "forget_vials":
+            # drops remembered vials the camera cannot see right now: only a person watching the robot may do it
+            if source not in ("web", "cli"):
+                return Verdict(False, "only a person on the web page or keyboard can make the robot forget vials")
+            if ctx.get("mode") != "manual":
+                return Verdict(False, "switch to manual first: only you can judge that the vials out of sight are clear")
+            return Verdict(True, "", a)
         if self.estop:
             return Verdict(False, f"emergency stop is active ({self.estop_reason}); clear it first", a)
 

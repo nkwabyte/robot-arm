@@ -1,0 +1,188 @@
+"""The raised plate's first row of spots, seen by the front camera (2026-12-21, short arm).
+
+With the short arm (D43) the robot reaches only the plate's front row: row 7 of the spot map (nodes 700-714),
+10.8 cm in from the plate's front edge, 15 green dots 10 cm apart. Vials are placed there, side by side.
+
+The dots are found by colour (green), and each dot's pixel goes through the floor homography and is then corrected
+for the plate's height: the homography maps onto the desk, and a point on the plate top (5.5 cm up) lies on the same
+camera ray but nearer. With the camera `cam_height_cm` above the desk and `cam_ahead_cm` ahead of the base axis, a
+desk point (x, y) becomes (x * k, cam_ahead + (y - cam_ahead) * k) with k = (cam_height - plate_z) / cam_height.
+In Webots this put the dots within 0.3 cm of their true positions from 17 to 50 cm away.
+
+The first row is the row of dots nearest the robot. Positions are in the arm frame (cm: origin on the floor below
+the base axis, +x right, +y ahead), like PixelToWorld.
+"""
+import math
+
+import cv2
+import numpy as np
+
+DEFAULTS = {
+    "cam_height_cm": 13.2,          # front camera lens above the desk (mount ASSUMED, as in robot_geometry.json)
+    "cam_ahead_cm": 3.7,            # front camera ahead of the base axis
+    "plate_z_cm": 5.5,              # plate top above the desk
+    "row_in_cm": 10.8,              # first row of spots, in from the plate's front edge
+    "pitch_cm": 10.0,               # spot spacing along the row
+    "row_band_cm": 4.0,             # dots within this of the nearest dot's distance are the same (first) row
+    "place_reach_cm": 18.0,         # place with the spot this far ahead of the base axis (bumper ~2.7 cm from the plate)
+    "occupied_cm": 4.0,             # a vial standing within this of a spot occupies it
+    "hsv_lo": [35, 50, 60],         # green dots (printed map and Webots render)
+    "hsv_hi": [75, 255, 255],
+    "min_area_px": 6,
+    # the plate itself, for finding it from afar (the dots blur away beyond ~55 cm): a large dark, grey area. Its
+    # lowest outline is the front edge's underside. Tuned on Webots; check it on the real plate.
+    "plate_v_max": 90,
+    "plate_s_max": 80,
+    "plate_thick_cm": 0.0,          # the outline seen is the top front edge (the side face reads lighter)
+    "edge_min_cols": 40,
+}
+
+
+def plate_row_config(cfg):
+    out = dict(DEFAULTS)
+    out.update((cfg.get("mission") or {}).get("plate_row") or {})
+    return out
+
+
+class PlateRow:
+    def __init__(self, cfg, p2w=None):
+        self.c = plate_row_config(cfg)
+        self.p2w = p2w
+        self.r = float((cfg.get("mission") or {}).get("vial_radius_cm", 1.4))
+
+    # ------------------------------------------------------------------ geometry
+    def to_plate(self, u, v, z=None):
+        """Pixel -> arm-frame (x, y) cm of that point on the plate top (or at height z), or None (no calibration /
+        not ahead)."""
+        if self.p2w is None or getattr(self.p2w, "H", None) is None:
+            return None
+        try:
+            x, y = self.p2w.map(float(u), float(v))
+        except Exception:
+            return None
+        hc, cy = float(self.c["cam_height_cm"]), float(self.c["cam_ahead_cm"])
+        if y <= cy:
+            return None
+        k = (hc - float(self.c["plate_z_cm"] if z is None else z)) / hc
+        return x * k, cy + (y - cy) * k
+
+    # ------------------------------------------------------------------ detection
+    def dots(self, frame):
+        """Green spot dots in the picture: [(u, v, area_px)]."""
+        if frame is None:
+            return []
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        lo, hi = np.array(self.c["hsv_lo"], np.uint8), np.array(self.c["hsv_hi"], np.uint8)
+        m = cv2.morphologyEx(cv2.inRange(hsv, lo, hi), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        out = []
+        for c in cnts:
+            a = cv2.contourArea(c)
+            if a < float(self.c["min_area_px"]):
+                continue
+            _, _, w, h = cv2.boundingRect(c)
+            if w > 8 * h or h > 2 * w:                    # dots seen at a grazing angle are wide, never tall
+                continue
+            mo = cv2.moments(c)
+            if mo["m00"] > 0:
+                out.append((mo["m10"] / mo["m00"], mo["m01"] / mo["m00"], int(a)))
+        return out
+
+    def first_row(self, frame, bottles=()):
+        """The visible first-row spots, nearest first: [{"xy": (x, y) arm frame, "px": (u, v), "free": bool}].
+        A spot is taken when a detected vial stands on it (its box bottom-centre, on the plate, within
+        occupied_cm of the dot)."""
+        pts = []
+        for u, v, _ in self.dots(frame):
+            p = self.to_plate(u, v)
+            if p is not None:
+                pts.append((p, (round(u, 1), round(v, 1))))
+        if not pts:
+            return []
+        near = min(p[1] for p, _ in pts)
+        row = [(p, px) for p, px in pts if p[1] <= near + float(self.c["row_band_cm"])]
+        stand = []
+        for b in bottles or ():
+            box = b.get("box")
+            if box:
+                q = self.to_plate((box[0] + box[2]) / 2.0, box[3])
+                if q is not None:
+                    stand.append(q)
+        out = []
+        for (x, y), px in row:
+            # the box bottom-centre is the vial's front edge; its axis is one radius farther
+            free = all(math.hypot(x - sx, y - (sy + self.r)) > float(self.c["occupied_cm"]) for sx, sy in stand)
+            out.append({"xy": (round(x, 1), round(y, 1)), "px": px, "free": free})
+        out.sort(key=lambda s: math.hypot(*s["xy"]))
+        return out
+
+
+# ---------------------------------------------------------------------- frames
+# Odometry: Navigator pose (x, y, heading) of the chassis centre, heading 0 = +y, right turn +. Arm frame: origin
+# below the base axis, which is `base_ahead` cm ahead of the chassis centre (keep-out `base_axis_ahead_cm`).
+def arm_to_odom(pose, xy, base_ahead):
+    px, py, hd = pose
+    h = math.radians(hd)
+    x, y = float(xy[0]), float(xy[1]) + base_ahead
+    return px + x * math.cos(h) + y * math.sin(h), py - x * math.sin(h) + y * math.cos(h)
+
+
+def odom_to_arm(pose, w, base_ahead):
+    px, py, hd = pose
+    h = math.radians(hd)
+    dx, dy = float(w[0]) - px, float(w[1]) - py
+    return dx * math.cos(h) - dy * math.sin(h), dx * math.sin(h) + dy * math.cos(h) - base_ahead
+
+
+def _unit(v):
+    n = math.hypot(*v)
+    return (v[0] / n, v[1] / n) if n > 1e-9 else (0.0, 1.0)
+
+
+def edge_row_point(edge, near_xy, row_in):
+    """The front-row point (edge + row_in cm into the plate) level with `near_xy` along the edge."""
+    (ex, ey), (tx, ty), (nx, ny) = edge["p"], edge["t"], edge["n"]
+    s = (near_xy[0] - ex) * tx + (near_xy[1] - ey) * ty
+    return ex + s * tx + row_in * nx, ey + s * ty + row_in * ny
+
+
+def plate_edge(row, frame):
+    """The plate's front edge as a line in the arm frame, from its dark outline: {"p": point on the edge nearest
+    the base axis, "t": unit along it, "n": unit normal into the plate, "dist": cm to it} or None."""
+    if frame is None or row.p2w is None:
+        return None
+    c = row.c
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    m = ((hsv[..., 2] < int(c["plate_v_max"])) & (hsv[..., 1] < int(c["plate_s_max"]))).astype(np.uint8) * 255
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    if n < 2:
+        return None
+    big = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
+    H, W = m.shape
+    z = float(c["plate_z_cm"]) - float(c["plate_thick_cm"])
+    pts = []
+    for u in range(2, W - 2, 4):
+        col = np.nonzero(lab[:, u] == big)[0]
+        if col.size == 0 or col[-1] >= H - 3:
+            continue                                     # no outline in this column (the plate fills it)
+        q = row.to_plate(u, float(col[-1]) + 0.5, z)
+        if q is not None:
+            pts.append(q)
+    if len(pts) < int(c["edge_min_cols"]) // 4:
+        return None
+    a = np.array(pts, np.float32)
+    vx, vy, x0, y0 = [float(v) for v in cv2.fitLine(a, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()]
+    t = _unit((vx, vy))
+    nrm = (-t[1], t[0])
+    if nrm[1] < 0:
+        nrm = (-nrm[0], -nrm[1])                         # into the plate = away from the robot
+    resid = np.abs((a[:, 0] - x0) * nrm[0] + (a[:, 1] - y0) * nrm[1])
+    if float(np.median(resid)) > 1.5 or abs(nrm[1]) < 0.5:
+        return None                                      # not a straight edge facing the robot
+    proj = x0 * nrm[0] + y0 * nrm[1]
+    foot = (proj * nrm[0], proj * nrm[1])               # the edge point nearest the base axis
+    dist = abs(proj)
+    return {"p": (round(foot[0], 1), round(foot[1], 1)), "t": t, "n": nrm, "dist": round(dist, 1),
+            "x_range": (round(float(a[:, 0].min()), 1), round(float(a[:, 0].max()), 1))}

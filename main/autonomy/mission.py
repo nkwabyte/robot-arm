@@ -27,6 +27,7 @@ from collections import defaultdict
 from typing import Any
 
 from ..core.settings import turn_ms
+from ..vision.plate_row import PlateRow, arm_to_odom, edge_row_point, odom_to_arm, plate_edge, plate_row_config
 from .monitor import FailureMonitor
 
 CLICK_STATES = ("TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP")
@@ -86,6 +87,9 @@ class Mission:
         self.nav_fail = 0                            # consecutive failed drive pulses (navigation error check)
         self.detour = []                             # A* waypoints being followed
         self.verify_ref = None
+        self.row_target = None                       # odometry point of the front-row spot being placed on
+        self.row_used = []                           # front-row spots this run has filled (odometry)
+        self.row_confirmed_t = 0.0                   # last time a free front-row dot was seen at row_target
         if hasattr(self, "monitor"):
             self.monitor.reset()
 
@@ -177,6 +181,9 @@ class Mission:
     # ------------------------------------------------------------------ internals
     def _set(self, state, detail=""):
         self.state, self.detail, self.state_since = state, detail, time.time()
+        ko = getattr(self.ctrl, "keepout", None)
+        if state not in ("TRANSPORT", "DROP", "PAUSED") and ko is not None and hasattr(ko, "clear_plate"):
+            ko.clear_plate()                         # only while driving to the plate (odometry drifts)
         if self.camera is not None and hasattr(self.camera, "set_active"):
             # Always the front camera. ALIGN, PICK (squaring up), DROP (backing off) and VERIFY all drive, and every
             # AUTO pulse waits for fresh front-camera frames for the vial keep-out map: with the wrist camera active
@@ -823,7 +830,8 @@ class Mission:
             self.phase = "find"
             self._set("TRANSPORT", f"carrying bottle {n}: backing away from the vials")
             self._retreat_after_pick()
-            self._set("TRANSPORT", f"carrying bottle {n}: looking for slot {n}")
+            self._set("TRANSPORT", f"carrying bottle {n}: looking for "
+                      + ("a free spot on the plate's front row" if self._row_mode() else f"slot {n}"))
         else:
             self.ctrl.arm.resume()
             self.ctrl.request({"type": "arm_pose", "pose": "home"}, "auto")
@@ -887,6 +895,8 @@ class Mission:
     def _s_transport(self, obs):
         if self._object_lost(obs):
             return
+        if self._row_mode():
+            return self._row_transport(obs)
         if self.phase == "go":
             return self._transport_go(obs)
         return self._transport_find(obs)
@@ -989,6 +999,8 @@ class Mission:
                 self._set("DROP", f"placing bottle {n} on slot {n}")
 
     def _s_drop(self, obs):
+        if self._row_mode():
+            return self._row_drop(obs)
         n = self.target
         us = self.ctrl.sensors.get("dist_cm")
         if not self.monitor.platform_check(us, self.state).ok:
@@ -1046,6 +1058,167 @@ class Mission:
         self.target = None
         self.swept, self.sweeps, self.dwell = 0.0, 0, 0
         self._set("SEARCH", "looking for the next bottle")
+
+    # ================================================================== front-row placing (short arm, D44)
+    # The short arm reaches only the raised plate's front row (row 7, 10.8 cm in from its edge). Vials go there side
+    # by side: the nearest free spot. A spot is chosen once, kept as an odometry point and driven to by dead
+    # reckoning; the camera only refines it when it sees a front-row dot near it (plate_row.py).
+    def _row_mode(self):
+        return (self.cfg.get("place_on", "first_row") == "first_row" and self.nav is not None
+                and self.targeting is not None and self.targeting.p2w is not None)
+
+    def _plate(self):
+        if getattr(self, "_plate_row", None) is None:
+            self._plate_row = PlateRow(self.full_cfg, self.targeting.p2w)
+        self._plate_row.p2w = self.targeting.p2w
+        return self._plate_row
+
+    def _base_ahead(self):
+        return float((self.full_cfg["safety"].get("vial_keepout") or {}).get("base_axis_ahead_cm", 6.2))
+
+    def _row_spots(self, obs):
+        return self._plate().first_row(getattr(self.feed, "frame", None),
+                                       list(obs.get("bottles", [])) + list(obs.get("ood", [])))
+
+    def _row_choose(self, obs, spots=None):
+        """Odometry point of the nearest free front-row spot in view (not one this run already filled)."""
+        pitch = float(plate_row_config(self.full_cfg)["pitch_cm"])
+        for sp in (self._row_spots(obs) if spots is None else spots):
+            w = arm_to_odom(self.nav.pose(), sp["xy"], self._base_ahead())
+            if sp["free"] and all(math.hypot(w[0] - u[0], w[1] - u[1]) > pitch / 2 for u in self.row_used):
+                return w
+        return None
+
+    def _row_edge(self):
+        """The plate's front edge in this frame (arm frame), also handed to the vial keep-out (see set_plate)."""
+        e = plate_edge(self._plate(), getattr(self.feed, "frame", None))
+        ko = getattr(self.ctrl, "keepout", None)
+        if e is not None and ko is not None and not self.ctrl.moving:
+            ko.set_plate(self.nav.pose(), e)
+        return e
+
+    def _row_estimate(self):
+        """Odometry point of the front row straight ahead, from the plate's edge (the dots are too far to see)."""
+        pc = plate_row_config(self.full_cfg)
+        e = self._row_edge()
+        if e is None:
+            return None
+        return arm_to_odom(self.nav.pose(), edge_row_point(e, (0.0, 0.0), float(pc["row_in_cm"])), self._base_ahead())
+
+    def _row_go(self, obs, world, rechoose=False):
+        """One step toward placing at odometry point `world`. A FREE front-row dot seen within click_refine_cm of it
+        moves the point onto that dot and confirms it (self.row_confirmed_t); `rechoose` (an estimate from the plate
+        edge) takes the nearest free dot instead. Returns (world, arrived, why_not) - why_not is set when the spot
+        cannot be used (a vial stands on it)."""
+        refine = float(self.cfg.get("click_refine_cm", 6.0))
+        self._row_edge()
+        spots = self._row_spots(obs)
+        if rechoose and spots:
+            w = self._row_choose(obs, spots)
+            if w is not None:
+                world = w
+        near = []
+        for sp in spots:
+            w = arm_to_odom(self.nav.pose(), sp["xy"], self._base_ahead())
+            near.append((math.hypot(w[0] - world[0], w[1] - world[1]), w, sp))
+        for e, w, sp in sorted(near, key=lambda t: t[0])[:1]:   # the dot nearest the target point
+            if e <= refine:
+                if not sp["free"]:
+                    return world, False, "a vial is already standing on that front-row spot"
+                world = w
+                self.row_confirmed_t = time.time()
+        tx, ty = odom_to_arm(self.nav.pose(), world, self._base_ahead())
+        reach = float(plate_row_config(self.full_cfg)["place_reach_cm"])
+        if ty <= reach + 1.0:
+            return world, True, None
+        bearing = math.degrees(math.atan2(tx, ty))
+        if not self._turn_to(bearing):
+            return world, False, None
+        dist = min(ty - reach, 30.0)
+        r = self._drive_with_limit("forward", self._approach_ms(dist),
+                                   self.full_cfg["safety"]["approach_min_cm"] + 0.5)
+        if r.get("reason") == "obstacle":
+            # the plate's edge in front of the ultrasonic: close enough when the spot is within the arm's reach
+            tx, ty = odom_to_arm(self.nav.pose(), world, self._base_ahead())
+            if ty <= reach + 6.0:
+                return world, True, None
+        return world, False, None
+
+    def _row_ready(self):
+        """Place only on a spot confirmed by a free dot seen in the last 1.5 s: an estimate could be off the dots,
+        or even off the plate."""
+        return time.time() - self.row_confirmed_t < 1.5
+
+    def _row_place_xy(self):
+        tx, ty = odom_to_arm(self.nav.pose(), self.row_target, self._base_ahead())
+        return [round(tx, 1), round(ty, 1)]
+
+    def _row_transport(self, obs):
+        n = self.target
+        if self.row_target is None:
+            w = self._row_choose(obs)
+            self.row_estimated = w is None
+            if w is None:
+                w = self._row_estimate()             # the plate is in view but too far to make out the dots
+            if w is not None:
+                self.row_target = w
+                self.swept, self.sweeps, self.dwell = 0.0, 0, 0
+                self.ctrl.say(f"Placing bottle {n} on the plate's front row")
+                self._set("TRANSPORT", f"carrying bottle {n}: driving to a free front-row spot")
+                return
+            if self.dwell < 3:                       # give the camera a few frames after the last move
+                self.dwell += 1
+                return
+            self.dwell = 0
+            if self._search_turn():
+                self._drop_failed("no free spot on the plate's front row found")
+            else:
+                self._set("TRANSPORT", f"sweep {self.sweeps + 1}/{self.cfg['max_search_turns']} for the plate's front row")
+            return
+        self.row_target, arrived, why = self._row_go(obs, self.row_target, rechoose=getattr(self, "row_estimated", False))
+        if self._row_ready():
+            self.row_estimated = False
+        if why:                                      # taken after all: pick another spot
+            self.row_used.append(self.row_target)
+            self.row_target = None
+            return
+        if arrived:
+            if not self._row_ready():
+                return self._row_unconfirmed(f"bottle {n}")
+            self.dwell = 0
+            self._set("DROP", f"placing bottle {n} on the plate's front row")
+
+    def _row_unconfirmed(self, what):
+        """At the plate but no free dot seen at the spot: wait a few frames, then stop holding the vial (never place
+        on an unconfirmed spot, never set it down this close to the plate)."""
+        if self.dwell < 8:
+            self.dwell += 1
+            return
+        self.dwell = 0
+        self.ctrl.say(f"Cannot see a free front-row spot where {what} should go - holding it. Mission paused: check "
+                      "the plate, then resume (or take the vial from the gripper).", "error")
+        self.row_target = None
+        self.pause(f"holding {what}: front-row spot not confirmed")
+
+    def _row_drop(self, obs):
+        n = self.target
+        res = self.ctrl.request({"type": "drop", "platform": n, "target_xy": self._row_place_xy(),
+                                 "surface_z_cm": float(plate_row_config(self.full_cfg)["plate_z_cm"])}, "auto")
+        if not res["ok"]:
+            self.ctrl.arm.resume()
+            self._drop_failed(f"place failed: {res['reason']}")
+            return
+        self.row_used.append(self.row_target)
+        self.done.add(n)
+        self.mem.set_bottle(n, "placed", self.attempts[n])
+        if self.registry is not None:
+            self.registry.set_status("bottle", n, "delivered", tuple(round(v, 1) for v in self.row_target))
+        self.ctrl.say(f"Bottle {n} placed on the plate's front row ({len(self.done)} done)")
+        self.ctrl.emit("object_delivered")
+        self.row_target = None
+        self._pulse("back", 1000)
+        self.dwell = 0
+        self._set("VERIFY", f"checking that bottle {n} was released")
 
     # ---- A* navigation
     def _map_obstacle(self):
@@ -1187,6 +1360,7 @@ class Mission:
             self.registry.set_status("bottle", n, "failed")
         self.target = None
         self.phase = "find"
+        self.row_target = None
         self.swept, self.sweeps = 0.0, 0
         self._set("SEARCH", f"bottle {n} set down; continuing")
 
@@ -1228,8 +1402,7 @@ class Mission:
         self.target = p.get("number")
         self.target_track = p.get("track_id")
         dest = t.place
-        dtxt = ("put it down here" if dest is None else f"slot {dest.get('number') or '?'}" if dest["kind"] == "slot"
-                else f"floor point {dest['world']}")
+        dtxt = "put it down here" if dest is None else "put it on the plate's front row"
         self._set("TRACK", f"click target: {p['kind']} {p.get('number') or ''} -> {dtxt}")
         self.ctrl.arm.resume()
         self.ctrl.say(f"Click task started: pick the selected {p['kind']}, then {dtxt}")
@@ -1253,6 +1426,12 @@ class Mission:
         p = c.get("pick")
         if p is None:
             return None, "the target was cleared"
+        if p.get("world") is not None and self.nav is not None and self.targeting is not None:
+            # a fixed desk point (targeting.py): steer on it from odometry, seen or not
+            tx, ty = self.targeting.to_arm(p["world"])
+            r = float(self.cfg.get("vial_radius_cm", 1.4))
+            return dict(p, bearing=round(math.degrees(math.atan2(tx, ty)), 2),
+                        range=round(max(0.0, math.hypot(tx, ty) - r), 1), target_xy=[round(tx, 1), round(ty, 1)]), ""
         if p.get("lost", 0) > 0 or "bearing" not in p:
             return None, "lost sight of the target"         # never steer on an old bearing: hold and look
         return p, ""
@@ -1342,7 +1521,11 @@ class Mission:
                     self._click_end("path to the target is blocked", ok=False)
 
     def _c_pick(self, obs):
-        res = self.ctrl.request({"type": "pick", "number": self.target}, "auto")
+        req = {"type": "pick", "number": self.target}
+        p, _ = self._click_target(obs)
+        if p is not None and p.get("target_xy") is not None and not self.ctrl.link.simulated:
+            req["target_xy"] = p["target_xy"]               # the vial's axis from the fixed desk point
+        res = self.ctrl.request(req, "auto")
         if res["ok"]:
             if self.ctrl.holding is None:
                 self.ctrl.holding = self.target if self.target is not None else -1
@@ -1360,69 +1543,33 @@ class Mission:
     def _c_transport(self, obs):
         t = self.targeting
         dest = t.place if t is not None else None
-        place_d = float(self.cfg["place_distance_cm"])
         if dest is None:
             return self._set("DROP", "putting the object down here")
-        if dest["kind"] == "floor":
-            if self.detour:
-                wx, wy = self.detour[0]
-                turn, dist = self.nav.steer(self.nav.pose(), wx, wy)
-                if dist < 6:
-                    self.detour.pop(0)
+        if self.row_target is None:
+            self.row_target = tuple(dest["world"])
+            self.row_confirmed_t = 0.0
+            self.dwell = 0
+        self.row_target, arrived, why = self._row_go(obs, self.row_target)   # the operator's spot: nearest dot to it
+        if why:
+            return self._click_end(f"{why} - holding the object; choose another spot", ok=False)
+        if arrived:
+            if not self._row_ready():
+                if self.dwell < 8:
+                    self.dwell += 1
                     return
-            else:
-                turn, dist = t.floor_target()
-                dist -= place_d                               # stop so the gripper reaches the point
-            if abs(turn) > 5:
-                self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
-                return
-            if not self.detour and dist <= 1.5:
-                return self._set("DROP", "at the selected floor point")
-            r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward",
-                                                   "distance_cm": max(1.0, min(dist, 30.0))}, "auto"))
-            if r.get("reason") == "obstacle":
-                self.nav.add_range(self.ctrl.sensors.get("dist_cm"))
-                self._map_obstacle()
-                wx, wy = dest["world"]
-                path = self.nav.plan(wx, wy, clear_goal_cm=place_d + 6)
-                self.click_tries += 1
-                if not path or self.click_tries > 8:
-                    return self._click_end("no free path to the selected place", ok=False)
-                self.detour = path[:-1]
-                self.ctrl.say(f"Obstacle on the way - A* detour with {len(self.detour)} waypoint(s)", "warn")
-            return
-        # a slot card
-        c = (obs.get("click") or {}).get("place") or {}
-        if c.get("lost", 99) > 0 or c.get("bearing") is None:
-            self.lost += 1
-            if self.lost % 4 == 0:
-                pred = t._predicted(t.place) if t is not None and t.place else None
-                if pred is not None and abs(pred) > float(self.cfg["center_tolerance_deg"]) * 2 and self.sweeps < 4:
-                    self.sweeps += 1                          # first turn back toward where the slot was clicked
-                    self.ctrl.request({"type": "drive", "direction": "right" if pred > 0 else "left",
-                                       "angle_deg": min(abs(pred), 90)}, "auto")
-                    return
-                self.sweeps += 1                              # then sweep slowly until it is back in view
-                if self.sweeps > 16:
-                    return self._click_end("cannot find the selected slot", ok=False)
-                self._pulse("right" if (pred or 0) >= 0 else "left", self._turn_ms(25))
-            return
-        self.lost = 0
-        if not self._turn_to(c["bearing"] - float(self.cfg.get("place_offset_deg", 0.0))):
-            return
-        d = self._distance({"range_cm_est": c.get("range")})
-        if d is None or d <= place_d + 1.2:
-            return self._set("DROP", f"placing on slot {c.get('number') or '?'}")
-        r = self._drive_with_limit("forward", self._approach_ms(d - place_d),
-                                   max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, place_d - 3.0))
-        if r.get("reason") == "obstacle":
-            us = self.ctrl.sensors.get("dist_cm")
-            if us is not None and us <= place_d + 2.5:
-                self._set("DROP", f"placing on slot {c.get('number') or '?'}")
+                return self._click_end("cannot see a free front-row spot where the object should go - holding it",
+                                       ok=False)
+            self._set("DROP", "placing on the selected front-row spot")
 
     def _c_drop(self, obs):
         dest = self.targeting.place if self.targeting is not None else None
-        res = self.ctrl.request({"type": "drop", "platform": dest.get("number") if dest else None}, "auto")
+        if dest is not None and self.row_target is not None:
+            req = {"type": "drop", "platform": None, "target_xy": self._row_place_xy(),
+                   "surface_z_cm": float(plate_row_config(self.full_cfg)["plate_z_cm"])}
+        else:
+            req = {"type": "drop", "platform": None}
+        res = self.ctrl.request(req, "auto")
+        self.row_target = None
         if not res["ok"]:
             self.ctrl.arm.resume()
             return self._click_end(f"place failed: {res['reason']}", ok=False)
