@@ -410,7 +410,7 @@ Traced in Webots with frame and map timing:
 - `drive.turn_ramp_ms` (80) and `turn_deg_per_s` are Webots values; measure both on the real robot (turn 120, 350, 1000 and 1500 ms pulses).
 - The bumper (top 5.2 cm) and the outriggers (top 6.2 cm) reach above the plate's underside (5.0 cm), so driving right up to the plate pushes it. Nothing detects the plate edge yet.
 
-### Telescoping forearm in Webots (D39, 2026-12-21): picks still tip vials intermittently
+### Telescoping forearm in Webots (D39, 2026-12-21): picks still tip vials intermittently (fixed in D42)
 
 - **Robot.** `FefRobot.proto` is rebuilt from the Fusion export: the arm has the long upper arm, an outer forearm stage, an `extend` slider (−0.14…0 m, 32 mm/s, 50 N; 0 = fully extended), the inner stage with the wrist camera, the wrist and the 52 mm jaws. Steel counterweight 1.79 kg; estimated total 3.86 kg. `fef_robot.py` drives the slider from servo channel 5, and `ARM?` also reports `extend_mm`. `robot_check` moves the slider and passes.
 - **Fixed on the way.**
@@ -432,12 +432,21 @@ Traced in Webots with frame and map timing:
 - **Test order matters.** Running `webots_guard_test` straight after `webots_arm_test` in the same simulation is invalid: the robot starts next to the raised plate, not at its start spot. In one such run the robot stopped at the plate edge and a vial on the plate tipped, which also matches the open plate-bump issue below. Use `scripts/dev/webots_check.sh`, which starts a fresh world per test.
 - **Still failing.** Turning in place: 53°/s against 85°/s in `config.json` (heavier robot; measure the real TT drive before changing the config).
 
-### Ballast box in Webots (D41, 2026-12-21): pick tipping is still intermittent
+### Ballast box in Webots (D41, 2026-12-21): pick tipping is still intermittent (fixed in D42)
 
 - **Robot.** The solid tail block is replaced by the ballast tray, lid, spacer and 7 steel plates (96 g each); robot ≈4.11 kg.
 - **Full suite.** `world_check`, `robot_check` and `webots_arm_test` ALL OK. The turn rate fails (53°/s vs 85°/s). In `webots_guard_test` the vial was lifted every time, but 4 of 5 offset picks were marked FAIL and one set-down touched the vial 71 mm up. The suite log cuts the lines short, so the exact reason is not recorded.
 - **Guard test alone, fresh world.** Keep-out stops OK. 4 of 5 offset picks OK. The −0.8 / −1.0 cm pick tipped the vial 10° and it was not lifted. The run ended before the last set-down and the 4 cm abandon test.
 - **Conclusion.** The ballast change does not fix the intermittent pick tipping first seen in D39, and it is not the cause either. The tipping stays open and is safety-critical.
+
+### Pick tipping fixed: the jaws were kicked off their end stops (D42, 2026-12-21)
+
+- **Symptom.** About 1 pick in 5 tipped the vial (D39–D41), usually as the open jaws passed the cap.
+- **Cause.** Found with a 20 Hz trace of `ARM?` plus the jaws' measured slide (`jaws_at_mm`, new). With the gripper open, the jaws were meant to sit at 0 mm. Every ~2 s, even with the arm standing still, they snapped up to 10 mm inward, faster than their motor can move, then crept back. The snap-in was faster than the jaw motor can drive, so ODE had shoved them; the shoulder twitched at the same moments. Each slider's hard stop was exactly at its motor's end position (jaws 0 / 12 mm, both arm slides fully retracted), so the motor held the joint against its own stop and ODE kicked it off the stop periodically, with "LCP internal error" messages in the log. When a kick came as the jaws passed the 30 mm cap (5 mm clearance per side), a jaw landed on it.
+- **Fix.** `build_webots_robot.py` puts every slider's stops 1 mm past its motor range (`STOP_MARGIN`). Jaw drift with the gripper open is now 0.0 mm and the logs show no LCP errors.
+- **Regression check.** `robot_check` holds the jaws fully open, then fully closed, for 6 s each and fails on more than 0.5 mm drift.
+- **Results.** 11 offset picks and set-downs in a row in a standalone loop, then 3 full `webots_check.sh` runs. `world_check`, `robot_check`, `webots_arm_test` and `webots_guard_test` were ALL OK in every run, with no vial touched, pushed or tipped. Only the turn-rate check fails (52°/s vs 85°/s).
+- **Real robot.** This was a simulator artefact: real servo-driven jaws do not get kicked like this. The margin is still small (40 mm open gap on a 30 mm cap), and the near pick folds the elbow to ~160°, where joint lag moves the jaws most. A wider jaw opening or a longer `mission.pick_distance_cm` would add safety on the real arm.
 
 ## Updating after lab measurements
 

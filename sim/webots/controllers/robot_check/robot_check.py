@@ -115,6 +115,20 @@ for j in jaws:
 run(3500)
 _, _, tilt = pose()
 log(f"after arm moves: tilt {tilt:.2f} deg")
+# D42: jaws held at an end of their travel (fully open, then fully closed) must stay put. With the joint stops exactly
+# at the motor range, ODE kicked them ~10 mm off every ~2 s, onto the cap of the vial being approached.
+for target in (0.0, jaws[0].getMaxPosition()):
+    for j in jaws:
+        j.setPosition(target)
+    run(1500)
+    worst = 0.0
+    for _ in range(int(6000 / dt)):
+        r.step(dt)
+        worst = max(worst, max(abs(s.getValue() - target) for s in jawS))
+    log(f"jaws held at {target * 1000:.0f} mm for 6 s: worst drift {worst * 1000:.1f} mm")
+    ok &= worst < 0.0005
+for j in jaws:
+    j.setPosition(0)
 
 # edge test: put the robot 0.25 m from the desk front edge facing it (-y), creep until P1/P2 see no desk
 me.getField("translation").setSFVec3f([0.3, 0.25, 0.752])
