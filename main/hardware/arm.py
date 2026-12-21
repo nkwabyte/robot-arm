@@ -30,6 +30,7 @@ class ArmController:
         self.gripper_open = float(a["gripper_open"])
         self.gripper_closed = float(a["gripper_closed"])
         self.abort = threading.Event()
+        self.last_move_t = 0.0
         self.lock = threading.RLock()
         home = self.poses["home"]
         self.angles = dict(zip(self.joints, map(float, home)))
@@ -44,6 +45,8 @@ class ArmController:
 
     def _write(self, joint, angle):
         self.pca.set_angle(self.channels[joint], angle)
+        if angle != self.angles.get(joint):
+            self.last_move_t = time.time()          # the vial keep-out skips frames while the arm moves (app.py)
         self.angles[joint] = angle
 
     def start(self):

@@ -90,6 +90,7 @@ class Mission:
         self.row_target = None                       # odometry point of the front-row spot being placed on
         self.row_used = []                           # front-row spots this run has filled (odometry)
         self.row_confirmed_t = 0.0                   # last time a free front-row dot was seen at row_target
+        self.row_blocked = 0                         # forward pulses toward the plate stopped by an obstacle
         if hasattr(self, "monitor"):
             self.monitor.reset()
 
@@ -1053,7 +1054,8 @@ class Mission:
         status = "verified" if ok_cam else "delivered"
         if self.registry is not None:
             self.registry.set_status("bottle", n, status)
-        self.ctrl.say(f"Bottle {n} {'verified on' if ok_cam else 'released at'} slot {n}"
+        where = "the plate's front row" if self._row_mode() else f"slot {n}"
+        self.ctrl.say(f"Bottle {n} {'verified on' if ok_cam else 'released on'} {where}"
                       + ("" if ok_cam else " (not visible from here - gripper released)"))
         self.target = None
         self.swept, self.sweeps, self.dwell = 0.0, 0, 0
@@ -1095,6 +1097,13 @@ class Mission:
         ko = getattr(self.ctrl, "keepout", None)
         if e is not None and ko is not None and not self.ctrl.moving:
             ko.set_plate(self.nav.pose(), e)
+        if e is not None:
+            # the plate edge coming closer is proof of motion: across a plain desk toward a far plate the picture
+            # changes too little for the stuck check, which paused the mission (Webots, 2026-12-21)
+            last = getattr(self, "_edge_d", None)
+            if last is not None and last - e["dist"] >= 1.0:
+                self.monitor.strikes = 0
+            self._edge_d = e["dist"]
         return e
 
     def _row_estimate(self):
@@ -1127,22 +1136,46 @@ class Mission:
                     return world, False, "a vial is already standing on that front-row spot"
                 world = w
                 self.row_confirmed_t = time.time()
-        tx, ty = odom_to_arm(self.nav.pose(), world, self._base_ahead())
-        reach = float(plate_row_config(self.full_cfg)["place_reach_cm"])
-        if ty <= reach + 1.0:
+        # set the vial down in front of the dot, at the arm's upright reach (place_in_cm in plate_row.py)
+        tx, ty = odom_to_arm(self.nav.pose(), self._row_place_point(world), self._base_ahead())
+        dist, r_up = math.hypot(tx, ty), self._upright_reach()
+        if abs(dist - r_up) <= 1.0:
             return world, True, None
         bearing = math.degrees(math.atan2(tx, ty))
         if not self._turn_to(bearing):
             return world, False, None
-        dist = min(ty - reach, 30.0)
-        r = self._drive_with_limit("forward", self._approach_ms(dist),
-                                   self.full_cfg["safety"]["approach_min_cm"] + 0.5)
-        if r.get("reason") == "obstacle":
-            # the plate's edge in front of the ultrasonic: close enough when the spot is within the arm's reach
-            tx, ty = odom_to_arm(self.nav.pose(), world, self._base_ahead())
-            if ty <= reach + 6.0:
-                return world, True, None
+        if dist > r_up:
+            r = self._drive_with_limit("forward", self._approach_ms(min(dist - r_up, 30.0)),
+                                       self.full_cfg["safety"]["approach_min_cm"] + 0.5)
+            if r.get("reason") == "obstacle":
+                self.row_blocked = getattr(self, "row_blocked", 0) + 1
+                if self.row_blocked >= 3:
+                    return world, False, "something in front of the robot stops it short of the plate"
+            else:
+                self.row_blocked = 0
+        else:                                        # a little too close: back off (never push toward the plate)
+            self._pulse("back", max(120.0, (r_up - dist) / self.drive_cfg["forward_cm_per_s"] * 1000.0))
         return world, False, None
+
+    def _upright_reach(self):
+        """Distance ahead of the base axis at which the wristless arm releases a vial upright on the plate."""
+        pc = plate_row_config(self.full_cfg)
+        ik = self.ctrl.ik
+        z = float(ik.k["grasp_z_cm"]) + float(pc["plate_z_cm"]) + 0.5
+        return float(ik.vertical_reach(z))
+
+    def _row_place_point(self, dot):
+        """Odometry point where the vial for the front-row dot `dot` is set down: place_in_cm from the plate edge,
+        i.e. (row_in - place_in) cm from the dot toward the robot along the plate's normal (from the edge the
+        keep-out holds, else the robot's heading)."""
+        back = self._plate().place_offset_cm()
+        ko = getattr(self.ctrl, "keepout", None)
+        n = ko.plate[1] if ko is not None and getattr(ko, "plate", None) is not None else None
+        if n is None:
+            h = math.radians(self.nav.pose()[2])
+            n = (math.sin(h), math.cos(h))
+        nn = math.hypot(*n) or 1.0
+        return dot[0] - back * n[0] / nn, dot[1] - back * n[1] / nn
 
     def _row_ready(self):
         """Place only on a spot confirmed by a free dot seen in the last 1.5 s: an estimate could be off the dots,
@@ -1150,8 +1183,11 @@ class Mission:
         return time.time() - self.row_confirmed_t < 1.5
 
     def _row_place_xy(self):
-        tx, ty = odom_to_arm(self.nav.pose(), self.row_target, self._base_ahead())
-        return [round(tx, 1), round(ty, 1)]
+        """Arm-frame place point: toward the spot's place point, at exactly the upright reach (the drive leaves it
+        within 1 cm; the release pose must hold the vial upright - see Controller._vial_tilt)."""
+        tx, ty = odom_to_arm(self.nav.pose(), self._row_place_point(self.row_target), self._base_ahead())
+        b, r = math.atan2(tx, ty), self._upright_reach()
+        return [round(r * math.sin(b), 1), round(r * math.cos(b), 1)]
 
     def _row_transport(self, obs):
         n = self.target
@@ -1178,9 +1214,14 @@ class Mission:
         self.row_target, arrived, why = self._row_go(obs, self.row_target, rechoose=getattr(self, "row_estimated", False))
         if self._row_ready():
             self.row_estimated = False
-        if why:                                      # taken after all: pick another spot
+        if why and "standing" in why:                # taken after all: pick another spot
             self.row_used.append(self.row_target)
             self.row_target = None
+            return
+        if why:
+            self.ctrl.say(f"Cannot reach the plate's front row: {why} - holding bottle {n}. Mission paused.", "error")
+            self.row_target = None
+            self.pause(f"holding bottle {n}: {why}")
             return
         if arrived:
             if not self._row_ready():
@@ -1202,7 +1243,7 @@ class Mission:
 
     def _row_drop(self, obs):
         n = self.target
-        res = self.ctrl.request({"type": "drop", "platform": n, "target_xy": self._row_place_xy(),
+        res = self.ctrl.request({"type": "drop", "platform": None, "target_xy": self._row_place_xy(),
                                  "surface_z_cm": float(plate_row_config(self.full_cfg)["plate_z_cm"])}, "auto")
         if not res["ok"]:
             self.ctrl.arm.resume()

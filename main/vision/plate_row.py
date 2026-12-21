@@ -24,7 +24,10 @@ DEFAULTS = {
     "row_in_cm": 10.8,              # first row of spots, in from the plate's front edge
     "pitch_cm": 10.0,               # spot spacing along the row
     "row_band_cm": 4.0,             # dots within this of the nearest dot's distance are the same (first) row
-    "place_reach_cm": 18.0,         # place with the spot this far ahead of the base axis (bumper ~2.7 cm from the plate)
+    "place_in_cm": 6.5,             # vials are set down this far in from the plate's front edge, in line with
+                                    # their dot: the short arm holds a vial upright only at its vertical reach
+                                    # (~12.5 cm ahead of the base at plate height) and the bumper (4.5 cm ahead of
+                                    # the base) must stay ~1.5 cm off the plate edge (D44, 2026-12-21)
     "occupied_cm": 4.0,             # a vial standing within this of a spot occupies it
     "hsv_lo": [35, 50, 60],         # green dots (printed map and Webots render)
     "hsv_hi": [75, 255, 255],
@@ -88,10 +91,13 @@ class PlateRow:
                 out.append((mo["m10"] / mo["m00"], mo["m01"] / mo["m00"], int(a)))
         return out
 
+    def place_offset_cm(self):
+        return float(self.c["row_in_cm"]) - float(self.c["place_in_cm"])
+
     def first_row(self, frame, bottles=()):
-        """The visible first-row spots, nearest first: [{"xy": (x, y) arm frame, "px": (u, v), "free": bool}].
-        A spot is taken when a detected vial stands on it (its box bottom-centre, on the plate, within
-        occupied_cm of the dot)."""
+        """The visible first-row spots, nearest first: [{"xy": (x, y) dot, "place": (x, y) where its vial is set
+        down, "px": (u, v), "free": bool}], arm frame. A spot is taken when a detected vial stands (its box
+        bottom-centre, on the plate) within occupied_cm of the dot or of its place point."""
         pts = []
         for u, v, _ in self.dots(frame):
             p = self.to_plate(u, v)
@@ -108,11 +114,25 @@ class PlateRow:
                 q = self.to_plate((box[0] + box[2]) / 2.0, box[3])
                 if q is not None:
                     stand.append(q)
+        if len(row) >= 2:                                # the row's own line gives the plate's normal
+            a, b = min(row, key=lambda t: t[0][0])[0], max(row, key=lambda t: t[0][0])[0]
+            t = _unit((b[0] - a[0], b[1] - a[1]))
+            nrm = (-t[1], t[0]) if t[0] >= 0 else (t[1], -t[0])
+            if nrm[1] < 0:
+                nrm = (-nrm[0], -nrm[1])
+        else:
+            nrm = None
+        back = self.place_offset_cm()
         out = []
         for (x, y), px in row:
+            n = nrm or _unit((x, y))
+            plc = (x - back * n[0], y - back * n[1])
             # the box bottom-centre is the vial's front edge; its axis is one radius farther
-            free = all(math.hypot(x - sx, y - (sy + self.r)) > float(self.c["occupied_cm"]) for sx, sy in stand)
-            out.append({"xy": (round(x, 1), round(y, 1)), "px": px, "free": free})
+            occ = float(self.c["occupied_cm"])
+            free = all(min(math.hypot(x - sx, y - (sy + self.r)), math.hypot(plc[0] - sx, plc[1] - (sy + self.r))) > occ
+                       for sx, sy in stand)
+            out.append({"xy": (round(x, 1), round(y, 1)), "place": (round(plc[0], 1), round(plc[1], 1)), "px": px,
+                        "free": free})
         out.sort(key=lambda s: math.hypot(*s["xy"]))
         return out
 
@@ -157,22 +177,40 @@ def plate_edge(row, frame):
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
-    if n < 2:
-        return None
-    big = 1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA]))
     H, W = m.shape
     z = float(c["plate_z_cm"]) - float(c["plate_thick_cm"])
+    # bottom outline of every large dark area (a vial standing on the plate splits it in two, and the wall or the
+    # floor beyond the desk can be larger than what is left of the plate), then the line most of them agree on
+    big = {i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= 1500}
     pts = []
     for u in range(2, W - 2, 4):
-        col = np.nonzero(lab[:, u] == big)[0]
-        if col.size == 0 or col[-1] >= H - 3:
-            continue                                     # no outline in this column (the plate fills it)
-        q = row.to_plate(u, float(col[-1]) + 0.5, z)
-        if q is not None:
-            pts.append(q)
-    if len(pts) < int(c["edge_min_cols"]) // 4:
+        col = lab[:, u]
+        for i in big:
+            rows = np.nonzero(col == i)[0]
+            if rows.size == 0 or rows[-1] >= H - 3:
+                continue                                 # no outline in this column (the area fills it)
+            q = row.to_plate(u, float(rows[-1]) + 0.5, z)
+            if q is not None:
+                pts.append(q)
+    need = max(6, int(c["edge_min_cols"]) // 4)
+    if len(pts) < need:
         return None
     a = np.array(pts, np.float32)
+    best = None
+    rng = np.random.default_rng(0)
+    for _ in range(200):
+        i, j = rng.choice(len(a), 2, replace=False)
+        d = a[j] - a[i]
+        ln = float(np.hypot(*d))
+        if ln < 5.0:
+            continue
+        nrm0 = np.array([-d[1], d[0]]) / ln
+        inl = np.abs((a - a[i]) @ nrm0) < 1.0
+        if best is None or inl.sum() > best.sum():
+            best = inl
+    if best is None or int(best.sum()) < need:
+        return None
+    a = a[best]
     vx, vy, x0, y0 = [float(v) for v in cv2.fitLine(a, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()]
     t = _unit((vx, vy))
     nrm = (-t[1], t[0])

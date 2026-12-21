@@ -315,6 +315,10 @@ class Robot:
             return
         if float(obs.get("timestamp", time.time())) < self.ctrl.last_motion_end + 0.25:
             return                                  # captured before the robot had settled (stale pose)
+        if float(obs.get("timestamp", time.time())) < getattr(self.ctrl.arm, "last_move_t", 0.0) + 1.0:
+            # the arm swinging past the camera (fingers, a lifted vial) was mapped as vials standing on the desk
+            # and blocked the drive to the plate (Webots, 2026-12-21); the servos settle within ~1 s
+            return
         self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
 
     def _grab_wrist(self, timeout=3.0):

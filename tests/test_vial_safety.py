@@ -187,6 +187,24 @@ def test_pick_is_refused_without_the_wrist_camera(cfg):
         robot.shutdown()
 
 
+def test_short_arm_never_releases_a_vial_tilted(cfg):
+    """No wrist (D43): the vial is upright only with the forearm hanging straight down - ~12.5 cm ahead of the base
+    at plate height. Farther out the release pose tilts it (20 deg at 18 cm in Webots), so the place is refused and
+    the vial stays in the gripper."""
+    from main.app import Robot
+    robot = Robot(load_config(), simulate=True, sim_bottles=0)
+    try:
+        assert not robot.ctrl.ik.has_wrist
+        robot.ctrl.holding = 3
+        r = robot.ctrl.do_place(None, target_xy=(0.0, 18.0), surface_z_cm=5.5)
+        assert not r["ok"] and "upright" in r["reason"] and robot.ctrl.holding == 3
+        z = float(robot.ctrl.ik.k["grasp_z_cm"]) + 5.5 + 0.5
+        upright = robot.ctrl.ik.vertical_reach(z)
+        assert robot.ctrl._vial_tilt(robot.ctrl.ik.inverse(0.0, upright, z)) < 1.0
+    finally:
+        robot.shutdown()
+
+
 def test_vertical_reach_is_where_the_forearm_hangs_straight_down(cfg):
     import copy
     c = copy.deepcopy(cfg)

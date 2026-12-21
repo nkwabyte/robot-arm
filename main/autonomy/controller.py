@@ -410,6 +410,15 @@ class RobotController:
                 except Unreachable as exc:
                     self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
                     hover = reach = None
+                if reach is not None and not self.ik.has_wrist:
+                    tilt = self._vial_tilt(reach)
+                    if tilt > float(self.ik.k.get("max_place_tilt_deg", 5.0)):
+                        # tilted jaws close on the vial's side and push it over (see _vial_tilt / do_place)
+                        self.say(f"Not picking: the jaws would be tilted {tilt:.0f} deg at {ty:.0f} cm ahead - "
+                                 "drive so the vial is about 13 cm ahead of the arm base", "error")
+                        self.arm.pose("home")
+                        return {"ok": False, "reason": f"the arm cannot grip upright {ty:.0f} cm ahead (tilt "
+                                                       f"{tilt:.0f} deg)"}
 
             path_in = None
             if hover is not None and self.ik.has_wrist:
@@ -511,6 +520,13 @@ class RobotController:
         x, y, _ = self.ik.forward(dict(zip(("base", "shoulder", "elbow"), self.cfg["arm"]["poses"][pose][:3])))
         return (x, y)
 
+    def _vial_tilt(self, angles):
+        """Degrees the held vial leans from upright in this pose (no wrist: the vial is in line with the forearm,
+        upright when the forearm points straight down)."""
+        q1 = self.ik._geo("shoulder", angles["shoulder"])
+        q2 = self.ik._geo("elbow", angles["elbow"])
+        return abs((q1 - q2) + 90.0)
+
     def do_place(self, platform=None, target_xy=None, surface_z_cm=None):
         """Set the held vial down at target_xy on a surface surface_z_cm above the robot's floor (default
         arm.ik.place_z_cm, the raised plate; 0 = back on the desk). It is released 0.5 cm above the surface."""
@@ -531,6 +547,24 @@ class RobotController:
                 except Unreachable as exc:
                     self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
                     hover = reach = None
+                if reach is not None and not self.ik.has_wrist:
+                    tilt = self._vial_tilt(reach)
+                    if tilt > float(self.ik.k.get("max_place_tilt_deg", 5.0)):
+                        # no wrist: the vial is upright only with the forearm pointing straight down, which the
+                        # short arm (D43) reaches ~12.5 cm ahead of the base at plate height. Released tilted, a
+                        # vial can fall over (Webots 2026-12-21: 20 deg at 18 cm). Keep holding it instead.
+                        self.say(f"Not placing: the arm would release the vial tilted {tilt:.0f} deg at "
+                                 f"{ty:.0f} cm ahead - holding it", "error")
+                        return {"ok": False, "reason": f"the arm cannot set the vial down upright {ty:.0f} cm ahead "
+                                                       f"(it would tilt {tilt:.0f} deg) - still holding it"}
+                    # come down with the vial upright the whole way: turn the base at the carry height, then one
+                    # straight joint move to the release pose. Every upright pose has elbow = shoulder - 20 (servo
+                    # degrees), so the straight move between two of them stays upright. The IK hover above the
+                    # point leaned the vial ~10 deg on the way down (Webots, 2026-12-21).
+                    carry = dict(zip(JOINTS, self.cfg["arm"]["poses"]["carry"]))
+                    above = dict(reach, shoulder=carry["shoulder"], elbow=carry["elbow"])
+                    if self._vial_tilt(above) <= 1.0:
+                        hover = above
 
             path_in = None
             if hover is not None and self.ik.has_wrist:
