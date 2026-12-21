@@ -1,106 +1,682 @@
 {
   "version": 1,
-  "author": "FEF-AI 4SD (NkwaByte)",
+  "author": "FEF-AI 4SD",
   "editor": "wokwi",
   "parts": [
-    { "type": "wokwi-arduino-uno", "id": "uno", "top": 60, "left": -40, "attrs": {} },
-    { "type": "wokwi-hc-sr04", "id": "sonar", "top": -130, "left": -120, "attrs": { "distance": "45" } },
-    { "type": "wokwi-potentiometer", "id": "batt_pot", "top": -110, "left": 140, "attrs": { "value": "512" } },
-    { "type": "wokwi-74hc595", "id": "sr1", "top": -60, "left": 300, "attrs": {} },
-
-    { "type": "wokwi-led", "id": "m1_fwd", "top": -20, "left": 450, "attrs": { "color": "green", "label": "M1 FWD" } },
-    { "type": "wokwi-led", "id": "m1_rev", "top": -20, "left": 500, "attrs": { "color": "red", "label": "M1 REV" } },
-    { "type": "wokwi-led", "id": "m1_pwm", "top": -20, "left": 550, "attrs": { "color": "yellow", "label": "M1 PWM" } },
-
-    { "type": "wokwi-led", "id": "m2_fwd", "top": 60, "left": 450, "attrs": { "color": "green", "label": "M2 FWD" } },
-    { "type": "wokwi-led", "id": "m2_rev", "top": 60, "left": 500, "attrs": { "color": "red", "label": "M2 REV" } },
-    { "type": "wokwi-led", "id": "m2_pwm", "top": 60, "left": 550, "attrs": { "color": "yellow", "label": "M2 PWM" } },
-
-    { "type": "wokwi-led", "id": "m3_fwd", "top": 140, "left": 450, "attrs": { "color": "green", "label": "M3 FWD" } },
-    { "type": "wokwi-led", "id": "m3_rev", "top": 140, "left": 500, "attrs": { "color": "red", "label": "M3 REV" } },
-    { "type": "wokwi-led", "id": "m3_pwm", "top": 140, "left": 550, "attrs": { "color": "yellow", "label": "M3 PWM" } },
-
-    { "type": "wokwi-led", "id": "m4_fwd", "top": 220, "left": 450, "attrs": { "color": "green", "label": "M4 FWD" } },
-    { "type": "wokwi-led", "id": "m4_rev", "top": 220, "left": 500, "attrs": { "color": "red", "label": "M4 REV" } },
-    { "type": "wokwi-led", "id": "m4_pwm", "top": 220, "left": 550, "attrs": { "color": "yellow", "label": "M4 PWM" } },
-
-    { "type": "wokwi-resistor", "id": "r_m1_f", "top": 28, "left": 445, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m1_r", "top": 28, "left": 495, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m1_p", "top": 28, "left": 545, "rotate": 90, "attrs": { "value": "220" } },
-
-    { "type": "wokwi-resistor", "id": "r_m2_f", "top": 108, "left": 445, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m2_r", "top": 108, "left": 495, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m2_p", "top": 108, "left": 545, "rotate": 90, "attrs": { "value": "220" } },
-
-    { "type": "wokwi-resistor", "id": "r_m3_f", "top": 188, "left": 445, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m3_r", "top": 188, "left": 495, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m3_p", "top": 188, "left": 545, "rotate": 90, "attrs": { "value": "220" } },
-
-    { "type": "wokwi-resistor", "id": "r_m4_f", "top": 268, "left": 445, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m4_r", "top": 268, "left": 495, "rotate": 90, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r_m4_p", "top": 268, "left": 545, "rotate": 90, "attrs": { "value": "220" } }
+    {
+      "type": "wokwi-arduino-uno",
+      "id": "uno",
+      "top": 60,
+      "left": -40,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-hc-sr04",
+      "id": "sonar",
+      "top": -130,
+      "left": -120,
+      "attrs": {
+        "distance": "45"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "batt_pot",
+      "top": -110,
+      "left": 140,
+      "attrs": {
+        "value": "512"
+      }
+    },
+    {
+      "type": "wokwi-74hc595",
+      "id": "sr1",
+      "top": -60,
+      "left": 300,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m1_fwd",
+      "top": -20,
+      "left": 450,
+      "attrs": {
+        "color": "green",
+        "label": "M1 FWD"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m1_rev",
+      "top": -20,
+      "left": 500,
+      "attrs": {
+        "color": "red",
+        "label": "M1 REV"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m1_pwm",
+      "top": -20,
+      "left": 550,
+      "attrs": {
+        "color": "yellow",
+        "label": "M1 PWM"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m2_fwd",
+      "top": 60,
+      "left": 450,
+      "attrs": {
+        "color": "green",
+        "label": "M2 FWD"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m2_rev",
+      "top": 60,
+      "left": 500,
+      "attrs": {
+        "color": "red",
+        "label": "M2 REV"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m2_pwm",
+      "top": 60,
+      "left": 550,
+      "attrs": {
+        "color": "yellow",
+        "label": "M2 PWM"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m3_fwd",
+      "top": 140,
+      "left": 450,
+      "attrs": {
+        "color": "green",
+        "label": "M3 FWD"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m3_rev",
+      "top": 140,
+      "left": 500,
+      "attrs": {
+        "color": "red",
+        "label": "M3 REV"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m3_pwm",
+      "top": 140,
+      "left": 550,
+      "attrs": {
+        "color": "yellow",
+        "label": "M3 PWM"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m4_fwd",
+      "top": 220,
+      "left": 450,
+      "attrs": {
+        "color": "green",
+        "label": "M4 FWD"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m4_rev",
+      "top": 220,
+      "left": 500,
+      "attrs": {
+        "color": "red",
+        "label": "M4 REV"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "m4_pwm",
+      "top": 220,
+      "left": 550,
+      "attrs": {
+        "color": "yellow",
+        "label": "M4 PWM"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m1_f",
+      "top": 28,
+      "left": 445,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m1_r",
+      "top": 28,
+      "left": 495,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m1_p",
+      "top": 28,
+      "left": 545,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m2_f",
+      "top": 108,
+      "left": 445,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m2_r",
+      "top": 108,
+      "left": 495,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m2_p",
+      "top": 108,
+      "left": 545,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m3_f",
+      "top": 188,
+      "left": 445,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m3_r",
+      "top": 188,
+      "left": 495,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m3_p",
+      "top": 188,
+      "left": 545,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m4_f",
+      "top": 268,
+      "left": 445,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m4_r",
+      "top": 268,
+      "left": 495,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_m4_p",
+      "top": 268,
+      "left": 545,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    }
   ],
   "connections": [
-    [ "sonar:VCC", "uno:5V", "red", [ "v0" ] ],
-    [ "sonar:GND", "uno:GND.2", "black", [ "v0" ] ],
-    [ "sonar:TRIG", "uno:A0", "orange", [ "v0" ] ],
-    [ "sonar:ECHO", "uno:A1", "purple", [ "v0" ] ],
-
-    [ "batt_pot:VCC", "uno:5V", "red", [ "v0" ] ],
-    [ "batt_pot:GND", "uno:GND.2", "black", [ "v0" ] ],
-    [ "batt_pot:SIG", "uno:A2", "cyan", [ "v0" ] ],
-
-    [ "sr1:VCC", "uno:5V", "red", [ "v0" ] ],
-    [ "sr1:MR", "uno:5V", "red", [ "v0" ] ],
-    [ "sr1:GND", "uno:GND.1", "black", [ "v0" ] ],
-    [ "uno:12", "sr1:STCP", "blue", [ "v0" ] ],
-    [ "uno:4", "sr1:SHCP", "yellow", [ "v0" ] ],
-    [ "uno:7", "sr1:OE", "gray", [ "v0" ] ],
-    [ "uno:8", "sr1:DS", "green", [ "v0" ] ],
-
-    [ "sr1:Q2", "m1_fwd:A", "green", [ "v0" ] ],
-    [ "sr1:Q3", "m1_rev:A", "red", [ "v0" ] ],
-    [ "uno:11", "m1_pwm:A", "gold", [ "v0" ] ],
-
-    [ "sr1:Q1", "m2_fwd:A", "green", [ "v0" ] ],
-    [ "sr1:Q4", "m2_rev:A", "red", [ "v0" ] ],
-    [ "uno:3", "m2_pwm:A", "gold", [ "v0" ] ],
-
-    [ "sr1:Q5", "m3_fwd:A", "green", [ "v0" ] ],
-    [ "sr1:Q7", "m3_rev:A", "red", [ "v0" ] ],
-    [ "uno:5", "m3_pwm:A", "gold", [ "v0" ] ],
-
-    [ "sr1:Q0", "m4_fwd:A", "green", [ "v0" ] ],
-    [ "sr1:Q6", "m4_rev:A", "red", [ "v0" ] ],
-    [ "uno:6", "m4_pwm:A", "gold", [ "v0" ] ],
-
-    [ "m1_fwd:C", "r_m1_f:1", "black", [ "v0" ] ],
-    [ "m1_rev:C", "r_m1_r:1", "black", [ "v0" ] ],
-    [ "m1_pwm:C", "r_m1_p:1", "black", [ "v0" ] ],
-    [ "r_m1_f:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m1_r:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m1_p:2", "uno:GND.3", "black", [ "v0" ] ],
-
-    [ "m2_fwd:C", "r_m2_f:1", "black", [ "v0" ] ],
-    [ "m2_rev:C", "r_m2_r:1", "black", [ "v0" ] ],
-    [ "m2_pwm:C", "r_m2_p:1", "black", [ "v0" ] ],
-    [ "r_m2_f:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m2_r:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m2_p:2", "uno:GND.3", "black", [ "v0" ] ],
-
-    [ "m3_fwd:C", "r_m3_f:1", "black", [ "v0" ] ],
-    [ "m3_rev:C", "r_m3_r:1", "black", [ "v0" ] ],
-    [ "m3_pwm:C", "r_m3_p:1", "black", [ "v0" ] ],
-    [ "r_m3_f:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m3_r:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m3_p:2", "uno:GND.3", "black", [ "v0" ] ],
-
-    [ "m4_fwd:C", "r_m4_f:1", "black", [ "v0" ] ],
-    [ "m4_rev:C", "r_m4_r:1", "black", [ "v0" ] ],
-    [ "m4_pwm:C", "r_m4_p:1", "black", [ "v0" ] ],
-    [ "r_m4_f:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m4_r:2", "uno:GND.3", "black", [ "v0" ] ],
-    [ "r_m4_p:2", "uno:GND.3", "black", [ "v0" ] ]
+    [
+      "sonar:VCC",
+      "uno:5V",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sonar:GND",
+      "uno:GND.2",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sonar:TRIG",
+      "uno:A0",
+      "orange",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sonar:ECHO",
+      "uno:A1",
+      "purple",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "batt_pot:VCC",
+      "uno:5V",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "batt_pot:GND",
+      "uno:GND.2",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "batt_pot:SIG",
+      "uno:A2",
+      "cyan",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:VCC",
+      "uno:5V",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:MR",
+      "uno:5V",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:GND",
+      "uno:GND.1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:12",
+      "sr1:STCP",
+      "blue",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:4",
+      "sr1:SHCP",
+      "yellow",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:7",
+      "sr1:OE",
+      "gray",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:8",
+      "sr1:DS",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q2",
+      "m1_fwd:A",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q3",
+      "m1_rev:A",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:11",
+      "m1_pwm:A",
+      "gold",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q1",
+      "m2_fwd:A",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q4",
+      "m2_rev:A",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:3",
+      "m2_pwm:A",
+      "gold",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q5",
+      "m3_fwd:A",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q7",
+      "m3_rev:A",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:5",
+      "m3_pwm:A",
+      "gold",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q0",
+      "m4_fwd:A",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "sr1:Q6",
+      "m4_rev:A",
+      "red",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "uno:6",
+      "m4_pwm:A",
+      "gold",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m1_fwd:C",
+      "r_m1_f:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m1_rev:C",
+      "r_m1_r:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m1_pwm:C",
+      "r_m1_p:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m1_f:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m1_r:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m1_p:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m2_fwd:C",
+      "r_m2_f:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m2_rev:C",
+      "r_m2_r:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m2_pwm:C",
+      "r_m2_p:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m2_f:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m2_r:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m2_p:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m3_fwd:C",
+      "r_m3_f:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m3_rev:C",
+      "r_m3_r:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m3_pwm:C",
+      "r_m3_p:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m3_f:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m3_r:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m3_p:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m4_fwd:C",
+      "r_m4_f:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m4_rev:C",
+      "r_m4_r:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "m4_pwm:C",
+      "r_m4_p:1",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m4_f:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m4_r:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "r_m4_p:2",
+      "uno:GND.3",
+      "black",
+      [
+        "v0"
+      ]
+    ]
   ],
   "serialMonitor": {
     "display": "always",
