@@ -38,6 +38,10 @@ DEFAULTS = {
     "plate_s_max": 80,
     "plate_thick_cm": 0.0,          # the outline seen is the top front edge (the side face reads lighter)
     "edge_min_cols": 40,
+    # the plate is a wide dark band; a dark area narrower than this share of the picture is not the plate (the
+    # black vial caps are dark too: lines through their bottoms were taken for the plate edge, see plate_edge)
+    "edge_min_width_frac": 0.25,
+    "edge_min_cover": 0.6,          # share of the edge's columns that must lie on the line
 }
 
 
@@ -181,8 +185,12 @@ def plate_edge(row, frame):
     z = float(c["plate_z_cm"]) - float(c["plate_thick_cm"])
     # bottom outline of every large dark area (a vial standing on the plate splits it in two, and the wall or the
     # floor beyond the desk can be larger than what is left of the plate), then the line most of them agree on
-    big = {i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= 1500}
-    pts = []
+    # Only WIDE dark areas: a line through the bottoms of a few black vial caps standing on the desk was taken for
+    # the plate edge 30 cm ahead (true: 85 cm), the vial keep-out then ignored the vials beyond it as standing on the
+    # plate, and the robot pushed one 17 cm (Webots, 2026-12-21).
+    min_w = float(c.get("edge_min_width_frac", 0.25)) * W
+    big = {i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= 1500 and st[i, cv2.CC_STAT_WIDTH] >= min_w}
+    pts, cols = [], []
     for u in range(2, W - 2, 4):
         col = lab[:, u]
         for i in big:
@@ -192,6 +200,7 @@ def plate_edge(row, frame):
             q = row.to_plate(u, float(rows[-1]) + 0.5, z)
             if q is not None:
                 pts.append(q)
+                cols.append(u)
     need = max(6, int(c["edge_min_cols"]) // 4)
     if len(pts) < need:
         return None
@@ -209,6 +218,11 @@ def plate_edge(row, frame):
         if best is None or inl.sum() > best.sum():
             best = inl
     if best is None or int(best.sum()) < need:
+        return None
+    # the line must run along most of its own length (a real edge is continuous; caps give a few short pieces)
+    uc = np.unique(np.array(cols)[best])
+    span = (int(uc.max()) - int(uc.min())) // 4 + 1
+    if uc.size < float(c.get("edge_min_cover", 0.6)) * span or (uc.max() - uc.min()) < min_w:
         return None
     a = a[best]
     vx, vy, x0, y0 = [float(v) for v in cv2.fitLine(a, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()]

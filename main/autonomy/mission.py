@@ -1097,11 +1097,9 @@ class Mission:
         return None
 
     def _row_edge(self):
-        """The plate's front edge in this frame (arm frame), also handed to the vial keep-out (see set_plate)."""
+        """The plate's front edge in this frame (arm frame), from its dark outline. Guides the drive only: it is NOT
+        handed to the vial keep-out (see _row_plate_zone)."""
         e = plate_edge(self._plate(), getattr(self.feed, "frame", None))
-        ko = getattr(self.ctrl, "keepout", None)
-        if e is not None and ko is not None and not self.ctrl.moving:
-            ko.set_plate(self.nav.pose(), e)
         if e is not None:
             # the plate edge coming closer is proof of motion: across a plain desk toward a far plate the picture
             # changes too little for the stuck check, which paused the mission (Webots, 2026-12-21)
@@ -1119,6 +1117,25 @@ class Mission:
             return None
         return arm_to_odom(self.nav.pose(), edge_row_point(e, (0.0, 0.0), float(pc["row_in_cm"])), self._base_ahead())
 
+    def _row_plate_zone(self, spots):
+        """Hand the plate's front edge to the vial keep-out, which then ignores mapped vials behind it (vials on the
+        plate, its support rods). Only from at least two green front-row dots in view: the dark-outline edge
+        (plate_edge) was once fooled by black vial caps and by a dark desk into an edge 30 cm ahead (true: 85 cm),
+        the keep-out ignored the vials beyond it, and the robot pushed one 17 cm (Webots, 2026-12-21). Dots can't be
+        faked by caps or shading, and they are in view (< ~50 cm) before the rods are close enough to matter."""
+        ko = getattr(self.ctrl, "keepout", None)
+        if ko is None or self.ctrl.moving or len(spots) < 2:
+            return
+        sp = spots[0]
+        off = self._plate().place_offset_cm()
+        nx, ny = sp["xy"][0] - sp["place"][0], sp["xy"][1] - sp["place"][1]
+        ln = math.hypot(nx, ny)
+        if ln < 1e-6 or off <= 0:
+            return
+        nx, ny = nx / ln, ny / ln                                   # into the plate
+        row_in = float(plate_row_config(self.full_cfg)["row_in_cm"])
+        ko.set_plate(self.nav.pose(), {"p": (sp["xy"][0] - row_in * nx, sp["xy"][1] - row_in * ny), "n": (nx, ny)})
+
     def _row_go(self, obs, world, rechoose=False):
         """One step toward placing at odometry point `world`. A FREE front-row dot seen within click_refine_cm of it
         moves the point onto that dot and confirms it (self.row_confirmed_t); `rechoose` (an estimate from the plate
@@ -1127,6 +1144,7 @@ class Mission:
         refine = float(self.cfg.get("click_refine_cm", 6.0))
         self._row_edge()
         spots = self._row_spots(obs)
+        self._row_plate_zone(spots)
         if rechoose and spots:
             w = self._row_choose(obs, spots)
             if w is not None:

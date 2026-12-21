@@ -213,6 +213,7 @@ class ClickTargeting:
             # too far to make out the dots (beyond ~55 cm): aim at the front row from the plate's edge; the robot
             # places only once it sees a free dot there (mission.py)
             e = plate_edge(self.plate, frame)
+            import cv2 as _cv2; _cv2.imwrite("/tmp/autoprobe/sel_frame.png", frame)  # TEMP DEBUG (remove)
             if e is None:
                 return {"ok": False, "reason": "the raised plate is not in view: turn toward it and click on it"}
             near = c if c is not None else e["p"]

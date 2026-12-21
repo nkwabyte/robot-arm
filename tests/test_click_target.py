@@ -176,3 +176,43 @@ def test_one_click_flow_picks_a_vial_and_places_on_the_plate():
     assert r["ok"] and t.place["kind"] == "row_spot" and t.pick["number"] == 2
     r = t.select("auto", 100, 460, o, f)                           # bare desk in front of the plate
     assert not r["ok"] and t.place is not None and t.pick["number"] == 2
+
+
+def test_vial_caps_are_never_taken_for_the_plate_edge():
+    """Webots, 2026-12-21: a line through the bottoms of black vial caps on the desk was read as the plate edge 30 cm
+    ahead; the vial keep-out then ignored the vials beyond it and the robot pushed one 17 cm."""
+    import cv2
+    from main.vision.plate_row import plate_edge
+    t = make()
+    t.plate.p2w = t.p2w
+    f = FRAME.copy()
+    f[:] = (190, 190, 190)                                          # light desk
+    for u in (120, 320, 520):                                       # three black caps in a row
+        cv2.ellipse(f, (u, 300), (35, 22), 0, 0, 360, (20, 20, 20), -1)
+    assert plate_edge(t.plate, f) is None
+    f[:200] = (40, 40, 40)                                          # a real plate: a wide dark band
+    e = plate_edge(t.plate, f)
+    assert e is not None and e["dist"] > t.plate.to_plate(320, 300)[1]
+
+
+def test_only_the_green_dots_switch_off_the_keepout_behind_the_plate():
+    """The keep-out's plate zone (vials behind it are ignored) is never set from the dark-outline edge."""
+    from unittest import mock
+    from main.autonomy.mission import Mission
+    m = Mission.__new__(Mission)
+    ko = mock.Mock()
+    m.ctrl = mock.Mock(keepout=ko, moving=False)
+    m.nav = mock.Mock(pose=lambda: (0.0, 0.0, 0.0))
+    m.full_cfg = {"mission": {"plate_row": {}}}
+    m._plate = lambda: mock.Mock(place_offset_cm=lambda: 4.3)
+    m._row_plate_zone([])
+    m._row_plate_zone([{"xy": (0.0, 40.0), "place": (0.0, 35.7)}])
+    assert not ko.set_plate.called                                  # fewer than two dots: no zone
+    m._row_plate_zone([{"xy": (0.0, 40.0), "place": (0.0, 35.7)}, {"xy": (10.0, 40.0), "place": (10.0, 35.7)}])
+    edge = ko.set_plate.call_args[0][1]
+    assert abs(edge["p"][1] - (40.0 - 10.8)) < 0.2 and abs(edge["n"][1] - 1.0) < 1e-6
+    with mock.patch("main.autonomy.mission.plate_edge", return_value={"p": (0, 30), "n": (0, 1), "t": (1, 0), "dist": 30}):
+        m.feed, m.monitor = mock.Mock(frame=None), mock.Mock()
+        ko.reset_mock()
+        m._row_edge()
+        assert not ko.set_plate.called
