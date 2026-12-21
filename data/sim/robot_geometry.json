@@ -335,7 +335,7 @@
     27.5,
     52.0
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Plastic - Matte (White)",
    "volume_cm3": 6.651
   },
   {
@@ -353,7 +353,7 @@
     -13.5,
     52.0
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Plastic - Matte (White)",
    "volume_cm3": 6.651
   },
   {
@@ -371,7 +371,7 @@
     -13.5,
     52.0
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Plastic - Matte (White)",
    "volume_cm3": 6.651
   },
   {
@@ -389,7 +389,7 @@
     27.5,
     52.0
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Plastic - Matte (White)",
    "volume_cm3": 6.651
   },
   {
@@ -407,7 +407,7 @@
     13.0,
     52.0
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Plastic - Matte (White)",
    "volume_cm3": 3.596
   },
   {
@@ -425,7 +425,7 @@
     80.0,
     52.0
    ],
-   "appearance": "Plastic - Matte (White)",
+   "appearance": "Plastic - Matte (Yellow)",
    "volume_cm3": 27.128
   },
   {
@@ -785,7 +785,7 @@
     41.0,
     145.5
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Plastic - Matte (White)",
    "volume_cm3": 35.942
   },
   {
@@ -812,16 +812,16 @@
    "body": "Wrist camera cradle (printable; shown beside the arm, real position depends on the arm)",
    "visible": true,
    "min": [
-    138.5,
+    438.5,
     -16.5,
-    275.89
+    570.89
    ],
    "max": [
-    193.5,
+    493.5,
     16.5,
-    286.39
+    581.39
    ],
-   "appearance": "FEF charcoal (matte)",
+   "appearance": "Steel - Satin",
    "volume_cm3": 6.739
   },
   {
@@ -1025,7 +1025,7 @@
   {
    "comp": "Arm 1 - turntable + shoulder servo",
    "occ": "Arm 1 - turntable + shoulder servo:1",
-   "body": "Shoulder servo MG996R",
+   "body": "Shoulder servo 35 kg-cm (DS3235 class, MG996R-size body)",
    "visible": true,
    "min": [
     82.15,
@@ -1041,44 +1041,8 @@
    "volume_cm3": 30.282
   },
   {
-   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
-   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
-   "body": "Upper arm plate L",
-   "visible": true,
-   "min": [
-    79.0,
-    23.0,
-    184.4
-   ],
-   "max": [
-    105.0,
-    26.0,
-    315.4
-   ],
-   "appearance": "Aluminum - Satin",
-   "volume_cm3": 9.514
-  },
-  {
-   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
-   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
-   "body": "Upper arm plate R",
-   "visible": true,
-   "min": [
-    79.0,
-    -26.0,
-    184.4
-   ],
-   "max": [
-    105.0,
-    -23.0,
-    315.4
-   ],
-   "appearance": "Aluminum - Satin",
-   "volume_cm3": 9.514
-  },
-  {
-   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
-   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
    "body": "Upper arm tie",
    "visible": true,
    "min": [
@@ -1095,220 +1059,652 @@
    "volume_cm3": 4.83
   },
   {
-   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
-   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
-   "body": "Elbow servo MG996R",
-   "visible": true,
-   "min": [
-    82.15,
-    -19.0,
-    271.9
-   ],
-   "max": [
-    101.85,
-    19.0,
-    312.6
-   ],
-   "appearance": "Plastic - Matte (Black)",
-   "volume_cm3": 30.282
-  },
-  {
-   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
-   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
    "body": "Shoulder horn cap L",
    "visible": true,
    "min": [
     82.0,
     26.0,
-    187.4
+    187.41
    ],
    "max": [
-    101.99,
+    101.97,
     28.0,
-    207.4
+    207.39
    ],
    "appearance": "FEF teal (matte)",
    "volume_cm3": 0.628
   },
   {
-   "comp": "Arm 2 - upper arm (L1 = 105 mm)",
-   "occ": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
    "body": "Shoulder horn cap R",
    "visible": true,
    "min": [
     82.0,
     -28.0,
-    187.4
+    187.41
    ],
    "max": [
-    101.99,
+    101.97,
     -26.0,
-    207.4
+    207.39
    ],
    "appearance": "FEF teal (matte)",
    "volume_cm3": 0.628
   },
   {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
+   "body": "Upper arm plate L",
+   "visible": true,
+   "min": [
+    79.0,
+    23.0,
+    184.4
+   ],
+   "max": [
+    105.0,
+    25.0,
+    520.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 17.451
+  },
+  {
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
+   "body": "Upper arm plate R",
+   "visible": true,
+   "min": [
+    79.0,
+    -25.0,
+    184.4
+   ],
+   "max": [
+    105.0,
+    -23.0,
+    520.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 17.451
+  },
+  {
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
+   "body": "Linear servo L16-100-35-6-R body",
+   "visible": true,
+   "min": [
+    55.0,
+    -8.0,
+    232.0
+   ],
+   "max": [
+    79.0,
+    8.0,
+    382.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 57.6
+  },
+  {
+   "comp": "Arm 2 - upper arm outer stage + L16-100 actuator",
+   "occ": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
+   "body": "Linear servo rear clevis block (upper)",
+   "visible": true,
+   "min": [
+    76.0,
+    -8.0,
+    236.0
+   ],
+   "max": [
+    79.0,
+    8.0,
+    252.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 0.768
+  },
+  {
+   "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+   "occ": "Arm 3 - forearm outer stage + L16 actuator body:1",
    "body": "Forearm plate L",
    "visible": true,
    "min": [
     79.0,
-    27.0,
-    289.4
+    26.0,
+    584.4
    ],
    "max": [
-    162.0,
-    30.0,
-    315.4
+    437.0,
+    28.0,
+    610.4
    ],
    "appearance": "Aluminum - Satin",
-   "volume_cm3": 6.11
+   "volume_cm3": 18.374
   },
   {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+   "occ": "Arm 3 - forearm outer stage + L16 actuator body:1",
    "body": "Forearm plate R",
    "visible": true,
    "min": [
     79.0,
-    -30.0,
-    289.4
+    -28.0,
+    584.4
    ],
    "max": [
-    162.0,
-    -27.0,
-    315.4
-   ],
-   "appearance": "Aluminum - Satin",
-   "volume_cm3": 6.11
-  },
-  {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "body": "Forearm base plate",
-   "visible": true,
-   "min": [
-    140.0,
-    -30.0,
-    286.4
-   ],
-   "max": [
-    192.0,
-    30.0,
-    289.4
-   ],
-   "appearance": "Aluminum - Satin",
-   "volume_cm3": 9.36
-  },
-  {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "body": "Gripper servo MG996R",
-   "visible": true,
-   "min": [
-    150.0,
-    -9.85,
-    289.4
-   ],
-   "max": [
-    190.7,
-    9.85,
-    327.4
-   ],
-   "appearance": "Plastic - Matte (Black)",
-   "volume_cm3": 30.282
-  },
-  {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "body": "Jaw carrier",
-   "visible": true,
-   "min": [
-    190.7,
+    437.0,
     -26.0,
-    296.4
-   ],
-   "max": [
-    196.0,
-    26.0,
-    308.4
+    610.4
    ],
    "appearance": "Aluminum - Satin",
-   "volume_cm3": 3.307
+   "volume_cm3": 18.374
   },
   {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "body": "Jaw L",
-   "visible": true,
-   "min": [
-    196.0,
-    20.0,
-    296.4
-   ],
-   "max": [
-    242.0,
-    26.0,
-    308.4
-   ],
-   "appearance": "Aluminum - Satin",
-   "volume_cm3": 3.312
-  },
-  {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "body": "Jaw R",
-   "visible": true,
-   "min": [
-    196.0,
-    -26.0,
-    296.4
-   ],
-   "max": [
-    242.0,
-    -20.0,
-    308.4
-   ],
-   "appearance": "Aluminum - Satin",
-   "volume_cm3": 3.312
-  },
-  {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+   "occ": "Arm 3 - forearm outer stage + L16 actuator body:1",
    "body": "Elbow horn cap L",
    "visible": true,
    "min": [
     82.0,
     30.0,
-    292.41
+    587.43
    ],
    "max": [
     102.0,
     32.0,
-    312.39
+    607.37
    ],
    "appearance": "FEF teal (matte)",
    "volume_cm3": 0.628
   },
   {
-   "comp": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips)",
-   "occ": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
+   "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+   "occ": "Arm 3 - forearm outer stage + L16 actuator body:1",
    "body": "Elbow horn cap R",
    "visible": true,
    "min": [
     82.0,
     -32.0,
-    292.41
+    587.43
    ],
    "max": [
     102.0,
     -30.0,
-    312.39
+    607.37
    ],
    "appearance": "FEF teal (matte)",
    "volume_cm3": 0.628
+  },
+  {
+   "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+   "occ": "Arm 3 - forearm outer stage + L16 actuator body:1",
+   "body": "Linear servo L16-140-35-6-R body",
+   "visible": true,
+   "min": [
+    122.0,
+    -8.0,
+    611.4
+   ],
+   "max": [
+    322.0,
+    8.0,
+    635.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 76.8
+  },
+  {
+   "comp": "Arm 3 - forearm outer stage + L16 actuator body",
+   "occ": "Arm 3 - forearm outer stage + L16 actuator body:1",
+   "body": "Linear servo rear clevis block",
+   "visible": true,
+   "min": [
+    127.0,
+    -8.0,
+    605.0
+   ],
+   "max": [
+    137.0,
+    8.0,
+    611.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 1.024
+  },
+  {
+   "comp": "Enclosure lid (printable)",
+   "occ": "Enclosure lid (printable):1",
+   "body": "Enclosure lid",
+   "visible": true,
+   "min": [
+    -100.0,
+    -50.0,
+    119.0
+   ],
+   "max": [
+    22.2,
+    50.0,
+    160.0
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 42.506
+  },
+  {
+   "comp": "Enclosure vent grille (teal, printable)",
+   "occ": "Enclosure vent grille (teal, printable):1",
+   "body": "Lid vent grille",
+   "visible": true,
+   "min": [
+    -91.8,
+    -35.8,
+    158.0
+   ],
+   "max": [
+    -44.2,
+    35.8,
+    160.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.128
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt side left",
+   "visible": true,
+   "min": [
+    -86.0,
+    41.5,
+    56.1
+   ],
+   "max": [
+    86.0,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 12.685
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt side right",
+   "visible": true,
+   "min": [
+    -86.0,
+    -51.2,
+    56.1
+   ],
+   "max": [
+    86.0,
+    -41.5,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 12.685
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt front",
+   "visible": true,
+   "min": [
+    86.0,
+    -51.2,
+    62.5
+   ],
+   "max": [
+    101.2,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 8.398
+  },
+  {
+   "comp": "Enclosure skirt (printable)",
+   "occ": "Enclosure skirt (printable):1",
+   "body": "Skirt rear",
+   "visible": true,
+   "min": [
+    -101.2,
+    -51.2,
+    62.5
+   ],
+   "max": [
+    -86.0,
+    51.2,
+    109.9
+   ],
+   "appearance": "Plastic - Matte (White)",
+   "volume_cm3": 9.459
+  },
+  {
+   "comp": "Enclosure louvres (teal, printable)",
+   "occ": "Enclosure louvres (teal, printable):1",
+   "body": "Louvre left",
+   "visible": true,
+   "min": [
+    -62.0,
+    48.4,
+    68.0
+   ],
+   "max": [
+    22.0,
+    51.2,
+    102.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.717
+  },
+  {
+   "comp": "Enclosure louvres (teal, printable)",
+   "occ": "Enclosure louvres (teal, printable):1",
+   "body": "Louvre right",
+   "visible": true,
+   "min": [
+    -62.0,
+    -51.2,
+    68.0
+   ],
+   "max": [
+    22.0,
+    -48.4,
+    102.0
+   ],
+   "appearance": "FEF teal (matte)",
+   "volume_cm3": 4.717
+  },
+  {
+   "comp": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41)",
+   "occ": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41):1",
+   "body": "Upper block (on deck 1, behind the power bank)",
+   "visible": true,
+   "min": [
+    -99.0,
+    -48.0,
+    56.0
+   ],
+   "max": [
+    -77.0,
+    48.0,
+    88.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 67.584
+  },
+  {
+   "comp": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41)",
+   "occ": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41):1",
+   "body": "Lower block (under deck 1, behind the rear motors)",
+   "visible": true,
+   "min": [
+    -99.0,
+    -48.0,
+    14.0
+   ],
+   "max": [
+    -77.0,
+    48.0,
+    50.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 76.032
+  },
+  {
+   "comp": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41)",
+   "occ": "Counterweight - 3 steel blocks, 1.23 kg (D37-D41):1",
+   "body": "Top strip (on the upper block, under deck 2)",
+   "visible": true,
+   "min": [
+    -99.0,
+    -48.0,
+    88.0
+   ],
+   "max": [
+    -81.0,
+    48.0,
+    95.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.96
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Wrist horn",
+   "visible": true,
+   "min": [
+    532.0,
+    -14.7,
+    587.41
+   ],
+   "max": [
+    552.0,
+    -11.7,
+    607.39
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 0.942
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Wrist bracket",
+   "visible": true,
+   "min": [
+    531.0,
+    -17.7,
+    553.4
+   ],
+   "max": [
+    553.0,
+    -14.7,
+    608.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 3.63
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Wrist bracket web",
+   "visible": true,
+   "min": [
+    531.0,
+    -17.7,
+    550.4
+   ],
+   "max": [
+    553.0,
+    14.0,
+    553.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 2.092
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Gripper servo MG90S",
+   "visible": true,
+   "min": [
+    535.9,
+    -11.4,
+    527.4
+   ],
+   "max": [
+    548.1,
+    11.4,
+    550.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.398
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Jaw carrier",
+   "visible": true,
+   "min": [
+    534.0,
+    -26.0,
+    522.4
+   ],
+   "max": [
+    550.0,
+    26.0,
+    527.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 4.16
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Jaw L",
+   "visible": true,
+   "min": [
+    536.0,
+    20.0,
+    470.4
+   ],
+   "max": [
+    548.0,
+    26.0,
+    522.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 3.744
+  },
+  {
+   "comp": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down)",
+   "occ": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "body": "Jaw R",
+   "visible": true,
+   "min": [
+    536.0,
+    -26.0,
+    470.4
+   ],
+   "max": [
+    548.0,
+    -20.0,
+    522.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 3.744
+  },
+  {
+   "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
+   "occ": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "body": "Inner plate L",
+   "visible": true,
+   "min": [
+    354.0,
+    29.0,
+    584.4
+   ],
+   "max": [
+    554.0,
+    31.0,
+    610.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 10.4
+  },
+  {
+   "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
+   "occ": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "body": "Inner plate R",
+   "visible": true,
+   "min": [
+    354.0,
+    -31.0,
+    584.4
+   ],
+   "max": [
+    554.0,
+    -29.0,
+    610.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 10.4
+  },
+  {
+   "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
+   "occ": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "body": "Wrist servo cross plate",
+   "visible": true,
+   "min": [
+    520.0,
+    -29.0,
+    584.4
+   ],
+   "max": [
+    523.0,
+    29.0,
+    610.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 4.524
+  },
+  {
+   "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
+   "occ": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "body": "Wrist servo MG90S",
+   "visible": true,
+   "min": [
+    524.6,
+    -11.0,
+    591.3
+   ],
+   "max": [
+    547.4,
+    11.7,
+    603.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.314
+  },
+  {
+   "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
+   "occ": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "body": "Rod-end bridge",
+   "visible": true,
+   "min": [
+    477.0,
+    -31.0,
+    610.4
+   ],
+   "max": [
+    483.0,
+    31.0,
+    627.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 6.324
+  },
+  {
+   "comp": "Arm 3b - forearm inner stage (slides 140 mm)",
+   "occ": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "body": "Linear servo rod",
+   "visible": true,
+   "min": [
+    322.0,
+    -3.0,
+    620.41
+   ],
+   "max": [
+    480.0,
+    3.0,
+    626.39
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 4.467
   },
   {
    "comp": "Deck 1 (lower) - printable",
@@ -1473,148 +1869,274 @@
    "volume_cm3": 18.693
   },
   {
-   "comp": "Enclosure lid (printable)",
-   "occ": "Enclosure lid (printable):1",
-   "body": "Enclosure lid",
+   "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
+   "occ": "Arm 2b - upper arm inner stage (slides 100 mm):1",
+   "body": "Inner upper plate L",
    "visible": true,
    "min": [
+    79.0,
+    20.0,
+    440.0
+   ],
+   "max": [
+    105.0,
+    22.0,
+    610.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 8.861
+  },
+  {
+   "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
+   "occ": "Arm 2b - upper arm inner stage (slides 100 mm):1",
+   "body": "Inner upper plate R",
+   "visible": true,
+   "min": [
+    79.0,
+    -22.0,
+    440.0
+   ],
+   "max": [
+    105.0,
+    -20.0,
+    610.4
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 8.861
+  },
+  {
+   "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
+   "occ": "Arm 2b - upper arm inner stage (slides 100 mm):1",
+   "body": "Elbow servo 25 kg-cm (DS3225 class)",
+   "visible": true,
+   "min": [
+    82.2,
+    -19.0,
+    566.9
+   ],
+   "max": [
+    101.9,
+    19.0,
+    607.6
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 30.468
+  },
+  {
+   "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
+   "occ": "Arm 2b - upper arm inner stage (slides 100 mm):1",
+   "body": "Upper rod-end bridge",
+   "visible": true,
+   "min": [
+    60.0,
+    -22.0,
+    495.0
+   ],
+   "max": [
+    79.0,
+    22.0,
+    501.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 5.016
+  },
+  {
+   "comp": "Arm 2b - upper arm inner stage (slides 100 mm)",
+   "occ": "Arm 2b - upper arm inner stage (slides 100 mm):1",
+   "body": "Upper linear servo rod",
+   "visible": true,
+   "min": [
+    64.0,
+    -3.0,
+    382.0
+   ],
+   "max": [
+    70.0,
+    3.0,
+    498.0
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 3.28
+  },
+  {
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast tray",
+   "visible": true,
+   "min": [
+    -156.5,
+    -28.5,
+    15.5
+   ],
+   "max": [
     -100.0,
-    -50.0,
-    119.0
+    28.5,
+    60.0
    ],
-   "max": [
-    22.2,
-    50.0,
-    160.0
-   ],
-   "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 42.506
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 30.76
   },
   {
-   "comp": "Enclosure vent grille (teal, printable)",
-   "occ": "Enclosure vent grille (teal, printable):1",
-   "body": "Lid vent grille",
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast lid",
    "visible": true,
    "min": [
-    -91.8,
-    -35.8,
-    158.0
+    -156.5,
+    -28.5,
+    60.0
    ],
    "max": [
-    -44.2,
-    35.8,
-    160.0
-   ],
-   "appearance": "FEF teal (matte)",
-   "volume_cm3": 4.128
-  },
-  {
-   "comp": "Enclosure skirt (printable)",
-   "occ": "Enclosure skirt (printable):1",
-   "body": "Skirt side left",
-   "visible": true,
-   "min": [
-    -86.0,
-    41.5,
-    56.1
-   ],
-   "max": [
-    86.0,
-    51.2,
-    109.9
-   ],
-   "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 12.685
-  },
-  {
-   "comp": "Enclosure skirt (printable)",
-   "occ": "Enclosure skirt (printable):1",
-   "body": "Skirt side right",
-   "visible": true,
-   "min": [
-    -86.0,
-    -51.2,
-    56.1
-   ],
-   "max": [
-    86.0,
-    -41.5,
-    109.9
-   ],
-   "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 12.685
-  },
-  {
-   "comp": "Enclosure skirt (printable)",
-   "occ": "Enclosure skirt (printable):1",
-   "body": "Skirt front",
-   "visible": true,
-   "min": [
-    86.0,
-    -51.2,
+    -100.0,
+    28.5,
     62.5
    ],
-   "max": [
-    101.2,
-    51.2,
-    109.9
-   ],
-   "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 8.398
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 7.763
   },
   {
-   "comp": "Enclosure skirt (printable)",
-   "occ": "Enclosure skirt (printable):1",
-   "body": "Skirt rear",
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast spacer (printed, fills empty slots)",
    "visible": true,
    "min": [
-    -101.2,
-    -51.2,
-    62.5
+    -112.0,
+    -25.5,
+    18.5
    ],
    "max": [
-    -86.0,
-    51.2,
-    109.9
+    -102.5,
+    25.5,
+    58.5
    ],
-   "appearance": "Plastic - Matte (White)",
-   "volume_cm3": 9.459
+   "appearance": "Plastic - Matte (Yellow)",
+   "volume_cm3": 19.38
   },
   {
-   "comp": "Enclosure louvres (teal, printable)",
-   "occ": "Enclosure louvres (teal, printable):1",
-   "body": "Louvre left",
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 1 (steel 6x40x51 mm)",
    "visible": true,
    "min": [
-    -62.0,
-    48.4,
-    68.0
+    -154.0,
+    -25.5,
+    18.5
    ],
    "max": [
-    22.0,
-    51.2,
-    102.0
+    -148.0,
+    25.5,
+    58.5
    ],
-   "appearance": "FEF teal (matte)",
-   "volume_cm3": 4.717
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
   },
   {
-   "comp": "Enclosure louvres (teal, printable)",
-   "occ": "Enclosure louvres (teal, printable):1",
-   "body": "Louvre right",
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 2 (steel 6x40x51 mm)",
    "visible": true,
    "min": [
-    -62.0,
-    -51.2,
-    68.0
+    -148.0,
+    -25.5,
+    18.5
    ],
    "max": [
-    22.0,
-    -48.4,
-    102.0
+    -142.0,
+    25.5,
+    58.5
    ],
-   "appearance": "FEF teal (matte)",
-   "volume_cm3": 4.717
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
+  },
+  {
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 3 (steel 6x40x51 mm)",
+   "visible": true,
+   "min": [
+    -142.0,
+    -25.5,
+    18.5
+   ],
+   "max": [
+    -136.0,
+    25.5,
+    58.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
+  },
+  {
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 4 (steel 6x40x51 mm)",
+   "visible": true,
+   "min": [
+    -136.0,
+    -25.5,
+    18.5
+   ],
+   "max": [
+    -130.0,
+    25.5,
+    58.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
+  },
+  {
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 5 (steel 6x40x51 mm)",
+   "visible": true,
+   "min": [
+    -130.0,
+    -25.5,
+    18.5
+   ],
+   "max": [
+    -124.0,
+    25.5,
+    58.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
+  },
+  {
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 6 (steel 6x40x51 mm)",
+   "visible": true,
+   "min": [
+    -124.0,
+    -25.5,
+    18.5
+   ],
+   "max": [
+    -118.0,
+    25.5,
+    58.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
+  },
+  {
+   "comp": "Ballast box (printable PETG) + 7 removable steel plates (D41)",
+   "occ": "Ballast box (printable PETG) + 7 removable steel plates (D41):1",
+   "body": "Ballast plate 7 (steel 6x40x51 mm)",
+   "visible": true,
+   "min": [
+    -118.0,
+    -25.5,
+    18.5
+   ],
+   "max": [
+    -112.0,
+    25.5,
+    58.5
+   ],
+   "appearance": "Steel - Satin",
+   "volume_cm3": 12.24
   }
  ],
  "joints": [
@@ -1641,7 +2163,7 @@
   },
   {
    "name": "Shoulder",
-   "one": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "one": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
    "two": "Arm 1 - turntable + shoulder servo:1",
    "type": 1,
    "origin": [
@@ -1662,13 +2184,85 @@
   },
   {
    "name": "Elbow",
-   "one": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "two": "Arm 2 - upper arm (L1 = 105 mm):1",
+   "one": "Arm 3 - forearm outer stage + L16 actuator body:1",
+   "two": "Arm 2b - upper arm inner stage (slides 100 mm):1",
    "type": 1,
    "origin": [
     92.0,
-    27.0,
-    302.4
+    26.0,
+    597.4
+   ],
+   "axis": [
+    0.0,
+    -0.0,
+    -1.0
+   ],
+   "limits_deg": [
+    null,
+    null
+   ],
+   "value_deg": 0.0,
+   "note": "D40: on the upper arm inner stage; axis reversed in Fusion (the sim builder does not use it)"
+  },
+  {
+   "name": "Upper arm slide",
+   "one": "Arm 2b - upper arm inner stage (slides 100 mm):1",
+   "two": "Arm 2 - upper arm outer stage + L16-100 actuator:1",
+   "type": 2,
+   "origin": [
+    67.0,
+    0.0,
+    498.0
+   ],
+   "axis": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "limits_mm": [
+    -100.0,
+    0.0
+   ],
+   "value_mm": 0.0,
+   "note": "D40: L16-100 linear servo; 0 = fully extended (L1 400 mm)"
+  },
+  {
+   "name": "Forearm slide",
+   "one": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "two": "Arm 3 - forearm outer stage + L16 actuator body:1",
+   "type": 2,
+   "origin": [
+    480.0,
+    0.0,
+    623.4
+   ],
+   "axis": [
+    1.0,
+    0.0,
+    0.0
+   ],
+   "limits_mm": [
+    -140.0,
+    0.0
+   ],
+   "value_mm": 0.0,
+   "note": "D39: L16-140 linear servo; 0 = fully extended (L2 450 mm)"
+  },
+  {
+   "name": "Camera cradle on the inner stage (rigid)",
+   "one": "Wrist camera cradle (printable; under the gripper):1",
+   "two": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "type": 0
+  },
+  {
+   "name": "Wrist (pitch)",
+   "one": "Arm 4 - wrist bracket + gripper (L3 = 121 mm, pointing down):1",
+   "two": "Arm 3b - forearm inner stage (slides 140 mm):1",
+   "type": 1,
+   "origin": [
+    542.0,
+    -11.7,
+    597.4
    ],
    "axis": [
     0.0,
@@ -1680,12 +2274,6 @@
     null
    ],
    "value_deg": 0.0
-  },
-  {
-   "name": "Camera cradle on the gripper (rigid)",
-   "one": "Wrist camera cradle (printable; under the gripper):1",
-   "two": "Arm 3 - forearm + gripper (L2 = 150 mm to the fingertips):1",
-   "type": 0
   }
  ]
 }

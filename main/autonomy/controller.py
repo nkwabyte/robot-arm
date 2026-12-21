@@ -4,6 +4,7 @@ Owns: Arduino link (wheels + ultrasonic + battery), arm, RGB light, sensor polli
 heading and radar samples, and high-level helpers (drive pulses, pick, place, scan).
 """
 import logging
+import math
 import threading
 import time
 from collections import deque
@@ -16,6 +17,7 @@ from ..core.safety import SafetyGuard
 from ..core.settings import turn_deg, turn_ms
 from .grasp_check import GraspCheck, grasp_check_config
 from .keepout import VialKeepOut
+from ..hardware.arm import JOINTS
 
 
 class RobotController:
@@ -395,7 +397,16 @@ class RobotController:
                     self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
                     hover = reach = None
 
-            if hover is not None and reach is not None:
+            path_in = None
+            if hover is not None and self.ik.has_wrist:
+                try:
+                    path_in = self._ik_path(self._down_to(tx, ty, z + dz, z), g_open)
+                except Unreachable as exc:
+                    self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
+                    hover = reach = None
+            if path_in is not None:
+                steps = (lambda: self._run_path(path_in),)
+            elif hover is not None and reach is not None:
                 steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
             else:
                 steps = (lambda: self.arm.pose("pick_ready"), self.arm.open_gripper,
@@ -407,7 +418,10 @@ class RobotController:
             if not self.arm.close_gripper():
                 return {"ok": False, "reason": "pick interrupted"}
             self._sleep(0.6)
-            if hover is not None:
+            if path_in is not None:
+                if not self._run_path(self._ik_path(self._up_to_pose("carry", z + dz), g_closed, "carry")):
+                    return {"ok": False, "reason": "pick interrupted"}
+            elif hover is not None:
                 if not self.arm.move_to(dict(hover, gripper=g_closed)):
                     return {"ok": False, "reason": "pick interrupted"}
             if not self.arm.pose("carry"):
@@ -444,6 +458,41 @@ class RobotController:
                 return False, target_xy, f"the vial stays {off:+.1f} cm off the square grasp reach"
         return ok, target_xy, why
 
+    # ------------------------------------------------------------------ straight-line arm moves (wrist arms)
+    def _travel_z(self):
+        return float(self.ik.k.get("travel_z_cm", 25.0))
+
+    def _down_to(self, tx, ty, hover_z, reach_z):
+        return self.ik.via_travel(self.arm.angles, tx, ty, hover_z, reach_z)
+
+    def _up_to_pose(self, pose, hover_z):
+        """Waypoints from the reach point: straight up through hover_z to the travel height, then across to the
+        named pose's fingertip point."""
+        x0, y0, _ = self.ik.forward(self.arm.angles)
+        px, py, pz = self.ik.forward(dict(zip(JOINTS,
+                                               self.cfg["arm"]["poses"][pose])))
+        top = max(hover_z, self._travel_z(), pz)
+        return [(x0, y0, hover_z), (x0, y0, top), (px, py, top), (px, py, pz)]
+
+    def _ik_path(self, waypoints, gripper, end_pose=None):
+        """Straight-line path; with end_pose, the telescoping forearm then slides (fingertips still) to that named
+        pose's length, so the final joint move to the pose does not swing the fingertips (D39)."""
+        path = self.ik.line_path(self.arm.angles, waypoints, gripper)
+        if end_pose and path:
+            pose = dict(zip(JOINTS, self.cfg["arm"]["poses"][end_pose]))
+            path += self.ik.slide_to(path[-1], self.ik.forearm_of(pose), gripper, self.ik.upper_of(pose))
+        return path
+
+    def _run_path(self, path):
+        dt = self.ik.path_step_s()
+        for angles in path:
+            if not self.arm.move_to(angles):
+                return False
+            self._sleep(dt)
+            if self.arm.abort.is_set():
+                return False
+        return True
+
     def _pose_point(self, pose):
         x, y, _ = self.ik.forward(dict(zip(("base", "shoulder", "elbow"), self.cfg["arm"]["poses"][pose][:3])))
         return (x, y)
@@ -469,7 +518,16 @@ class RobotController:
                     self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
                     hover = reach = None
 
-            if hover is not None and reach is not None:
+            path_in = None
+            if hover is not None and self.ik.has_wrist:
+                try:
+                    path_in = self._ik_path(self._down_to(tx, ty, z + dz, z), g_closed)
+                except Unreachable as exc:
+                    self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
+                    hover = reach = None
+            if path_in is not None:
+                steps = (lambda: self._run_path(path_in),)
+            elif hover is not None and reach is not None:
                 steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
             else:
                 steps = (lambda: self.arm.pose("place_ready"), lambda: self.arm.pose("place_reach"))
@@ -480,11 +538,14 @@ class RobotController:
             if not self.arm.open_gripper():
                 return {"ok": False, "reason": "place interrupted"}
             self._sleep(0.5)
-            after_steps = (
-                (lambda: self.arm.move_to(dict(hover, gripper=g_open)), self.arm.close_gripper, lambda: self.arm.pose("home"))
-                if hover is not None else
-                (lambda: self.arm.pose("place_ready"), self.arm.close_gripper, lambda: self.arm.pose("home"))
-            )
+            if path_in is not None:
+                after_steps = (lambda: self._run_path(self._ik_path(self._up_to_pose("home", z + dz), g_open, "home")),
+                               self.arm.close_gripper, lambda: self.arm.pose("home"))
+            elif hover is not None:
+                after_steps = (lambda: self.arm.move_to(dict(hover, gripper=g_open)), self.arm.close_gripper,
+                               lambda: self.arm.pose("home"))
+            else:
+                after_steps = (lambda: self.arm.pose("place_ready"), self.arm.close_gripper, lambda: self.arm.pose("home"))
             for step in after_steps:
                 if not step():
                     return {"ok": False, "reason": "place interrupted"}

@@ -68,11 +68,14 @@ class Mission:
         self.target_track = None
         self.track_ref = None
         self.ignored = set()
+        self.blocked = {}                            # bottle number -> why it cannot be reached right now
         self.sweep_profile = []                      # (angle from sweep start, ultrasonic cm) for exploring
         self.scan_heading = 0.0                      # heading turned since the sweep started (+ right)
         self.scan_sign = 1                           # sweep direction: +1 right, -1 left (when a vial blocks)
         self.turn_backoffs = 0
         self.unl_tries = 0
+        self.turn_refused = False
+        self.target_odom = None                      # (bottle number, odometry xy, time) last seen by the camera
         self.last_range = None
         self.state_since = time.time()
         self.started_at = None
@@ -175,9 +178,13 @@ class Mission:
     def _set(self, state, detail=""):
         self.state, self.detail, self.state_since = state, detail, time.time()
         if self.camera is not None and hasattr(self.camera, "set_active"):
-            want = "wrist" if state in ("ALIGN", "PICK", "DROP", "VERIFY") else "front"
+            # Always the front camera. ALIGN, PICK (squaring up), DROP (backing off) and VERIFY all drive, and every
+            # AUTO pulse waits for fresh front-camera frames for the vial keep-out map: with the wrist camera active
+            # the map starved and each pulse was refused (Webots, 2026-12-20). Their code also reads front-camera
+            # geometry (bearings, the floor calibration). The grasp check fetches its own wrist frames
+            # (App._grab_wrist switches over for those frames only).
             try:
-                self.camera.set_active(want)
+                self.camera.set_active("front")
             except Exception:
                 pass
 
@@ -368,10 +375,14 @@ class Mission:
         return max(120, min(600, ms))
 
     def _turn_to(self, bearing):
-        """One corrective turn pulse if needed. Returns True when already centred."""
+        """One corrective turn pulse if needed. Returns True when already centred. Sets self.turn_refused when
+        the vial keep-out refused the turn (retrying it every tick only repeats the refusal)."""
+        self.turn_refused = False
         if abs(bearing) <= float(self.cfg["center_tolerance_deg"]):
             return True
-        self._pulse("right" if bearing > 0 else "left", self._turn_ms(bearing))
+        side = "right" if bearing > 0 else "left"
+        r = self._pulse(side, self._turn_ms(bearing))
+        self.turn_refused = r.get("reason") == "obstacle" and self._keepout_refused(side)
         return False
 
     def _wanted(self, number):
@@ -427,6 +438,32 @@ class Mission:
         last = ko.last_refusal if ko is not None else None
         return bool(last) and last["direction"] == direction and time.time() - last["t"] < within_s
 
+    def _reach_blocked(self, b):
+        """Is the straight path to bottle detection `b` blocked by another mapped vial? -> a short reason, or None
+        (also None when there is no vial map, floor calibration or navigator to tell)."""
+        ko = getattr(self.ctrl, "keepout", None)
+        p2w = getattr(self.targeting, "p2w", None) or getattr(self.ctrl, "p2w", None)
+        if ko is None or self.nav is None or p2w is None:
+            return None
+        pose = self.nav.pose()
+        xy = ko.locate(b.get("box"), pose, p2w)
+        hit = ko.reach_blocker(pose, xy, float(self.cfg["pick_distance_cm"])) if xy is not None else None
+        if hit is None:
+            return None
+        vx, vy = hit
+        return f"another vial is in the way ({abs(vx):.0f} cm {'right' if vx >= 0 else 'left'}, {abs(vy):.0f} cm ahead)"
+
+    def _defer(self, n, why):
+        """Leave bottle n for later (another vial blocks the way; once that one is picked, it may be reachable)."""
+        if self.blocked.get(n) is None:
+            self.ctrl.say(f"Bottle {n} cannot be reached from here: {why} - picking reachable bottles first", "warn")
+        self.blocked[n] = why
+        if self.registry is not None:
+            self.registry.set_status("bottle", n, "seen")
+        self.target, self.target_track, self.detour = None, None, []
+        self.lost, self.dwell = 0, 0
+        self._set("SEARCH", f"bottle {n} blocked by other vials")
+
     def _search_turn(self, step_deg=30, explore=False):
         if explore:
             time.sleep(0.05)
@@ -480,8 +517,18 @@ class Mission:
                  and b.get("range_cm_est", 999) > 0]
         if self.targets is not None and not cands:
             cands = []
+        reach = []
+        for b in sorted(cands, key=lambda b: b["range_cm_est"]):
+            why = self._reach_blocked(b)
+            if why is None:
+                reach.append(b)
+                self.blocked.pop(b["stable_number"], None)
+            elif self.blocked.get(b["stable_number"]) is None:
+                self.blocked[b["stable_number"]] = why
+                self.ctrl.say(f"Bottle {b['stable_number']} is behind other vials ({why}) - picking reachable bottles first")
+        cands = reach
         if cands:
-            best = min(cands, key=lambda b: b["range_cm_est"])
+            best = cands[0]
             self.target = best["stable_number"]
             self.target_track = best.get("id")
             self.monitor.new_target(f"bottle {self.target}")
@@ -513,12 +560,72 @@ class Mission:
             return
         self.dwell = 0
         if self._search_turn(explore=True):
-            self._finish("no further bottles found" if self.done or self.failed else "no bottles found", ok=bool(self.done))
+            left = sorted(n for n in self.blocked if n not in self.done and n not in self.failed)
+            why = f" (bottle{'s' if len(left) > 1 else ''} {', '.join(map(str, left))} cannot be reached past other vials)" if left else ""
+            self._finish(("no further reachable bottles found" if self.done or self.failed else "no reachable bottles found") + why
+                         if left else ("no further bottles found" if self.done or self.failed else "no bottles found"), ok=bool(self.done))
         else:
             self._set("SEARCH", f"sweep {self.sweeps + 1}/{self.cfg['max_search_turns']} ({self.swept:.0f} deg)")
 
+    def _remember_target(self, b):
+        """Floor position (odometry) of the target from this frame, for the blind final approach."""
+        ko = getattr(self.ctrl, "keepout", None)
+        p2w = getattr(self.targeting, "p2w", None) or getattr(self.ctrl, "p2w", None)
+        if ko is None or self.nav is None or p2w is None:
+            return
+        xy = ko.locate(b.get("box"), self.nav.pose(), p2w)
+        if xy is not None:
+            self.target_odom = (self.target, xy, time.time())
+
+    def pick_axis_cm(self):
+        """Distance (cm) from the chassis centre to the vial axis where the arm's default grasp reaches."""
+        try:
+            return float(self.ctrl._pose_point("pick_reach")[1]) + float(self.ctrl.keepout.c["base_axis_ahead_cm"])
+        except Exception:
+            return 19.6
+
+    def _map_final_approach(self, pick_d, last):
+        """The bottle has dropped below the front camera's view (Webots: below ~18 cm camera range, while the
+        arm grasps at ~14 cm). The HC-SR04 does not see it either: a 2.8 cm cylinder only echoes when the sonar
+        axis is within a few mm of its centre (0.9 cm off it read nothing, or the vial behind it). Finish on the
+        floor position the camera measured last, by odometry. Every pulse still goes through the vial keep-out,
+        and the wrist-camera grasp check confirms the vial before the gripper closes.
+        Returns True if it handled this tick."""
+        ref = getattr(self, "target_odom", None)
+        ko = getattr(self.ctrl, "keepout", None)
+        if ref is None or ko is None or self.nav is None or ref[0] != self.target:
+            return False
+        if last is None or last > float(self.cfg.get("blind_range_cm", 28.0)) or time.time() - ref[2] > 20.0:
+            return False
+        xc, yc = ko._to_chassis(self.nav.pose(), *ref[1])
+        reach_y = self.pick_axis_cm()
+        if abs(xc) > float(self.cfg.get("blind_lateral_cm", 2.0)) or yc < reach_y - 2.0 or yc > reach_y + 15.0:
+            return False                               # not lined up, already past it, or too far to go blind
+        if yc <= reach_y + 1.0:
+            # its number was confirmed while it was in view; the grasp check looks at it again from above
+            self._set("PICK", f"picking bottle {self.target} (final approach on its mapped position)")
+            return True
+        if self.state != "ALIGN":
+            self._set("ALIGN", f"bottle {self.target} below the camera view - last {yc - reach_y:.1f} cm on its mapped position")
+        ms = max(80.0, (yc - reach_y) / self.drive_cfg["forward_cm_per_s"] * 1000.0)
+        r = self._drive_with_limit("forward", ms, max(self.full_cfg["safety"]["approach_min_cm"] + 0.5, pick_d - 3.0))
+        if r.get("reason") == "obstacle" or not r.get("ok"):
+            # the keep-out (or the sonar) stopped it short of the grasp point: never keep pushing toward a vial
+            self.ctrl.say(f"Final approach to bottle {self.target} stopped {yc - reach_y:.1f} cm short ({r.get('reason')})", "warn")
+            self.attempts[self.target] += 1
+            self.target_odom = None
+            if self.attempts[self.target] >= int(self.cfg["max_attempts_per_bottle"]):
+                self._bottle_failed(self.target, "final approach blocked")
+            else:
+                self._pulse("back", 6.0 / self.drive_cfg["forward_cm_per_s"] * 1000.0)
+                self._set("TRACK", f"retrying bottle {self.target}")
+        return True
+
     def _blind_approach(self, pick_d, last):
-        """The bottle is too close for the camera (cap/label out of frame): finish with the ultrasonic only."""
+        """The bottle is too close for the camera (cap/label out of frame): finish on its mapped floor position,
+        else with the ultrasonic."""
+        if self._map_final_approach(pick_d, last):
+            return True
         us = self.ctrl.sensors.get("dist_cm")
         if us is None or last is None or last > float(self.cfg.get("blind_range_cm", 28.0)) or us > last + 12:
             return False
@@ -565,6 +672,11 @@ class Mission:
                 self._set("SEARCH", f"bottle {n} already handled")
             return
         if not self._turn_to(b["bearing_deg"]):
+            if self.turn_refused:                    # a vial beside the robot: cannot face this candidate from here
+                self.ctrl.say("Cannot turn toward this candidate without coming too close to a vial - ignoring it", "warn")
+                self.ignored.add(b["id"])
+                self.target_track, self.dwell = None, 0
+                self._set("SEARCH", "candidate needs a turn the vial keep-out refuses")
             return
         rng = self._distance(b)
         read_d = float(self.cfg.get("read_range_cm", 25.0))
@@ -604,8 +716,13 @@ class Mission:
         self.monitor.seen(f"bottle {self.target}", b, heading=self._heading())
         if b.get("id") != self.target_track:
             self.target_track = b.get("id")              # same number, new track (it left the view during a turn)
+        why = self._reach_blocked(b)
+        if why is not None:
+            return self._defer(self.target, why)
         if self._turn_to(b["bearing_deg"] - float(self.cfg.get("pick_offset_deg", 0.0))):
             self._set("APPROACH", f"driving to bottle {self.target} (~{self._distance(b):.0f} cm)")
+        elif self.turn_refused:
+            self._defer(self.target, "turning to face it would come too close to another vial")
 
     def _s_align(self, obs):
         return self._s_approach(obs, align=True)
@@ -625,13 +742,24 @@ class Mission:
             return
         self.lost = 0
         self.monitor.seen(f"bottle {self.target}", b, heading=self._heading())
+        self._remember_target(b)
+        why = self._reach_blocked(b)                    # the map fills in as the robot gets closer
+        if why is not None:
+            return self._defer(self.target, why)
         self.last_range = self._distance(b)
         self.pick_ref = (b["bearing_deg"], b["range_cm_est"])
         tol = float(self.cfg["center_tolerance_deg"]) * (0.7 if align else 1.0)
         err = b["bearing_deg"] - float(self.cfg.get("pick_offset_deg", 0.0))
         if abs(err) > tol:
-            self._pulse("right" if err > 0 else "left", self._turn_ms(err))
-            return
+            side = "right" if err > 0 else "left"
+            r = self._pulse(side, self._turn_ms(err))
+            if not (r.get("reason") == "obstacle" and self._keepout_refused(side)):
+                return
+            # close to the vial the chassis corners swing toward it, so the keep-out refuses even a small line-up
+            # turn. A small sideways offset is left to the grasp check (the wrist camera centres on the cap).
+            off = abs(self.last_range * math.sin(math.radians(err)))
+            if off > float(self.cfg.get("blind_lateral_cm", 2.0)):
+                return self._defer(self.target, f"lining up with it would come too close to another vial ({off:.1f} cm off)")
         d = self.last_range
         if d <= pick_d + 1.2:
             if self._number_conflict(obs, "bottle"):
@@ -651,6 +779,10 @@ class Mission:
             if us is not None and us <= pick_d + 2.5:
                 if not self._number_conflict(obs, "bottle"):
                     self._set("PICK", f"picking bottle {self.target}")
+            elif self._keepout_refused("forward"):
+                # the vial keep-out stopped it, not the ultrasonic: another vial is in the way. The A* grid only
+                # holds ultrasonic echoes (the HC-SR04 does not see vials), so a detour would be refused as well
+                self._defer(self.target, "the vial keep-out refused the drive")
             else:
                 self.attempts[self.target] += 1
                 self.ctrl.say(f"Obstacle in the way to bottle {self.target} ({us} cm)", "warn")
@@ -689,6 +821,8 @@ class Mission:
             self.swept, self.sweeps, self.dwell = 0.0, 0, 0
             self.backoffs = 0
             self.phase = "find"
+            self._set("TRANSPORT", f"carrying bottle {n}: backing away from the vials")
+            self._retreat_after_pick()
             self._set("TRANSPORT", f"carrying bottle {n}: looking for slot {n}")
         else:
             self.ctrl.arm.resume()
@@ -697,6 +831,17 @@ class Mission:
                 self._bottle_failed(n, f"pick failed: {res['reason']}")
             else:
                 self._set("TRACK", f"retrying bottle {n}")
+
+    def _retreat_after_pick(self):
+        """Back away from the vial rows along the path the robot came in on (driven just now, so clear) before
+        turning to look for the slot. Searching right at the row boxed the robot in (Webots, 2026-12-20): vials
+        behind the camera are not seen again, so their keep-out uncertainty grows with every scan turn."""
+        back = float(self.cfg.get("post_pick_back_cm", 25.0))
+        if back <= 0:
+            return
+        r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "back", "distance_cm": back}, "auto"))
+        if not r.get("ok") and r.get("reason") != "obstacle":
+            self.ctrl.say(f"Could not back away from the vials after the pick ({r.get('reason')})", "warn")
 
     def _verify_pick(self, n, res):
         """After lifting, the bottle must no longer be standing where it was (needs a view of the old spot)."""
@@ -931,7 +1076,18 @@ class Mission:
         wx, wy = self.detour[0]
         turn, dist = self.nav.steer(self.nav.pose(), wx, wy)
         if abs(turn) > 6:
-            self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+            side = "right" if turn > 0 else "left"
+            r = self._track_nav(self.ctrl.request({"type": "drive", "direction": side, "angle_deg": abs(turn)}, "auto"))
+            if not r.get("ok"):
+                # refused (vial keep-out) or failed: retrying the same turn every tick only repeated the refusal
+                # until the approach timed out (Webots run, 2026-12-20). Drop the detour and count an attempt.
+                self.detour = []
+                if self._keepout_refused(side):
+                    return self._defer(self.target, f"the detour needs a {side} turn the vial keep-out refuses")
+                self.attempts[self.target] += 1
+                if self.attempts[self.target] >= int(self.cfg["max_attempts_per_bottle"]):
+                    return self._bottle_failed(self.target, "detour blocked")
+                self._set("TRACK", "detour turn failed - re-planning")
             return
         if dist < 6:
             self.detour.pop(0)
@@ -939,6 +1095,8 @@ class Mission:
                 self._set("TRACK", f"detour done - re-acquiring bottle {self.target}")
             return
         r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward", "distance_cm": min(dist, 30.0)}, "auto"))
+        if r.get("reason") == "obstacle" and self._keepout_refused("forward"):
+            return self._defer(self.target, "the detour passes too close to another vial")
         if r.get("reason") == "obstacle":
             self.nav.add_range(self.ctrl.sensors.get("dist_cm"))
             self._map_obstacle()
@@ -970,7 +1128,10 @@ class Mission:
         wx, wy = self.detour[0]
         turn, dist = self.nav.steer((x, y, h), wx, wy)
         if abs(turn) > 6:
-            self.ctrl.request({"type": "drive", "direction": "right" if turn > 0 else "left", "angle_deg": abs(turn)}, "auto")
+            side = "right" if turn > 0 else "left"
+            r = self.ctrl.request({"type": "drive", "direction": side, "angle_deg": abs(turn)}, "auto")
+            if self._keepout_refused(side):
+                self.detour = []                               # re-plan (counts toward home_tries) instead of looping
             return
         if dist < 6:
             self.detour.pop(0)
@@ -1007,8 +1168,19 @@ class Mission:
 
     def _drop_failed(self, why):
         n = self.target
-        self.ctrl.say(f"Cannot place bottle {n}: {why}. Setting it down.", "warn")
-        self.ctrl.request({"type": "drop", "platform": None}, "auto")
+        # Set it down on the desk where the arm picks (the spot just driven over to reach the vial), released
+        # 0.5 cm above the desk. The bare "drop" used the place poses calibrated for the raised slot platform:
+        # in Webots the vial fell 1.8 cm onto the desk (2026-12-20).
+        spot = self.ctrl._pose_point("pick_reach")
+        ko = getattr(self.ctrl, "keepout", None)
+        if ko is not None and self.nav is not None and ko.occupied(self.nav.pose(), spot, 2 * ko.r + ko.c["clearance_cm"] + 4.0):
+            self.ctrl.say(f"Cannot place bottle {n}: {why}, and another vial is near the set-down spot. Holding it - "
+                          "mission paused: take the vial from the gripper or move the robot, then resume.", "error")
+            self.pause(f"holding bottle {n}: no clear spot to set it down")
+            return
+        self.ctrl.say(f"Cannot place bottle {n}: {why}. Setting it down on the desk in front of the robot.", "warn")
+        self.ctrl.request({"type": "drop", "platform": None, "target_xy": [round(spot[0], 1), round(spot[1], 1)],
+                           "surface_z_cm": 0.0}, "auto")
         self.failed.add(n)
         self.mem.set_bottle(n, "failed", self.attempts[n])
         if self.registry is not None:

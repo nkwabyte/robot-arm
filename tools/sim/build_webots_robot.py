@@ -7,11 +7,17 @@ Inputs
 
 Kinematic tree (all joints at 0 = the Fusion build pose: upper arm vertical, forearm level):
   chassis ── 4 wheel hinges (M1 FL, M2 RL, M3 RR, M4 FR; + = roll forward)
-          └─ base yaw hinge (+z, ±80°) ── arm1 ── shoulder hinge (+y) ── arm2 ── elbow hinge (+y) ── arm3
-                                                                                   └─ jaw L / jaw R sliders
-  Joint angle vs ik.py geometric angles:  base = -geo_base,  shoulder = 90° - geo_shoulder,  elbow = geo_elbow - 90°
+          └─ base yaw hinge (+z, ±80°) ── arm1 ── shoulder hinge (+y) ── arm2 (upper arm outer stage)
+               └─ "upper_extend" slider (+z along the upper arm, -0.10..0 m) ── arm2b (inner stage, elbow servo)
+                     └─ elbow hinge (+y) ── arm3 (forearm outer stage)
+               └─ "extend" slider (+x along the forearm, -0.14..0 m) ── arm3b (inner stage, wrist camera)
+                     └─ wrist hinge (+y) ── arm4 (bracket + gripper, hanging down) ── jaw L / jaw R sliders
+  Joint angle vs ik.py geometric angles:  base = -geo_base,  shoulder = 90° - geo_shoulder,  elbow = geo_elbow - 90°,
+  wrist = -geo_wrist,  extend = (forearm length - 45 cm) in m,  upper_extend = (upper arm length - 40 cm) in m
+  (D38/D39 long arm: L1 400 mm, L2 310-450 mm to the wrist pivot (telescoping), fingertips 121 mm below it)
 
-Masses are ESTIMATES (they reproduce the 1.82 kg used for the Fusion tipping check). Sensor ranges are typical
+Masses are ESTIMATES (D37-D39: carbon-fibre arm plates, 35/25 kg·cm shoulder/elbow servos, MG90S wrist and gripper
+servos, Actuonix L16 linear servo, 1.23 kg steel counterweight + ballast box with 7 x 96 g plates). Sensor ranges are typical
 datasheet values. The front camera is not in the Fusion model: its mount here is ASSUMED.
 
     python tools/sim/build_webots_robot.py
@@ -32,15 +38,27 @@ MASS_G = {
     "Wrist camera cradle": 15, "Edge sensors": 25, "Column sensor": 25, "Ultrasonic": 9, "Sensor outriggers": 15,
     # wheel and arm bodies, by body name (a stock TT wheel is ~30 g: tyre + hub)
     "Tyre": 18, "Hub": 12, "Shoulder horn cap": 2, "Elbow horn cap": 2,
-    "Turntable": 15, "Shoulder servo": 55, "Upper arm plate": 12, "Upper arm tie": 5, "Elbow servo": 55,
-    "Forearm plate": 12, "Forearm base plate": 10, "Gripper servo": 55, "Jaw carrier": 8, "Jaw": 6,
+    "Linear servo L16-100": 70, "Upper linear servo rod": 4, "Upper rod-end bridge": 4, "Inner upper plate": 14,
+    "Turntable": 15, "Shoulder servo": 66, "Upper arm plate": 28, "Upper arm tie": 5, "Elbow servo": 60,
+    "Forearm plate": 23, "Wrist servo": 14, "Linear servo L16": 74, "Linear servo rod": 10,
+    "Linear servo rear clevis": 5, "Inner plate": 17, "Wrist servo cross plate": 2, "Rod-end bridge": 5, "Wrist horn": 1, "Wrist bracket": 4, "Gripper servo": 14,
+    "Jaw carrier": 8, "Jaw": 6,
+    # steel counterweight (7.85 g/cm3)
+    "Upper block": 531, "Lower block": 597, "Top strip": 101,
+    "Ballast plate": 96, "Ballast tray": 22, "Ballast lid": 5, "Ballast spacer": 4,   # D41: 7 plates loaded
     # enclosure (PETG volume x 1.27 g/cm3, plus its magnets): lid 42 cm3, panels 9-13 cm3, inserts 4-5 cm3
     "Enclosure lid": 58, "Lid vent grille": 5, "Skirt side": 17, "Skirt front": 12, "Skirt rear": 13, "Louvre": 6,
 }
 WHEEL_R, WHEEL_W = 0.0325, 0.026
 TT_MAX_VEL, TT_MAX_TORQUE = 21.0, 0.15          # TT 1:48: ~200 rpm; 0.15 N·m (not the 0.08 stall): at 0.08 the skid-steer scrub stalls turns at ~50 deg/s
-SERVO_MAX_VEL, SERVO_MAX_TORQUE = 6.2, 1.0      # MG996R: 0.17 s/60°, ~10 kg·cm
-JAW_TRAVEL, JAW_FORCE, JAW_MASS = 0.012, 8.0, 0.04   # each jaw slides in up to 12 mm (40 -> 16 mm gap)
+SERVO_MAX_VEL, SERVO_MAX_TORQUE = 6.2, 1.0      # MG996R (base): 0.17 s/60°, ~10 kg·cm
+JOINT_TORQUE = {"base": 1.0, "shoulder": 3.4, "elbow": 2.4, "wrist": 0.2}   # N·m: 35 / 25 kg·cm class, MG90S
+JOINT_VEL = {"base": 6.2, "shoulder": 4.4, "elbow": 4.4, "wrist": 8.7}      # rad/s: 0.24 s/60° (DS32xx), MG90S 0.12
+SLIDE_TRAVEL, SLIDE_VEL, SLIDE_FORCE = 0.14, 0.032, 50.0   # Actuonix L16-140-35-6-R: 140 mm, 32 mm/s no load, 50 N
+UPPER_TRAVEL = 0.10                                          # Actuonix L16-100-35-6-R: 100 mm, same speed / force
+JAW_TRAVEL, JAW_FORCE, JAW_MASS = 0.012, 8.0, 0.04
+STOP_MARGIN = 0.001   # hard stops 1 mm past each slider motor's range: a motor held against its own stop made ODE
+                      # kick the joint off it every ~2 s (jaws snapped 10 mm inward with the gripper open, D42)   # each jaw slides in up to 12 mm (40 -> 16 mm gap)
 FRONT_CAM_MM, FRONT_CAM_TILT_DEG = (99.0, 0.0, 132.0), 20.0   # ASSUMED mount: front edge of deck 2, tilted down
 
 APPEAR = {
@@ -81,10 +99,16 @@ def mass_of(comp, body):
 def frame_of(comp, body):
     if comp.startswith("Arm 1"):
         return "arm1"
+    if comp.startswith("Arm 2b"):
+        return "arm2b"
     if comp.startswith("Arm 2"):
         return "arm2"
-    if comp.startswith("Arm 3") or comp.startswith("Wrist camera"):
-        return {"Jaw L": "jawL", "Jaw R": "jawR"}.get(body, "arm3")
+    if comp.startswith("Arm 3b") or comp.startswith("Wrist camera"):
+        return "arm3b"
+    if comp.startswith("Arm 3"):
+        return "arm3"
+    if comp.startswith("Arm 4"):
+        return {"Jaw L": "jawL", "Jaw R": "jawR"}.get(body, "arm4")
     if comp.startswith("Wheels"):
         return "wheel"
     return "chassis"
@@ -142,7 +166,7 @@ def main():
     files = {}
     for e in idx:
         files.setdefault((e["comp"], e["body"]), []).append(e["file"])
-    parts = {"chassis": [], "arm1": [], "arm2": [], "arm3": [], "jawL": [], "jawR": [], "wheel": []}
+    parts = {"chassis": [], "arm1": [], "arm2": [], "arm2b": [], "arm3": [], "arm3b": [], "arm4": [], "jawL": [], "jawR": [], "wheel": []}
     used = {}
     for (comp, body, _), b in bodies.items():
         if not b["visible"]:
@@ -160,6 +184,7 @@ def main():
     base_o = J["Base (yaw)"]["origin"]                         # (62, 0, 162.9)
     sh_o = [J["Shoulder"]["origin"][0], 0.0, J["Shoulder"]["origin"][2]]
     el_o = [J["Elbow"]["origin"][0], 0.0, J["Elbow"]["origin"][2]]
+    wr_o = [J["Wrist (pitch)"]["origin"][0], 0.0, J["Wrist (pitch)"]["origin"][2]]
     lim = J["Base (yaw)"].get("limits_deg") or [-80, 80]
     rel = lambda a, b: [(x - y) / 1000 for x, y in zip(a, b)]  # noqa: E731
 
@@ -228,24 +253,30 @@ def main():
     # arm chain
     a1_phys, _ = physics(parts["arm1"], base_o)
     a2_phys, _ = physics(parts["arm2"], sh_o)
-    a3_phys, _ = physics(parts["arm3"] + parts["jawL"] + parts["jawR"], el_o)
+    a2b_phys, _ = physics(parts["arm2b"], el_o)
+    a3_phys, _ = physics(parts["arm3"], el_o)
+    a3b_phys, _ = physics(parts["arm3b"], wr_o)
+    a4_phys, _ = physics(parts["arm4"] + parts["jawL"] + parts["jawR"], wr_o)
     a1_b = "\n".join(box(p["min"], p["max"], base_o) for p in parts["arm1"])
     a2_b = "\n".join(box(p["min"], p["max"], sh_o) for p in parts["arm2"])
+    a2b_b = "\n".join(box(p["min"], p["max"], el_o) for p in parts["arm2b"] if p["body"] != "Upper linear servo rod")
     a3_b = "\n".join(box(p["min"], p["max"], el_o) for p in parts["arm3"])
-    cradle = [p for p in parts["arm3"] if p["comp"].startswith("Wrist camera")][0]
-    wc = [((cradle["min"][0] + cradle["max"][0]) / 2 - el_o[0]) / 1000, 0, (cradle["min"][2] - el_o[2]) / 1000 - 0.002]
+    a3b_b = "\n".join(box(p["min"], p["max"], wr_o) for p in parts["arm3b"] if p["body"] != "Linear servo rod")
+    a4_b = "\n".join(box(p["min"], p["max"], wr_o) for p in parts["arm4"])
+    cradle = [p for p in parts["arm3b"] if p["comp"].startswith("Wrist camera")][0]
+    wc = [((cradle["min"][0] + cradle["max"][0]) / 2 - wr_o[0]) / 1000, 0, (cradle["min"][2] - wr_o[2]) / 1000 - 0.002]
 
     def jaw(side, p):
         ax = "0 -1 0" if side == "L" else "0 1 0"
         c = [(a + b) / 2 for a, b in zip(p["min"], p["max"])]          # jaw frame at the jaw's own centre
         return f"""                    SliderJoint {{
-                      jointParameters JointParameters {{ axis {ax} minStop 0 maxStop {f(JAW_TRAVEL)} dampingConstant 2 }}
+                      jointParameters JointParameters {{ axis {ax} minStop {f(-STOP_MARGIN)} maxStop {f(JAW_TRAVEL + STOP_MARGIN)} dampingConstant 2 }}
                       device [
                         LinearMotor {{ name "jaw {side}" maxVelocity 0.03 maxForce {f(JAW_FORCE)} minPosition 0 maxPosition {f(JAW_TRAVEL)} }}
                         PositionSensor {{ name "jaw {side} sensor" }}
                       ]
                       endPoint DEF JAW_{side} Solid {{
-                        translation {vec(*rel(c, el_o))}
+                        translation {vec(*rel(c, wr_o))}
                         name "jaw {side}"
                         contactMaterial "gripper"
                         children [
@@ -259,7 +290,7 @@ def main():
     arm = f"""      HingeJoint {{
         jointParameters HingeJointParameters {{ axis 0 0 1 anchor {vec(*[v / 1000 for v in base_o])} minStop {f(math.radians(lim[0]))} maxStop {f(math.radians(lim[1]))} }}
         device [
-          RotationalMotor {{ name "base" maxVelocity {f(SERVO_MAX_VEL)} maxTorque {f(SERVO_MAX_TORQUE)} minPosition {f(math.radians(lim[0]))} maxPosition {f(math.radians(lim[1]))} }}
+          RotationalMotor {{ name "base" maxVelocity {f(JOINT_VEL["base"])} maxTorque {f(JOINT_TORQUE["base"])} minPosition {f(math.radians(lim[0]))} maxPosition {f(math.radians(lim[1]))} }}
           PositionSensor {{ name "base sensor" }}
         ]
         endPoint Solid {{
@@ -270,7 +301,7 @@ def main():
             HingeJoint {{
               jointParameters HingeJointParameters {{ axis 0 1 0 anchor {vec(*rel(sh_o, base_o))} }}
               device [
-                RotationalMotor {{ name "shoulder" maxVelocity {f(SERVO_MAX_VEL)} maxTorque {f(SERVO_MAX_TORQUE)} }}
+                RotationalMotor {{ name "shoulder" maxVelocity {f(JOINT_VEL["shoulder"])} maxTorque {f(JOINT_TORQUE["shoulder"])} }}
                 PositionSensor {{ name "shoulder sensor" }}
               ]
               endPoint Solid {{
@@ -278,25 +309,79 @@ def main():
                 name "arm2 upper arm"
                 children [
               {meshes(parts["arm2"], sh_o)}
-                  HingeJoint {{
-                    jointParameters HingeJointParameters {{ axis 0 1 0 anchor {vec(*rel(el_o, sh_o))} }}
+                  SliderJoint {{
+                    jointParameters JointParameters {{ axis 0 0 1 minStop {f(-UPPER_TRAVEL - STOP_MARGIN)} maxStop {f(STOP_MARGIN)} dampingConstant 5 }}
                     device [
-                      RotationalMotor {{ name "elbow" maxVelocity {f(SERVO_MAX_VEL)} maxTorque {f(SERVO_MAX_TORQUE)} }}
-                      PositionSensor {{ name "elbow sensor" }}
+                      LinearMotor {{ name "upper_extend" maxVelocity {f(SLIDE_VEL)} maxForce {f(SLIDE_FORCE)} minPosition {f(-UPPER_TRAVEL)} maxPosition 0 }}
+                      PositionSensor {{ name "upper_extend sensor" }}
                     ]
                     endPoint Solid {{
                       translation {vec(*rel(el_o, sh_o))}
-                      name "arm3 forearm gripper"
+                      name "arm2b upper arm inner stage"
+                      children [
+                  {meshes(parts["arm2b"], el_o)}
+                  HingeJoint {{
+                    jointParameters HingeJointParameters {{ axis 0 1 0 anchor 0 0 0 }}
+                    device [
+                      RotationalMotor {{ name "elbow" maxVelocity {f(JOINT_VEL["elbow"])} maxTorque {f(JOINT_TORQUE["elbow"])} }}
+                      PositionSensor {{ name "elbow sensor" }}
+                    ]
+                    endPoint Solid {{
+                      translation 0 0 0
+                      name "arm3 forearm"
                       children [
                     {meshes(parts["arm3"], el_o)}
+                    SliderJoint {{
+                      jointParameters JointParameters {{ axis 1 0 0 minStop {f(-SLIDE_TRAVEL - STOP_MARGIN)} maxStop {f(STOP_MARGIN)} dampingConstant 5 }}
+                      device [
+                        LinearMotor {{ name "extend" maxVelocity {f(SLIDE_VEL)} maxForce {f(SLIDE_FORCE)} minPosition {f(-SLIDE_TRAVEL)} maxPosition 0 }}
+                        PositionSensor {{ name "extend sensor" }}
+                      ]
+                      endPoint Solid {{
+                        translation {vec(*rel(wr_o, el_o))}
+                        name "arm3b forearm inner stage"
+                        children [
+                    {meshes(parts["arm3b"], wr_o)}
                     Camera {{ translation {vec(*wc)} rotation 0 1 0 1.5708 name "cam wrist" width 640 height 480 fieldOfView 1.0472 near 0.01 }}
+                    HingeJoint {{
+                      jointParameters HingeJointParameters {{ axis 0 1 0 anchor 0 0 0 }}
+                      device [
+                        RotationalMotor {{ name "wrist" maxVelocity {f(JOINT_VEL["wrist"])} maxTorque {f(JOINT_TORQUE["wrist"])} }}
+                        PositionSensor {{ name "wrist sensor" }}
+                      ]
+                      endPoint Solid {{
+                        translation 0 0 0
+                        name "arm4 wrist gripper"
+                        children [
+                      {meshes(parts["arm4"], wr_o)}
 {jaw("L", parts["jawL"][0])}
 {jaw("R", parts["jawR"][0])}
+                        ]
+                        boundingObject Group {{ children [
+                          {a4_b}
+                        ] }}
+                        physics {a4_phys}
+                      }}
+                    }}
+                        ]
+                        boundingObject Group {{ children [
+                          {a3b_b}
+                        ] }}
+                        physics {a3b_phys}
+                      }}
+                    }}
                       ]
                       boundingObject Group {{ children [
                         {a3_b}
                       ] }}
                       physics {a3_phys}
+                    }}
+                  }}
+                      ]
+                      boundingObject Group {{ children [
+                        {a2b_b}
+                      ] }}
+                      physics {a2b_phys}
                     }}
                   }}
                 ]
@@ -318,7 +403,8 @@ def main():
     proto = f"""#VRML_SIM R2027a utf8
 # license: project-internal (FEF-AI 4SD)
 # keywords: robot/wheeled, robot/arm
-# The FEF-AI 4SD vial-sorting robot: 4WD skid-steer chassis (TT motors), 4-DOF MG996R arm with a two-jaw gripper,
+# The FEF-AI 4SD vial-sorting robot: 4WD skid-steer chassis (TT motors), long arm (base, shoulder, elbow, telescoping
+# forearm, wrist pitch) with a two-jaw gripper that hangs straight down, a steel counterweight,
 # front + wrist cameras, P1-P4 edge sensors (down), P5 column sensor (forward) and an HC-SR04.
 # GENERATED by tools/sim/build_webots_robot.py from the Fusion "robot" export - do not edit by hand.
 # Frame: x forward, y left, z up; origin = chassis centre on the ground. Estimated total mass {total / 1000:.2f} kg.
@@ -359,7 +445,7 @@ PROTO FefRobot [
 """
     OUT.write_text(proto)
     print(f"wrote {OUT.relative_to(ROOT)}: chassis {len(parts['chassis'])} parts ({m_ch:.2f} kg), "
-          f"{len(parts['wheel'])} wheels, arm {len(parts['arm1'])}/{len(parts['arm2'])}/{len(parts['arm3'])} parts, "
+          f"{len(parts['wheel'])} wheels, arm {len(parts['arm1'])}/{len(parts['arm2'])}/{len(parts['arm2b'])}/{len(parts['arm3'])}/{len(parts['arm3b'])}/{len(parts['arm4'])} parts, "
           f"jaws {len(parts['jawL'])}+{len(parts['jawR'])}; total {total / 1000:.2f} kg")
 
 

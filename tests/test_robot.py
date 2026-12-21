@@ -197,6 +197,7 @@ def test_real_slot_photos_are_slots():
 
 def test_pick_reach_within_limits():
     """Every configured pose is reachable as written (no joint clamped by the limits)."""
+    import pytest
     from main.hardware.arm import ArmController, JOINTS
     from main.hardware.pca9685 import NullPCA9685
     from main.core.settings import load_config
@@ -205,4 +206,4 @@ def test_pick_reach_within_limits():
     arm.step_delay = 0
     for name, pose in cfg["arm"]["poses"].items():
         arm.pose(name)
-        assert [arm.angles[j] for j in JOINTS] == [float(a) for a in pose], name
+        assert [arm.angles[j] for j in JOINTS[:len(pose)]] == pytest.approx([float(a) for a in pose], abs=1e-6), name

@@ -90,7 +90,10 @@
       "base": 0,
       "shoulder": 1,
       "elbow": 2,
-      "gripper": 3
+      "gripper": 3,
+      "wrist": 4,
+      "extend": 5,
+      "upper_extend": 6
     },
     "limits": {
       "base": [
@@ -98,54 +101,84 @@
         170
       ],
       "shoulder": [
-        15,
-        170
+        5,
+        175
       ],
       "elbow": [
-        10,
-        170
+        5,
+        175
       ],
       "gripper": [
         30,
         120
+      ],
+      "wrist": [
+        5,
+        175
+      ],
+      "extend": [
+        45,
+        135
+      ],
+      "upper_extend": [
+        45,
+        135
       ]
     },
     "poses": {
       "home": [
-        90,
-        20,
-        90,
-        60
+        90.0,
+        54.6,
+        52.7,
+        60,
+        66.9,
+        45.0,
+        45.0
       ],
       "carry": [
-        90,
-        50,
-        30,
-        100
+        90.0,
+        54.6,
+        52.7,
+        100,
+        66.9,
+        45.0,
+        45.0
       ],
       "pick_ready": [
-        90,
-        85,
-        68,
-        35
+        90.0,
+        66.0,
+        19.8,
+        35,
+        111.2,
+        45.0,
+        45.0
       ],
       "pick_reach": [
-        90,
-        118,
-        98,
-        35
+        90.0,
+        98.8,
+        21.3,
+        35,
+        142.5,
+        45.0,
+        45.0
       ],
       "place_ready": [
-        90,
-        59,
-        50,
-        100
+        90.0,
+        38.3,
+        22.9,
+        100,
+        80.4,
+        45.0,
+        45.0
       ],
       "place_reach": [
-        90,
-        85,
-        65,
-        100
+        90.0,
+        63.8,
+        18.1,
+        100,
+        110.8,
+        45.0,
+        45.0
       ]
     },
     "gripper_open": 35,
@@ -155,14 +188,14 @@
     "ik": {
       "base_height_cm": 19.74,
       "shoulder_fwd_cm": 3.0,
-      "upper_arm_cm": 10.5,
-      "forearm_cm": 15.0,
+      "upper_arm_cm": 40.0,
+      "forearm_cm": 45.0,
       "base": {
         "offset": 90.0,
         "sign": 1.0
       },
       "shoulder": {
-        "offset": 110.0,
+        "offset": 160.0,
         "sign": -1.0
       },
       "elbow": {
@@ -174,19 +207,39 @@
       "approach_dz_cm": 6.0,
       "camera_on_arm": false,
       "look_pose": [
-        90,
-        20,
-        90,
-        35
+        90.0,
+        54.6,
+        52.7,
+        35,
+        66.9,
+        45.0,
+        45.0
       ],
       "drop_pose": "place_reach",
       "calibration_file": "data/ik_homography.json",
-      "place_z_cm": 5.5
+      "place_z_cm": 5.5,
+      "gripper_cm": 12.1,
+      "wrist": {
+        "offset": 45.0,
+        "sign": 1.0
+      },
+      "travel_z_cm": 25.0,
+      "forearm_min_cm": 31.0,
+      "extend": {
+        "servo_min": 45.0,
+        "servo_max": 135.0
+      },
+      "max_bend_deg": 150.0,
+      "upper_arm_min_cm": 30.0,
+      "upper_extend": {
+        "servo_min": 45.0,
+        "servo_max": 135.0
+      }
     },
     "grasp_check": {
       "enabled": true,
       "required": true,
-      "camera_fwd_cm": 7.4,
+      "camera_fwd_cm": 37.4,
       "camera_down_cm": 2.85,
       "hfov_deg": 60.0,
       "u_sign": 1.0,
@@ -197,6 +250,17 @@
       "tolerance_cm": 0.3,
       "square_tolerance_cm": 0.5,
       "max_correction_cm": 3.0
+    },
+    "max_deg_per_s": {
+      "extend": 10.0,
+      "upper_extend": 12.0
+    },
+    "ballast": {
+      "plates": 7,
+      "plate_g": 96,
+      "min_plates": 6,
+      "capacity": 8,
+      "note": "D41: steel plates 6 x 40 x 51 mm in the rear ballast box; set 'plates' to what is fitted. Fewer than min_plates drops the tipping margin below 1.5x at full reach."
     }
   },
   "rgb": {

@@ -47,8 +47,14 @@ DEFAULTS = {
     # a bearing part (heading error: the vial may be anywhere within +-ua deg around the robot) and a distance
     # part (ur cm: the pivot centre slides, straight moves are not exact)
     "sight_unc_cm": 1.5,
-    "unc_turn_frac": 0.25,            # heading error per degree turned
-    "unc_turn_shift_cm_per_deg": 0.1, # the pivot centre slides ~2.7 cm per 28 deg pulse
+    # re-measured in Webots after the turn model fix (drive.turn_ramp_ms): heading error <= 3 % of the degrees
+    # turned (22 deg after 750 deg of scanning), up to ~8 deg scatter from one pulse to the next; the pivot centre
+    # slides ~2.8 cm per 30 deg pulse but round a circle, so the position error stayed below 7 cm. The 25 %
+    # used before (from the old turn model) boxed the robot in while transporting a vial (2026-12-20).
+    "unc_turn_frac": 0.10,            # heading error per degree turned
+    "unc_turn_min_deg": 10.0,         # at least this much after any turn (pulse-to-pulse scatter)
+    "unc_turn_shift_cm_per_deg": 0.1, # the pivot centre slides ~2.8 cm per 30 deg pulse...
+    "unc_turn_shift_max_cm": 8.0,     # ...but round a circle: turning alone never adds more than this
     "unc_move_frac": 0.05,            # x distance driven straight
     "unc_max_deg": 180.0,
     "unc_max_cm": 40.0,
@@ -105,18 +111,9 @@ class VialKeepOut:
         # vials AND unrecognised objects ("ood": the embedder demoted some real vials in Webots): anything on the
         # desk is kept clear of
         for b in list(obs.get("bottles", [])) + list(obs.get("ood", [])):
-            if not b.get("box"):
-                continue
-            x1, _, x2, y2 = b["box"]
-            try:
-                ax, ay = p2w.map((x1 + x2) / 2.0, float(y2))
-            except Exception:
-                continue
-            dist = math.hypot(ax, ay)
-            if ay <= 0 or dist < 1e-6:
-                continue
-            ax, ay = ax * (dist + self.r) / dist, ay * (dist + self.r) / dist
-            seen.append(self._to_odom(pose, ax, ay + self.c["base_axis_ahead_cm"]))
+            xy = self.locate(b.get("box"), pose, p2w)
+            if xy is not None:
+                seen.append(xy)
         with self.lock:
             matched = set()
             for sx, sy in seen:
@@ -150,6 +147,53 @@ class VialKeepOut:
                 keep.append(v)
             self.vials = keep
 
+    def locate(self, box, pose, p2w):
+        """Odometry position (cm) of the axis of the vial in detection box `box`, or None. The box bottom-centre
+        goes through the floor homography and is moved one vial radius farther away (the axis, not the front)."""
+        if not box or p2w is None or getattr(p2w, "H", None) is None:
+            return None
+        x1, _, x2, y2 = box
+        try:
+            ax, ay = p2w.map((x1 + x2) / 2.0, float(y2))
+        except Exception:
+            return None
+        dist = math.hypot(ax, ay)
+        if ay <= 0 or dist < 1e-6:
+            return None
+        ax, ay = ax * (dist + self.r) / dist, ay * (dist + self.r) / dist
+        return self._to_odom(pose, ax, ay + self.c["base_axis_ahead_cm"])
+
+    def reach_blocker(self, pose, target_xy, stop_cm):
+        """Can the robot reach the vial at odometry `target_xy` by turning to face it and driving straight until
+        its bumper is `stop_cm` from the vial's surface? -> None if the swept path keeps the clearance from every
+        other mapped vial, else the blocking vial's chassis-frame position (cm, before the turn).
+
+        The vial grid in Webots has 22 cm gaps between neighbours and the robot is 21.4 cm wide: a back-row vial
+        cannot be reached through the front row. The keep-out refuses that drive anyway; this lets the mission
+        choose a vial it can reach instead of trying (and asking for a detour the keep-out also refuses)."""
+        c = self.c
+        if not c["enabled"] or target_xy is None:
+            return None
+        tx, ty = self._to_chassis(pose, *target_xy)
+        dist = math.hypot(tx, ty)
+        if dist < 1e-6:
+            return None
+        face = math.atan2(tx, ty)                         # turn right by `face` to look at the target
+        cf, sf = math.cos(face), math.sin(face)
+        end_front = dist - self.r - stop_cm               # bumper position along the path at the pick
+        with self.lock:
+            vials = [(v, self.unc_cm(v, pose)) for v in self.vials if v["hits"] >= c["confirm_hits"]]
+        for v, unc in vials:
+            if math.hypot(v["x"] - target_xy[0], v["y"] - target_xy[1]) <= c["merge_cm"] + unc:
+                continue                                  # the target itself
+            xc, yc = self._to_chassis(pose, v["x"], v["y"])
+            # into the frame of the robot after it has turned to face the target (+y toward the target)
+            px, py = xc * cf - yc * sf, xc * sf + yc * cf
+            need = self.r + c["clearance_cm"] + max(0.0, v.get("ur", 0.0) - c["sight_unc_cm"])
+            if abs(px) < c["half_width_cm"] + need and -c["rear_cm"] - need < py < max(end_front, c["front_cm"]) + need:
+                return (round(xc, 1), round(yc, 1))
+        return None
+
     def _in_view(self, Hinv, pose, v):
         """Is the vial well inside the front camera's view (so it should be detected)? With an uncertain position,
         every point it may be at must be in view."""
@@ -172,8 +216,9 @@ class VialKeepOut:
             for v in self.vials:
                 ua, ur = v.get("ua", 0.0), v.get("ur", 0.0)
                 if direction in ("left", "right"):
-                    ua += c["unc_turn_frac"] * abs(amount)
-                    ur += c["unc_turn_shift_cm_per_deg"] * abs(amount)
+                    ua = max(ua + c["unc_turn_frac"] * abs(amount), c["unc_turn_min_deg"])
+                    cap = max(ur, c["sight_unc_cm"] + c["unc_turn_shift_max_cm"])
+                    ur = min(ur + c["unc_turn_shift_cm_per_deg"] * abs(amount), cap)
                 else:                      # a straight move after a heading error shifts the vial sideways too
                     ur += (c["unc_move_frac"] + math.radians(min(ua, 90.0))) * abs(amount)
                 v["ua"], v["ur"] = min(c["unc_max_deg"], ua), min(c["unc_max_cm"], ur)
@@ -193,6 +238,25 @@ class VialKeepOut:
         u, w = p[0] / p[2], p[1] / p[2]
         W, H = self.frame_wh
         return 0.08 * W < u < 0.92 * W and 0.1 * H < w < 0.92 * H
+
+    def occupied(self, pose, target_xy, radius_cm):
+        """Is a mapped vial within radius_cm of arm-frame point target_xy? Uncertainty as in check(): a heading
+        error turns a remembered vial round the robot at the same distance (anywhere within +-ua deg), and the
+        distance part ur widens the radius."""
+        if target_xy is None:
+            return False
+        sx, sy = float(target_xy[0]), float(target_xy[1]) + self.c["base_axis_ahead_cm"]
+        with self.lock:
+            vials = [self._to_chassis(pose, v["x"], v["y"]) + (v.get("ua", 0.0), v.get("ur", 0.0))
+                     for v in self.vials if v["hits"] >= self.c["confirm_hits"]]
+        for vx0, vy0, ua, ur in vials:
+            n = max(1, int(math.ceil(2 * ua / 2.0)) + 1) if ua > 0.5 else 1
+            for i in range(n):
+                b = math.radians(-ua + 2 * ua * i / (n - 1)) if n > 1 else 0.0
+                vx, vy = vx0 * math.cos(b) - vy0 * math.sin(b), vx0 * math.sin(b) + vy0 * math.cos(b)
+                if math.hypot(vx - sx, vy - sy) <= radius_cm + ur:
+                    return True
+        return False
 
     def picked(self, pose, target_xy):
         """The vial at arm-frame target (x, y) cm was lifted: it moves with the robot now."""

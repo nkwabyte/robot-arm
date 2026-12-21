@@ -128,7 +128,9 @@ def test_mission_dual_camera_state_gating():
         robot.mission._set("TRANSPORT", "carry")
         robot.mission._set("DROP", "place")
         robot.mission._set("VERIFY", "check")
-        assert spy.calls == ["front", "wrist", "wrist", "front", "wrist", "wrist"]
+        # every state keeps the front camera: they all drive, and every AUTO pulse waits for fresh front-camera
+        # frames for the vial keep-out map; the grasp check grabs its own wrist frames (App._grab_wrist)
+        assert spy.calls == ["front"] * 6
     finally:
         robot.shutdown()
 

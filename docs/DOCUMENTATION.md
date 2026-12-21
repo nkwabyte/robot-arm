@@ -40,7 +40,7 @@ Key sections in [`config.json`](../config.json):
   * **Stage 1 Primary & Backup:** `"vial_model": "output/models/vial_detector.onnx"` (`yolo_imgsz: 640`, auto-synced from `vial_detector.json`), `"vial_backup_model": "output/models/vial_detector_ssd.onnx"`, and `"vial_use_backup": false` (set `true` to force SSDLite320; `VisionSystem` also fails over automatically if primary is missing/corrupt).
   * **Stage 1B Visual Verifier:** `"vial_embedder_enabled": true`, `"vial_embedder_model": "output/models/vial_embedder.onnx"`, `"vial_embedder_bank": "output/models/vial_embeddings.npz"`.
   * **Stage 2 OCR:** `"printed_digit_model": "output/models/printed_digits.onnx"`, `"seq_ocr_model": "output/models/label_crnn.onnx"`, `"ocr_backend": "ensemble"` (`"ensemble"` | `"crnn"` | `"cnn"`).
-* **`cameras` & `workbench`:** `"front"` active by default, `"wrist"` (`enabled: false`) state-gated for `ALIGN`/`PICK`/`DROP`/`VERIFY`; `workbench.map_path: "data/workbench_map.json"`, `max_reproj_px: 4.0`.
+* **`cameras` & `workbench`:** `"front"` active by default, `"wrist"` (`enabled: false`) read on demand by the pick grasp check (the mission keeps `"front"` active in every state for the vial keep-out map); `workbench.map_path: "data/workbench_map.json"`, `max_reproj_px: 4.0`.
 * **`arm.ik`:** Geometry & floor calibration file (`data/ik_homography.json`), used automatically by `RobotController.pick_at()` / `place_at()` with graceful pose fallback.
 
 ---

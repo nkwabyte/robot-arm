@@ -23,7 +23,7 @@ wheels = [r.getDevice(n) for n in ("M1", "M2", "M3", "M4")]          # FL, RL, R
 for w in wheels:
     w.setPosition(float("inf"))
     w.setVelocity(0)
-arm = {n: r.getDevice(n) for n in ("base", "shoulder", "elbow")}
+arm = {n: r.getDevice(n) for n in ("base", "shoulder", "elbow", "wrist", "extend", "upper_extend")}
 armS = {n: r.getDevice(n + " sensor") for n in arm}
 jaws = [r.getDevice("jaw L"), r.getDevice("jaw R")]
 jawS = [r.getDevice("jaw L sensor"), r.getDevice("jaw R sensor")]
@@ -35,9 +35,11 @@ for d in ds.values():
 cams = {n: r.getDevice(n) for n in ("cam front", "cam wrist")}
 for c in cams.values():
     c.enable(dt * 4)
-# hold the arm in the build pose
+# hold the long arm folded up (D37: upper arm vertical, forearm pointing straight up, inside the footprint) with the
+# telescoping forearm and upper arm retracted (D39/D40: "extend"/"upper_extend" are slides in m, 0 = fully extended)
+STOW = {"base": 0.0, "shoulder": 0.0, "elbow": math.radians(-90), "wrist": 0.0, "extend": -0.14, "upper_extend": -0.10}
 for n, m in arm.items():
-    m.setPosition(0)
+    m.setPosition(STOW[n])
 
 
 def run(ms):
@@ -88,23 +90,29 @@ p2, y2, _ = pose()
 log(f"turn in place 1.5 s: yaw change {((y2-y1+180)%360)-180:+.1f} deg, centre moved {math.dist(p1[:2], p2[:2])*1000:.0f} mm")
 
 # arm + jaws
-tgt = {"base": math.radians(30), "shoulder": math.radians(40), "elbow": math.radians(-20)}
+tgt = {"base": math.radians(30), "shoulder": math.radians(10), "elbow": math.radians(-80), "wrist": math.radians(20),
+       "extend": -0.07, "upper_extend": -0.05}
 for n, v in tgt.items():
     arm[n].setPosition(v)
 for j in jaws:
     j.setPosition(0.010)
-run(1500)
+run(3500)                                             # the linear servo needs ~2.2 s for 70 mm
 for n, v in tgt.items():
+    if n in ("extend", "upper_extend"):
+        e = (armS[n].getValue() - v) * 1000
+        log(f"arm {n}: target {v * 1000:+.0f} mm, reached {armS[n].getValue() * 1000:+.1f} (err {e:+.1f})")
+        ok &= abs(e) < 2
+        continue
     e = math.degrees(armS[n].getValue() - v)
     log(f"arm {n}: target {math.degrees(v):+.0f} deg, reached {math.degrees(armS[n].getValue()):+.1f} (err {e:+.1f})")
     ok &= abs(e) < 2
 log(f"jaws: {[round(s.getValue()*1000,1) for s in jawS]} mm closed (target 10)")
 ok &= all(abs(s.getValue() - 0.010) < 0.001 for s in jawS)
 for n in arm:
-    arm[n].setPosition(0)
+    arm[n].setPosition(STOW[n])
 for j in jaws:
     j.setPosition(0)
-run(1500)
+run(3500)
 _, _, tilt = pose()
 log(f"after arm moves: tilt {tilt:.2f} deg")
 

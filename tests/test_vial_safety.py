@@ -8,7 +8,7 @@ import pytest
 from main.autonomy.grasp_check import GraspCheck, find_cap, grasp_check_config
 from main.autonomy.keepout import VialKeepOut
 from main.core.settings import load_config, turn_deg, turn_ms
-from main.hardware.ik import ArmIK, PixelToWorld
+from main.hardware.ik import ArmIK, PixelToWorld, Unreachable
 
 
 @pytest.fixture(scope="module")
@@ -181,12 +181,29 @@ def test_pick_is_refused_without_the_wrist_camera(cfg):
 
 
 def test_vertical_reach_is_where_the_forearm_hangs_straight_down(cfg):
-    ik = ArmIK(cfg)
+    import copy
+    c = copy.deepcopy(cfg)
+    c["arm"]["limits"].pop("wrist", None)              # an arm without a wrist joint
+    c["arm"]["limits"].pop("extend", None)             # ... and with a fixed-length forearm
+    ik = ArmIK(c)
     z = float(ik.k["grasp_z_cm"])
     r = ik.vertical_reach(z)
     a = ik.inverse(0.0, r, z)
     q1, q2 = ik._geo("shoulder", a["shoulder"]), ik._geo("elbow", a["elbow"])
     assert q1 - q2 == pytest.approx(-90.0, abs=0.3)
+
+
+def test_wrist_keeps_the_vial_upright_at_every_reach(cfg):
+    """D38: with the wrist the gripper hangs straight down wherever the arm picks, carries or places."""
+    ik = ArmIK(cfg)
+    assert ik.has_wrist and ik.vertical_reach(3.2) is None
+    z_place = float(ik.k["grasp_z_cm"]) + float(ik.k["place_z_cm"]) + 0.5
+    for y, z in [(13.4, 3.2), (23.8, 25.0), (20.0, z_place), (50.0, z_place), (81.0, z_place), (81.0, 25.0)]:
+        a = ik.inverse(0.0, y, z)
+        q1, q2, w = (ik._geo(j, a[j]) for j in ("shoulder", "elbow", "wrist"))
+        assert (q1 - q2) + w == pytest.approx(0.0, abs=0.15)          # gripper elevation -90 deg (0.1 deg servo steps)
+        assert ik.forward(a) == pytest.approx((0.0, y, z), abs=0.1)              # 0.1 deg servo rounding
+
 
 def test_turn_clearance_allows_for_pivot_drift(cfg):
     # the AUTO-run knock: vial 17 cm from the centre, beside the robot. Corner radius 15.1 + vial 1.4 leaves
@@ -231,7 +248,8 @@ def test_unseen_vials_grow_uncertain_with_turning(cfg):
     assert ko.check("right", 300, cfg["drive"]["turn_speed"], (0, 0, 0))[0]
     for _ in range(6):                                     # six 30 deg scan pulses without seeing it again
         ko.moved((0, 0, 0), "right", 30.0)
-    assert ko.vials[0]["ua"] == pytest.approx(45.0) and ko.vials[0]["ur"] == pytest.approx(18.0 * 0.1 * 10)
+    # 10 deg floor after the first pulse + 10 % of the other 150 deg; the pivot wobble is capped at 8 cm
+    assert ko.vials[0]["ua"] == pytest.approx(25.0) and ko.vials[0]["ur"] == pytest.approx(1.5 + 8.0)
     ok, ms, _ = ko.check("right", 300, cfg["drive"]["turn_speed"], (0, 0, 0))
     assert not ok or ms < 300
     # heading error alone cannot bring a far vial into the pivot circle
@@ -255,3 +273,181 @@ def test_uncertain_vial_is_not_forgotten_just_because_it_is_not_where_expected(c
     for _ in range(40):
         ko.observe({"bottles": []}, (0.0, 0.0, 0.0), p2w)
     assert len(ko.vials) == 1
+
+
+def test_long_scan_does_not_box_the_robot_in(cfg):
+    # Webots transport, 2026-12-20: after ~750 deg of slot-search turning (measured heading error <= 22 deg,
+    # position error < 7 cm) the old 25 %-per-degree model (position part up to 40 cm) refused every turn even
+    # with the remembered vials well clear. The mission now also backs away from the rows after a pick.
+    for model in ("old", "new"):
+        ko = ko_with(cfg, (-30.0, -26.0))                  # 40 cm from the robot centre, behind and to the left
+        if model == "old":
+            ko.c.update(unc_turn_frac=0.25, unc_turn_min_deg=0.0, unc_turn_shift_max_cm=40.0)
+        for _ in range(24):                                # two full scans without seeing it again
+            ko.moved((0, 0, 0), "right", 30.0)
+        ok = ko.check("right", 300, cfg["drive"]["turn_speed"], (0, 0, 0))[0]
+        assert ok is (model == "new"), model
+    v = ko.vials[0]
+    assert v["ua"] == pytest.approx(10.0 + 0.1 * 690.0) and v["ur"] == pytest.approx(1.5 + 8.0)
+    assert v["ua"] > 3 * 22.0                              # still 3x the worst measured heading error
+    # a vial 30 cm away after the same scans still blocks the turn (clearance + drift + 8 cm wobble)
+    near = ko_with(cfg, (-24.0, -18.0))
+    for _ in range(24):
+        near.moved((0, 0, 0), "right", 30.0)
+    assert not near.check("right", 300, cfg["drive"]["turn_speed"], (0, 0, 0))[0]
+    # straight moves still add the full bearing error on top
+    ko.moved((0, 0, 0), "forward", 20.0)
+    assert ko.vials[0]["ur"] > 9.5 + 20.0 * 0.05
+
+
+def test_set_down_spot_check_turns_uncertain_vials_round_the_robot(cfg):
+    ko = VialKeepOut(cfg)
+    spot = (0.0, 13.4)                                      # arm frame: 19.6 cm ahead of the chassis centre
+    # 80 cm away with 40 deg of heading error: still 80 cm from the robot, never near a spot 20 cm ahead
+    ko.vials = [{"x": 50.0, "y": 62.0, "hits": 5, "seen_t": 1e18, "miss": 0, "ua": 40.0, "ur": 9.5}]
+    assert not ko.occupied((0, 0, 0), spot, 9.8)
+    # 25 cm away, 30 deg off the spot's bearing: the heading error can swing it onto the spot
+    ko.vials = [{"x": 12.5, "y": 21.6, "hits": 5, "seen_t": 1e18, "miss": 0, "ua": 30.0, "ur": 1.5}]
+    assert ko.occupied((0, 0, 0), spot, 9.8)
+    ko.vials[0]["ua"] = 0.0                                 # seen just now: 12.6 cm from the spot, clear of 9.8 + 1.5
+    assert not ko.occupied((0, 0, 0), spot, 9.8)
+
+
+def test_long_arm_moves_straight_up_across_and_down(cfg):
+    """D38: pick and place move the fingertips up to the travel height, across, then straight down onto the
+    target, with the gripper vertical all the way; a held vial is never swung low across the workspace."""
+    from main.app import Robot
+    robot = Robot(load_config(), simulate=True, sim_bottles=0)
+    try:
+        ctrl = robot.ctrl
+        ik, travel = ctrl.ik, ctrl._travel_z()
+        ctrl.arm.step_delay = 0
+        ctrl.time_scale = 1000.0
+        seen = []
+        orig = ctrl.arm.move_to
+
+        def rec(target, *a, **kw):
+            ok = orig(target, *a, **kw)
+            seen.append(dict(ctrl.arm.angles))
+            return ok
+        ctrl.arm.move_to = rec
+        ctrl.holding = 7
+        target = (0.0, 81.0)
+        r = ctrl.do_place(platform=7, target_xy=target)
+        assert r["ok"], r
+        lowest_far = min(ik.forward(a)[2] for a in seen
+                         if math.hypot(ik.forward(a)[0] - target[0], ik.forward(a)[1] - target[1]) > 0.5)
+        assert lowest_far >= min(travel, ik.forward(seen[0])[2]) - 0.3, lowest_far
+        for a in seen:
+            q1, q2, w = (ik._geo(j, a[j]) for j in ("shoulder", "elbow", "wrist"))
+            if ik.forward(a)[2] < travel - 0.3:               # everything below the travel height is vertical
+                assert abs((q1 - q2) + w) < 1.0
+    finally:
+        robot.shutdown()
+
+
+def test_telescoping_forearm_reaches_the_whole_plate_upright(cfg):
+    """D39: the forearm telescopes 31-45 cm; every reach uses a length inside that range, keeps the gripper
+    vertical, and lands the fingertips on the target."""
+    ik = ArmIK(cfg)
+    assert ik.has_slide and (ik.l_min, ik.l_max) == (31.0, 45.0)
+    z_place = float(ik.k["grasp_z_cm"]) + float(ik.k["place_z_cm"]) + 0.5
+    for y, z in [(13.4, 3.2), (23.8, 25.0), (20.0, z_place), (40.0, z_place), (60.0, z_place), (81.0, z_place),
+                 (81.0, 25.0), (85.0, z_place)]:
+        a = ik.inverse(0.0, y, z)
+        assert ik.l_min - 1e-6 <= ik.forearm_of(a) <= ik.l_max + 1e-6
+        q1, q2, w = (ik._geo(j, a[j]) for j in ("shoulder", "elbow", "wrist"))
+        assert (q1 - q2) + w == pytest.approx(0.0, abs=0.15)
+        assert ik.forward(a) == pytest.approx((0.0, y, z), abs=0.1)
+    with pytest.raises(Unreachable):
+        ik.inverse(0.0, 95.0, z_place)                       # beyond 40 + 45 cm
+
+
+def test_telescoping_forearm_picks_the_shortest_length_and_holds_it_along_a_path(cfg):
+    ik = ArmIK(cfg)
+    assert ik.forearm_of(ik.inverse(0.0, 40.0, 9.2)) == pytest.approx(31.0)       # fully retracted is enough
+    assert ik.forearm_of(ik.inverse(0.0, 81.0, 9.2)) > 31.0                       # the deepest spot needs more
+    travel = float(ik.k["travel_z_cm"])
+    for target, hover, z in (((0.0, 81.0), 15.2, 9.2), ((-0.7, 13.2), 9.2, 3.2), ((0.0, 40.0), 15.2, 9.2)):
+        start = ik.inverse(0.0, 23.8, 25.0)
+        path = [start] + ik.line_path(start, ik.via_travel(start, *target, hover, z), 100)
+        for a, b in zip(path, path[1:]):
+            dl = abs(ik.forearm_of(b) - ik.forearm_of(a))
+            assert dl <= 0.51                                                    # small slide steps only
+            if dl > 1e-6:                                                        # ... with the fingertips still,
+                assert ik.forward(b) == pytest.approx(ik.forward(a), abs=0.1)
+                assert ik.forward(b)[2] >= travel - 0.1                          # ... and only at travel height
+
+
+def test_linear_servo_is_driven_1_to_2_ms_and_never_rushed(cfg):
+    """The L16-R linear servo: 1.0 ms = retracted, 2.0 ms = extended; the arm driver stretches any move so the
+    slide is never commanded faster than arm.max_deg_per_s."""
+    from main.hardware.arm import ArmController
+    from main.hardware.pca9685 import angle_to_count
+    lo, hi = cfg["arm"]["limits"]["extend"]
+    assert angle_to_count(lo) == round(1000 * 4096 * 50 / 1e6)          # 1.0 ms at 50 Hz
+    assert angle_to_count(hi) == round(2000 * 4096 * 50 / 1e6)          # 2.0 ms
+
+    class Pca:
+        simulated = True
+
+        def __init__(self):
+            self.writes = []
+
+        def set_angle(self, ch, a):
+            self.writes.append((ch, a))
+
+    import time as _t
+    arm = ArmController(cfg, Pca())
+    arm.step_delay, sleeps = 0.015, []
+    real = _t.sleep
+    _t.sleep = lambda s: sleeps.append(s)
+    try:
+        arm.angles["extend"] = lo
+        assert arm.move_to({"extend": hi})
+    finally:
+        _t.sleep = real
+    rate = cfg["arm"]["max_deg_per_s"]["extend"]
+    assert sum(sleeps) >= (hi - lo) / rate - 0.05
+
+
+def test_telescoping_upper_arm_adapts_and_keeps_the_gripper_upright(cfg):
+    """D40: the upper arm telescopes 30-40 cm. Every reach keeps the gripper vertical and lands on the target; near
+    the robot both stages retract (less elbow fold), the deepest spot still works, and a length change on a path
+    only happens with the fingertips still, at the travel height."""
+    ik = ArmIK(cfg)
+    assert ik.has_lift and (ik.u_min, ik.u_max) == (30.0, 40.0)
+    z_place = float(ik.k["grasp_z_cm"]) + float(ik.k["place_z_cm"]) + 0.5
+    for y, z in [(13.4, 3.2), (23.8, 25.0), (20.0, z_place), (60.0, z_place), (81.0, z_place), (81.0, 25.0)]:
+        a = ik.inverse(0.0, y, z)
+        assert ik.u_min - 1e-6 <= ik.upper_of(a) <= ik.u_max + 1e-6
+        q1, q2, w = (ik._geo(j, a[j]) for j in ("shoulder", "elbow", "wrist"))
+        assert (q1 - q2) + w == pytest.approx(0.0, abs=0.15)
+        assert ik.forward(a) == pytest.approx((0.0, y, z), abs=0.1)
+    near = ik.inverse(0.0, 13.4, 3.2)
+    full = ik.inverse(0.0, 13.4, 3.2, upper_cm=ik.u_max)                         # D39 arm: 163.6 deg
+    assert ik.upper_of(near) < ik.u_max                                          # retracted near the robot ...
+    assert abs(ik._geo("elbow", near["elbow"])) < abs(ik._geo("elbow", full["elbow"]))   # ... so it folds less
+    travel = float(ik.k["travel_z_cm"])
+    start = ik.inverse(0.0, 23.8, 25.0)
+    path = [start] + ik.line_path(start, ik.via_travel(start, 0.0, 81.0, 15.2, z_place), 100)
+    for a, b in zip(path, path[1:]):
+        du = abs(ik.upper_of(b) - ik.upper_of(a))
+        if du > 1e-6:
+            assert du <= 0.51
+            assert ik.forward(b) == pytest.approx(ik.forward(a), abs=0.1)
+            assert ik.forward(b)[2] >= travel - 0.1
+    lo, hi = cfg["arm"]["limits"]["upper_extend"]
+    assert ik._servo("upper_extend", 30.0) == pytest.approx(lo) and ik._servo("upper_extend", 40.0) == pytest.approx(hi)
+
+
+def test_ballast_box_must_hold_enough_plates(cfg):
+    """D41: the robot refuses to start with fewer steel plates than the tipping margin needs."""
+    import copy
+    from main.core.settings import validate
+    b = cfg["arm"]["ballast"]
+    assert b["min_plates"] <= b["plates"] <= b["capacity"]
+    light = copy.deepcopy(cfg)
+    light["arm"]["ballast"]["plates"] = b["min_plates"] - 1
+    with pytest.raises(ValueError, match="ballast"):
+        validate(light)

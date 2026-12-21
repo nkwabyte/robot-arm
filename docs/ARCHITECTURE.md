@@ -17,7 +17,7 @@
 | **Robot Arm** | 4-DOF metal-bracket arm (`MG996R` servos) | Base yaw turntable, shoulder pitch, elbow pitch, parallel-jaw gripper |
 | **Servo Driver** | **PCA9685** 16-channel 12-bit PWM (`0x40`) | Pi I2C bus `1` (`50 Hz`, `500–2500 µs`); channels `0–3` = `base, shoulder, elbow, gripper`; synchronized proportional interpolation (`ArmController.move_to`) |
 | **Power & Battery Sense** | 2S 18650 pack (`7.4 V` nom / `8.4 V` max) | Shield `EXT_PWR`; `A2` divider (`20 kΩ / 10 kΩ`, ratio `3.0`, 8-sample EMA in firmware, bypassable via `battery.enabled: false`). **PCA9685 `V+` requires a dedicated `5–6 V ≥ 5 A` UBEC + common GND.** |
-| **Cameras (`CameraManager`)** | State-gated `front` (`640×480` MJPG) + optional `wrist` camera | Single active capture stream at a time (`ALIGN`/`PICK`/`DROP`/`VERIFY` can switch to `wrist` without USB bandwidth contention) |
+| **Cameras (`CameraManager`)** | State-gated `front` (`640×480` MJPG) + optional `wrist` camera | Single active capture stream at a time. The mission keeps `front` active in every state (each AUTO drive pulse waits for fresh front-camera frames for the vial keep-out map); the grasp check switches to `wrist` only for the frames it needs (`App._grab_wrist`) |
 | **Status LED & Virtual Bench** | Pi GPIO RGB (`gpiozero`) + **Wokwi Simulation** | [`arduino/robot/diagram.json`](../arduino/robot/diagram.json) models HW-130 `74HC595` + M1–M4 LEDs + `HC-SR04` + Battery Pot over `RFC2217` |
 
 ---
@@ -88,7 +88,7 @@ All deployed runtime models execute directly via **OpenCV `cv2.dnn` (ONNX) + Num
 ## 5. Mission State Machine & Multi-Layer Safety
 
 ```text
-IDLE ──► SEARCH ──(unread)──► DETECT ──(confirmed)──► TRACK ──► APPROACH ──► ALIGN (wrist) ──► PICK (IK)
+IDLE ──► SEARCH ──(unread)──► DETECT ──(confirmed)──► TRACK ──► APPROACH ──► ALIGN ──► PICK (IK, wrist grasp check)
            ▲                                            ▲            │                             │
            │                                            └──(detour)──┘ (A* on obstacle)            ▼
         VERIFY ◄── DROP (WorkbenchOverlay + IK) ◄── TRANSPORT (find slot → go to spot) ◄───────────┘

@@ -8,6 +8,10 @@
             "VIAL? <n>" -> true vial position {x_cm, y_cm, z_cm above the desk, tilt_deg} (simulation only).
             "SAFETY?" -> vial safety events since the start or the last "SAFETY RESET" (simulation only, see below).
             "VIAL PUT <n> <x_cm> <y_cm> [desk|plate]" -> stand vial n upright there (simulation only, for tests).
+            "ARM?" -> {joint degrees, forearm / upper arm slide mm (0 = fully extended), jaw targets mm, jaw centres in world cm}
+                      (simulation only, for checks)
+            "ROBOT PUT <x_cm> <y_cm> <heading_deg>" -> place the robot there on the desk (simulation only, for tests;
+            the app's odometry does not follow).
 
 Vial safety monitor: every vial is watched for being touched by anything but the gripper jaws (robot body, arm,
 another vial), pushed while standing, tipped, or dropped. Each event is logged ("VIAL SAFETY ...") and kept for
@@ -67,8 +71,14 @@ for w, ps in zip(wheels, wheel_pos):
     w.setVelocity(0)
     ps.enable(dt)
 LEFT, RIGHT = (0, 1), (2, 3)
-joint = {n: robot.getDevice(n) for n in ("base", "shoulder", "elbow")}
+joint = {n: robot.getDevice(n) for n in ("base", "shoulder", "elbow", "wrist", "extend", "upper_extend")}
+joint_sensor = {n: robot.getDevice(n + " sensor") for n in joint}
+for _s in joint_sensor.values():
+    _s.enable(dt)
 jaws = [robot.getDevice("jaw L"), robot.getDevice("jaw R")]
+jaw_sensors = [robot.getDevice("jaw L sensor"), robot.getDevice("jaw R sensor")]
+for _s in jaw_sensors:
+    _s.enable(dt)
 prox = {name: robot.getDevice(name) for name, _ in PROX}
 sonar = robot.getDevice("HC-SR04")
 for d in list(prox.values()) + [sonar]:
@@ -91,10 +101,17 @@ JAW_TRAVEL = jaws[0].getMaxPosition()
 
 
 def servo_to_joint(name, deg):
-    """Servo degrees -> Webots joint radians (0 = the Fusion build pose: upper arm up, forearm level)."""
+    """Servo degrees -> Webots joint radians (0 = the Fusion build pose: upper arm up, forearm level), or for the
+    telescoping forearm's / upper arm's linear servo the slide position in m (0 = fully extended, D39/D40)."""
+    if name in ("extend", "upper_extend"):
+        e = IK[name]
+        lmin, lmax = ((float(IK["forearm_min_cm"]), float(IK["forearm_cm"])) if name == "extend"
+                      else (float(IK["upper_arm_min_cm"]), float(IK["upper_arm_cm"])))
+        frac = (deg - e["servo_min"]) / (e["servo_max"] - e["servo_min"])
+        return (lmin + max(0.0, min(1.0, frac)) * (lmax - lmin) - lmax) / 100.0
     m = IK[name]
     geo = (deg - m["offset"]) / m["sign"]            # ik.py geometric angle
-    j = {"base": -geo, "shoulder": 90.0 - geo, "elbow": geo - 90.0}[name]
+    j = {"base": -geo, "shoulder": 90.0 - geo, "elbow": geo - 90.0, "wrist": -geo}[name]
     return math.radians(j)
 
 
@@ -353,7 +370,15 @@ vial_nodes = {k: v for k, v in vial_nodes.items() if v is not None}
 
 # --- vial safety monitor -------------------------------------------------------------------------------------
 VIAL_R, VIAL_H = 0.014, 0.072
-JAW_HALF = (0.023, 0.003, 0.006)            # jaw pad half extents in its own frame (46 x 6 x 12 mm)
+def _jaw_half():
+    """Jaw pad half extents (m) in the jaw's own frame (= the model frame in the Fusion build pose), from the robot
+    export, so a new jaw shape is never mistaken for 'the robot touched the vial'."""
+    g = json.loads((ROOT / "data" / "sim" / "robot_geometry.json").read_text())
+    b = [b for b in g["bodies"] if b["body"] == "Jaw L"][0]
+    return tuple((hi - lo) / 2000.0 for lo, hi in zip(b["min"], b["max"]))
+
+
+JAW_HALF = _jaw_half()                       # D39 jaws: 12 x 6 x 52 mm
 JAW_MARGIN = 0.003
 PUSH_LIMIT_M = 0.003                         # a standing vial may not slide more than 3 mm unless the jaws hold it
 JAW_SHOVE_LIMIT_M = 0.010                    # ... or 10 mm while the jaws close on it (centring)
@@ -457,6 +482,8 @@ def update_vial_truth():
 servo_lock = threading.Lock()
 servo_queue = []
 vial_puts = []                                       # (vial, x, y, z) requested by "VIAL PUT", applied in the main loop
+robot_puts = []                                      # (x, y, heading_deg) requested by "ROBOT PUT"
+arm_truth = {}                                       # "ARM?": joint angles (deg), jaw slides (mm), jaw centres (world cm)
 frames = {}                                          # camera name -> latest JPEG bytes
 frames_cond = threading.Condition()
 
@@ -520,6 +547,17 @@ class ServoHandler(socketserver.StreamRequestHandler):
                     self.wfile.write(b"ok\n")
                 except ValueError:
                     self.wfile.write(b"err BAD_ARGS\n")
+            elif p[0].upper() == "ROBOT" and len(p) == 5 and p[1].upper() == "PUT":
+                try:
+                    with servo_lock:
+                        robot_puts.append((float(p[2]) / 100, float(p[3]) / 100, float(p[4])))
+                    self.wfile.write(b"ok\n")
+                except ValueError:
+                    self.wfile.write(b"err BAD_ARGS\n")
+            elif p[0].upper() == "ARM?":
+                with truth_lock:
+                    a = dict(arm_truth)
+                self.wfile.write((json.dumps(a) + "\n").encode())
             elif p[0].upper() == "VIAL?" and len(p) == 2:
                 with truth_lock:
                     v = vial_truth.get(p[1])
@@ -593,7 +631,7 @@ log(f"ready: UNO socket://127.0.0.1:{ARDUINO_PORT}, servos tcp {SERVO_PORT}, "
 # degrees (default: the config home pose)
 _start = os.environ.get("FEF_ARM_POSE", "home")
 _start = CFG["arm"]["poses"][_start] if _start in CFG["arm"]["poses"] else [float(v) for v in _start.split(",")]
-for ch_name, deg in zip(("base", "shoulder", "elbow", "gripper"), _start):
+for ch_name, deg in zip(("base", "shoulder", "elbow", "gripper", "wrist", "extend", "upper_extend"), _start):
     set_servo(CFG["arm"]["channels"][ch_name], deg)
 
 t_ms = 0
@@ -603,6 +641,12 @@ while robot.step(dt) != -1:
     with servo_lock:
         q, servo_queue[:] = list(servo_queue), []
         puts, vial_puts[:] = list(vial_puts), []
+        rputs, robot_puts[:] = list(robot_puts), []
+    for x, y, hd in rputs:
+        z = me.getPosition()[2]
+        me.getField("translation").setSFVec3f([x, y, z])
+        me.getField("rotation").setSFRotation([0, 0, 1, math.radians(90.0 - hd)])   # app heading 0 = +y
+        me.resetPhysics()
     for ch, deg in q:
         set_servo(ch, deg)
     for k, x, y, z in puts:
@@ -616,6 +660,16 @@ while robot.step(dt) != -1:
         check_vial_safety()
     if t_ms % 96 == 0:
         update_vial_truth()
+        a = {n: round(math.degrees(sn.getValue()), 2) for n, sn in joint_sensor.items()
+             if n not in ("extend", "upper_extend")}
+        a["extend_mm"] = round(joint_sensor["extend"].getValue() * 1000, 1)
+        a["upper_extend_mm"] = round(joint_sensor["upper_extend"].getValue() * 1000, 1)
+        a["jaws_mm"] = [round(j.getTargetPosition() * 1000, 1) for j in jaws]
+        a["jaws_at_mm"] = [round(sn.getValue() * 1000, 1) for sn in jaw_sensors]   # measured slide (0 = open)
+        a["jaw_world_cm"] = [[round(v * 100, 2) for v in n.getPosition()] for n in jaw_nodes]
+        with truth_lock:
+            arm_truth.clear()
+            arm_truth.update(a)
     if t_ms >= next_cam:
         next_cam = t_ms + cam_period
         new = {}

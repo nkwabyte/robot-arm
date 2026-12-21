@@ -5,8 +5,9 @@
   centre on the ground) with the exported matrix, and writes it to sim/webots/protos/meshes/.
 - Rewrites data/sim/robot_meshes_index.json and the `bodies` list of data/sim/robot_geometry.json (bounding boxes
   from the moved meshes). The user parameters and the arm joints in robot_geometry.json are kept as they are.
-- A body whose Fusion position is only a display position (the wrist camera cradle is modelled beside the arm) keeps
-  its earlier bounding box, so build_webots_robot.py still moves its mesh onto the arm.
+- A body listed in KEEP_OLD_BOX (a Fusion position that is only a display position) keeps its earlier bounding box,
+  so build_webots_robot.py still moves its mesh onto the arm. Empty since D38: the wrist camera cradle now sits
+  under the long forearm in Fusion.
 
     .venv/bin/python tools/sim/import_fusion_robot.py [/tmp/robot_stl]
 then  .venv/bin/python tools/sim/build_webots_robot.py
@@ -21,7 +22,7 @@ SRC = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/robot_stl")
 MESHES = ROOT / "sim" / "webots" / "protos" / "meshes"
 GEOM = ROOT / "data" / "sim" / "robot_geometry.json"
 INDEX = ROOT / "data" / "sim" / "robot_meshes_index.json"
-KEEP_OLD_BOX = ("Wrist camera cradle",)          # display position in Fusion, not the assembled one
+KEEP_OLD_BOX = ()                                # display-only Fusion positions (none since D38)
 
 
 def transform_stl(src, dst, m):

@@ -154,6 +154,8 @@ DEFAULTS = {
         "allow_unlabeled_approach": True,    # drive toward a visible cap to read its number
         "read_range_cm": 25.0,           # distance at which the label is read
         "blind_range_cm": 28.0,          # below this the bottle may be out of frame: finish with ultrasonic
+        "post_pick_back_cm": 25.0,       # back away from the vial rows after a pick, before searching for the slot
+        "blind_lateral_cm": 2.0,         # final approach below the camera view: max sideways offset (grasp check fixes it)
         "verify_pick_by_vision": False,  # after lifting, check the bottle left its spot (needs calibration)
         "frame_max_age_s": 0.6,
         "align_band_cm": 8.0,            # ALIGN state (short pulses, tighter centring) within this of pick distance
@@ -316,6 +318,11 @@ def validate(cfg):
         raise ValueError('vision.slot_card_hsv must be null or {"lower": [h, s, v], "upper": [h, s, v]}')
     if not 1 <= v["label_min"] <= v["label_max"] <= 99:
         raise ValueError("label_min/label_max must be within 1..99")
+    b = cfg["arm"].get("ballast")
+    if b is not None:                       # D41: steel plates in the rear ballast box keep the robot from tipping
+        if not 0 <= b["min_plates"] <= b["plates"] <= b["capacity"]:
+            raise ValueError(f"arm.ballast: {b['plates']} plates loaded; the long arm needs at least "
+                             f"{b['min_plates']} (1.5x tipping margin) and the box holds {b['capacity']}")
 
 
 def resolve(cfg, rel):
