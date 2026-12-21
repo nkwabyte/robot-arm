@@ -120,7 +120,7 @@ class Robot:
             self.feed.post_annotate = self._annotate_workbench
             if not self.simulated:
                 self.vision.workbench = self.workbench      # vial mode: slots come from the map registration
-        self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
+        self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame, self._frame_settled(obs)))
         self.feed.on_obs.append(self._keepout_observe)
         if "wrist" in (getattr(camera, "sources", None) or {}):
             self.ctrl.grab_wrist = self._grab_wrist
@@ -308,16 +308,21 @@ class Robot:
         snap["history"] = self.memory.history(5)
         return snap
 
-    def _keepout_observe(self, obs):
-        """Front-camera vials -> the controller's vial keep-out map. Frames taken while the wheels turn are
-        skipped: the odometry pose is only updated when a drive pulse ends."""
+    def _frame_settled(self, obs):
+        """Can this front-camera frame be paired with the odometry pose? Not while the wheels turn (the pose is only
+        updated when a drive pulse ends) and not while the arm moves (the swinging fingers and a lifted vial look
+        like vials on the desk). Used by the vial keep-out map and to refine click targets: mid-drive frames made a
+        click target creep toward the robot and the pick missed (Webots, 2026-12-21)."""
         if obs.get("camera", "front") != "front" or self.ctrl.moving or time.time() - self.ctrl.last_motion_end < 0.4:
-            return
-        if float(obs.get("timestamp", time.time())) < self.ctrl.last_motion_end + 0.25:
-            return                                  # captured before the robot had settled (stale pose)
-        if float(obs.get("timestamp", time.time())) < getattr(self.ctrl.arm, "last_move_t", 0.0) + 1.0:
-            # the arm swinging past the camera (fingers, a lifted vial) was mapped as vials standing on the desk
-            # and blocked the drive to the plate (Webots, 2026-12-21); the servos settle within ~1 s
+            return False
+        ts = float(obs.get("timestamp", time.time()))
+        if ts < self.ctrl.last_motion_end + 0.25:
+            return False                            # captured before the robot had settled (stale pose)
+        return ts >= getattr(self.ctrl.arm, "last_move_t", 0.0) + 1.0   # the servos settle within ~1 s
+
+    def _keepout_observe(self, obs):
+        """Front-camera vials -> the controller's vial keep-out map (settled frames only, see _frame_settled)."""
+        if not self._frame_settled(obs):
             return
         self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
 

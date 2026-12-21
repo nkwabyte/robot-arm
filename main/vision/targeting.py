@@ -216,7 +216,11 @@ class ClickTargeting:
             if e is None:
                 return {"ok": False, "reason": "the raised plate is not in view: turn toward it and click on it"}
             near = c if c is not None else e["p"]
-            if not (e["x_range"][0] - 5 <= near[0] <= e["x_range"][1] + 5):
+            # vial caps in front of the plate break up its outline, so the seen part is often shorter than the plate
+            # (Webots: a click 22 cm beyond the last seen piece was refused). The spot is confirmed from the dots
+            # when the robot is close, so allow some slack here.
+            slack = 5.0 if e["dist"] < 60.0 else 25.0
+            if not (e["x_range"][0] - slack <= near[0] <= e["x_range"][1] + slack):
                 return {"ok": False, "reason": "click on the plate itself (its front row)"}
             x, y = edge_row_point(e, near, float(self.plate.c["row_in_cm"]))
             wx, wy = self._to_world(x, y)
@@ -268,8 +272,9 @@ class ClickTargeting:
         return best[1] if best else None
 
     # ------------------------------------------------------------------ per frame
-    def update(self, obs, frame):
-        """Called for every processed frame: follow the targets, attach `obs['click']` for the mission."""
+    def update(self, obs, frame, settled=True):
+        """Called for every processed frame: follow the targets, attach `obs['click']` for the mission. Fixed
+        desk points are refined only from `settled` frames (robot and arm still, so the pose fits the frame)."""
         if frame is None:
             return
         H, W = frame.shape[:2]
@@ -318,7 +323,8 @@ class ClickTargeting:
                         pk["range"] = round(math.hypot(*f), 1)
                         pk["bearing"] = round(math.degrees(math.atan2(f[0], f[1])), 2)
                     self._remember(pk)
-                    if pk.get("world") is not None:
+                    if pk.get("world") is not None and settled and pk["box"][3] < H - 3:
+                        # (a box cut off at the bottom of the picture puts the vial too near)
                         w = self._box_world(pk["box"])
                         # refine only from a sighting near the remembered point (a far one is another object)
                         if w is not None and math.hypot(w[0] - pk["world"][0], w[1] - pk["world"][1]) <= self.refine_cm:

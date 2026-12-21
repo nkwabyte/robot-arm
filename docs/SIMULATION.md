@@ -484,6 +484,20 @@ With the short arm, vials go only on the raised plate's **front row** (row 7, no
   - **Click task.** Vial 4 was picked from the desk and placed on the front row in front of dot 700, upright (tilt 0.0°), 5.6 cm in from the edge. Max tilt on the way was 2.1°, no vial event.
   - **Automatic mission.** With vial 8 already on that spot, bottle 4 went to the next free spot, in front of dot 701 (tilt 0.2°, 5.3 cm in). Vial 8 was untouched; max tilt 2.0°, no vial event.
 
+### Click tasks: no more ALIGN timeouts, one-click selection (D45, 2026-12-21)
+
+- **"Timed out in ALIGN" fixed.** The click approach wanted the target within 2.5° of dead ahead, but the shortest turn pulse (120 ms) turns about 10°, so the robot swung left and right until the time ran out. Turns that brought the bumper corner near the target were also refused by the vial keep-out (61 refusals in one logged run). The approach now just brings the object to the arm's upright reach (13.4 cm ahead of the base axis, ±1 cm, which keeps the jaws within 4° of vertical) and lets the arm's base swing to it. The robot turns only when the object is well off to the side (more than 12° while far, more than 40° when close). The fallback aiming (without a calibrated camera) no longer uses a tolerance narrower than one turn pulse.
+- **Target refined only from settled frames.** A click target's desk point is now updated only from frames taken while the robot and the arm are still, and never from a box cut off by the bottom of the picture. Mid-drive frames made the point creep toward the robot, and the pick missed ("vial cap not seen under the gripper").
+- **No place chosen: set back down upright on the desk.** The object goes down 13.4 cm ahead of the base (the upright reach on the desk), released 0.5 cm up. The old bare drop used the plate's place poses and let the vial fall about 6 cm. If another vial is near that spot, the robot keeps holding it and asks for a place on the plate.
+- **One-click selection.** SELECT OBJECT and SELECT PLACE are gone. Click a vial in the camera view to pick it, or click the plate to put it there (snapped to the nearest front-row spot), then GO. Clicks on bare desk are refused with a hint. The status line shows `Pick: …  ·  Place: …`. The unused Drop Bullseye row (numbered-slot drop spots) is hidden; the map's node clicks still set it. A far plate click may now be up to 25 cm beyond the part of the plate edge in view, because vial caps in front of the plate break up its outline; the spot is confirmed from the dots when the robot is close.
+- **Results (Webots).**
+  - **Vial 3 from the middle of the 4 × 3 grid, no place.** Picked and set back down upright: tilt 0.1–0.3°, max 2.9° on the way, neighbours untouched. This is the case that timed out in ALIGN before.
+  - **Open desk to the front row.** Vial 4 was picked and placed in front of dot 700 (tilt 0.1°).
+- **Still open: carrying out of a dense grid.**
+  - The grid columns are 25 cm apart and the robot is 21.4 cm wide, so there is no lane between them. The robot drives straight toward the chosen spot, the keep-out stops it at the grid, and it fails holding the vial upright ("something in front of the robot stops it short of the plate").
+  - An A* route around the mapped vials was tried and dropped. After a few turns the keep-out's uncertainty about vials out of view grew to 20–30°, so either no route was found or the turns were refused. It also broke the open-desk case.
+  - **Safety note.** In one of seven grid-to-plate runs (straight drive, after several teleport-reset tests), the robot touched vial 8 and pushed it 17 cm. The vial stayed upright. It did not happen in the six repeats, including the same test sequence with the keep-out map monitored. The cause has not been found; a stale map left by the test teleports (`ROBOT PUT`) is a suspect, not a proven one.
+
 ## Updating after lab measurements
 
 Change the parameters in the Fusion "Workbench" or "robot" file, then:
