@@ -454,6 +454,7 @@ Traced in Webots with frame and map timing:
 
 The long telescoping arm (D37–D40), the steel counterweight and the ballast box (D41) are retired. The simulation runs the original short arm again, as described in "How the robot is modelled" above.
 
+- **Fusion.** The "robot" design is back on the short arm too: version 11 (20 Dec) was promoted to v18. Its bodies match the short-arm export below exactly, and the chassis is unchanged from v17. The long-arm versions v12–v17 stay in Fusion's version history.
 - **Robot.** `FefRobot.proto` is rebuilt from the short-arm Fusion export kept in git (commit e9ba9dc): `data/sim/robot_geometry.json`, `robot_meshes_index.json` and the meshes. The arm is base, shoulder and elbow (MG996R), a 105 mm upper arm, a 150 mm forearm and the gripper. Estimated mass is 1.89 kg. The only difference from the e9ba9dc robot is the D42 jaw stop margin.
 - **Config.** `config.json → arm` is back to the e9ba9dc values: channels 0–3 and the original poses, limits and IK offsets. The `arm.ballast` check in `settings.validate()` is removed.
 - **Controllers.** `fef_robot.py` and `robot_check.py` use whichever arm joints the robot has. With the short arm, `ARM?` has no slide fields, and `robot_check` holds and moves the arm as before D37. The D42 jaw-hold check stays.
