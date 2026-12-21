@@ -43,6 +43,23 @@ def test_click_on_a_bottle_selects_its_track():
     assert r["ok"] and t.pick["kind"] == "bottle" and t.pick["track_id"] == 7 and t.pick["number"] == 2
 
 
+def test_click_handles_none_label_box():
+    t = make()
+    b_none = dict(bottle(9, 400, 3), label_box=None)
+    # Clicking inside bottle box with label_box=None selects the bottle track
+    r = t.select("pick", 400, 260, obs([b_none]), FRAME)
+    assert r["ok"] and t.pick["kind"] == "bottle" and t.pick["track_id"] == 9
+    # Clicking elsewhere with a label_box=None bottle present falls back to generic object tracker
+    f = FRAME.copy()
+    f[200:260, 100:140] = (30, 60, 200)
+    r = t.select("pick", 120, 230, obs([b_none]), f)
+    assert r["ok"] and t.pick["kind"] == "object"
+    # Clicking inside a valid label_box outside box selects that bottle track
+    b_lab = dict(bottle(10, 400, 4), label_box=[480, 200, 520, 240])
+    r = t.select("pick", 500, 220, obs([b_lab]), FRAME)
+    assert r["ok"] and t.pick["kind"] == "bottle" and t.pick["track_id"] == 10
+
+
 def test_click_elsewhere_starts_a_generic_tracker():
     t = make()
     f = FRAME.copy()

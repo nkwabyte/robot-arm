@@ -34,6 +34,8 @@ def _make_tracker():
 
 
 def _contains(box, x, y, margin=12):
+    if not box or len(box) < 4:
+        return False
     return box[0] - margin <= x <= box[2] + margin and box[1] - margin <= y <= box[3] + margin
 
 
@@ -118,8 +120,8 @@ class ClickTargeting:
         return {"ok": False, "reason": "stage must be pick or place"}
 
     def _select_pick(self, px, py, obs, frame):
-        hits = [b for b in obs.get("bottles", []) if b.get("id") is not None and (
-            _contains(b["box"], px, py) or _contains(b.get("label_box", b["box"]), px, py))]
+        hits = [b for b in obs.get("bottles", []) if b.get("id") is not None and b.get("box") and (
+            _contains(b["box"], px, py) or _contains(b.get("label_box"), px, py))]
         if hits:
             b = min(hits, key=lambda d: (d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1]))
             t = {"kind": "bottle", "track_id": b["id"], "number": b.get("stable_number"), "box": list(b["box"]),
@@ -144,7 +146,7 @@ class ClickTargeting:
         return {"ok": True, "reason": f"target: {what}"}
 
     def _select_place(self, px, py, obs):
-        hits = [m for m in obs.get("markers", []) if m.get("id") is not None and _contains(m["box"], px, py)]
+        hits = [m for m in obs.get("markers", []) if m.get("id") is not None and m.get("box") and _contains(m["box"], px, py)]
         if hits:
             m = hits[0]
             p = {"kind": "slot", "track_id": m["id"], "number": m.get("stable_number"), "box": list(m["box"]), "lost": 0,
