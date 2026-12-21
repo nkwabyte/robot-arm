@@ -1,4 +1,5 @@
 """Click-to-target: selecting objects and places, following them after turns, and the dashboard API."""
+import math
 import sys
 import time
 from pathlib import Path
@@ -147,3 +148,31 @@ def test_click_api_and_go(tmp_path):
         assert c.get("/api/state", headers=H_).get_json()["click"]["pick"] is None
     finally:
         r.shutdown()
+
+
+def test_front_row_vials_are_set_down_in_front_of_their_dot():
+    """D44: the short arm holds a vial upright only at its vertical reach, so it is set down place_in_cm from the
+    plate edge, (row_in - place_in) cm in front of its dot, toward the robot."""
+    t = make()
+    t.plate.p2w = t.p2w                                    # (make() sets the calibration after construction)
+    f = _plate_frame((220, 330), (420, 330))
+    spots = t.plate.first_row(f)
+    assert len(spots) == 2
+    back = t.plate.place_offset_cm()
+    assert back == pytest.approx(10.8 - 6.5)
+    for sp in spots:
+        (x, y), (px, py) = sp["xy"], sp["place"]
+        assert math.hypot(x - px, y - py) == pytest.approx(back, abs=0.2) and py < y
+
+
+def test_one_click_flow_picks_a_vial_and_places_on_the_plate():
+    """Dashboard: no SELECT buttons - a click on a vial is the object, a click on the plate is the place."""
+    t = make()
+    f = _plate_frame((220, 230), (420, 230))
+    o = obs([bottle(7, 300, 2)])                                   # box 290-310 x 240-280
+    r = t.select("auto", 300, 260, o, f)
+    assert r["ok"] and t.pick["kind"] == "bottle" and t.pick["number"] == 2 and t.place is None
+    r = t.select("auto", 410, 222, o, f)                           # just beside a front-row dot: on the plate
+    assert r["ok"] and t.place["kind"] == "row_spot" and t.pick["number"] == 2
+    r = t.select("auto", 100, 460, o, f)                           # bare desk in front of the plate
+    assert not r["ok"] and t.place is not None and t.pick["number"] == 2

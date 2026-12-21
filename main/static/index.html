@@ -79,7 +79,7 @@
 
       <div class="flex flex-1 min-h-0 flex-col gap-3 p-3.5">
         <!-- Camera viewport -->
-        <div class="relative aspect-[4/3] lg:aspect-auto lg:flex-1 lg:min-h-[240px] w-full overflow-hidden rounded-sm bg-black" id="camBox">
+        <div class="relative aspect-[4/3] lg:aspect-auto lg:flex-1 lg:min-h-[240px] w-full overflow-hidden rounded-sm bg-black" id="camBox" style="cursor: crosshair" title="Click a vial to pick it up, or the plate's front row to put it there">
           <img id="cam"
                draggable="false"
                src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 480'%3E%3Crect width='640' height='480' fill='%23000'/%3E%3C/svg%3E"
@@ -105,8 +105,9 @@
           </span>
         </div>
 
-        <!-- Drop Spot Bullseye Selector & 4-Point Calibration Strip -->
-        <div class="flex flex-wrap items-center gap-2 border-t border-[#232a36] pt-3">
+        <!-- Drop Spot Bullseye Selector: hidden since D44 (vials go on the plate's front row, chosen by clicking the
+             camera; the numbered-slot bullseye is not used there). Kept for the map's node clicks. -->
+        <div class="hidden flex-wrap items-center gap-2 border-t border-[#232a36] pt-3">
           <label for="wbTargetIn" class="font-sans text-xs font-semibold text-[#8a95a5]">Drop Bullseye</label>
           <input id="wbTargetIn" type="number" min="1" placeholder="node ID" class="w-24 rounded border border-[#2e3746] bg-[#0a0d12] px-2.5 py-2 font-mono tabular-nums text-xs text-white focus:border-[#f2a516] focus:outline-none">
           <button type="button" id="wbTargetSet" class="cursor-pointer rounded bg-[#f2a516] px-3 py-2 font-sans text-xs font-bold text-[#14100a] transition hover:bg-[#ffbf47]">SET</button>
@@ -123,11 +124,9 @@
 
         <!-- Click-to-target Bar -->
         <div class="flex flex-wrap items-center gap-1.5 border-t border-[#232a36] pt-3">
-          <button type="button" id="selPick" class="cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold transition hover:border-[#f2a516]">SELECT OBJECT</button>
-          <button type="button" id="selPlace" class="cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold transition hover:border-[#22c3c9]">SELECT PLACE</button>
           <button type="button" id="clickGo" class="cursor-pointer rounded border border-[#f2a516] bg-[#f2a516] px-3.5 py-2 font-sans text-xs font-bold text-[#14100a] transition hover:bg-[#ffbf47]">GO</button>
           <button type="button" id="clickClear" class="cursor-pointer rounded border border-[#2e3746] bg-[#171c25] px-3 py-2 font-sans text-xs font-semibold transition hover:border-[#ef4444]">CLEAR</button>
-          <span class="min-w-[200px] flex-1 font-sans text-xs text-[#8a95a5]" id="clickMsg">Click-to-target: pick object, choose destination, then GO.</span>
+          <span class="min-w-[200px] flex-1 font-sans text-xs text-[#8a95a5]" id="clickMsg">Click a vial to pick it up, then a green dot on the plate's front row. Then GO.</span>
         </div>
       </div>
     </section>

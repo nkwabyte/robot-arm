@@ -378,6 +378,10 @@ class Mission:
         cap = 900.0 if remaining_cm > 30 else float(self.drive_cfg["pulse_ms"])
         return max(120.0, min(cap, remaining_cm / self.drive_cfg["forward_cm_per_s"] * 1000.0 * 0.6))
 
+    def _min_turn_deg(self):
+        from ..core.settings import turn_deg
+        return float(turn_deg(self.drive_cfg, 120))
+
     def _turn_ms(self, bearing):
         ms = turn_ms(self.drive_cfg, abs(bearing) * 0.8)
         return max(120, min(600, ms))
@@ -756,7 +760,8 @@ class Mission:
             return self._defer(self.target, why)
         self.last_range = self._distance(b)
         self.pick_ref = (b["bearing_deg"], b["range_cm_est"])
-        tol = float(self.cfg["center_tolerance_deg"]) * (0.7 if align else 1.0)
+        # never narrower than what the shortest turn pulse can hit (120 ms), or it swings left-right forever
+        tol = max(float(self.cfg["center_tolerance_deg"]), 0.8 * self._min_turn_deg())
         err = b["bearing_deg"] - float(self.cfg.get("pick_offset_deg", 0.0))
         if abs(err) > tol:
             side = "right" if err > 0 else "left"
@@ -1437,7 +1442,7 @@ class Mission:
         self._paused.clear()
         self._reset_progress()
         self.click_mode = True
-        self.click_tries, self.detour, self.blind = 0, [], 0
+        self.click_tries, self.detour, self.blind, self.click_steps = 0, [], 0, 0
         self.mem.start_run("click")
         p = t.pick
         self.target = p.get("number")
@@ -1504,8 +1509,45 @@ class Mission:
         self.lost = 0
         return True
 
+    def _pick_reach(self):
+        """Distance ahead of the base axis where the wristless arm grips a vial standing on the desk upright."""
+        ik = self.ctrl.ik
+        return float(ik.vertical_reach(float(ik.k["grasp_z_cm"])))
+
+    def _click_go(self, p):
+        """One step toward picking the selected object at its fixed desk point (calibrated camera).
+
+        No exact aiming: the arm's base swings to the object, so the robot only has to bring it to the arm's
+        upright reach (13.4 cm ahead of the base, +-1 cm = jaws within 4 deg of vertical). It turns only when the
+        object is well off to the side. The old ALIGN step wanted the bearing within 2.5 deg while the shortest
+        turn pulse turns ~10 deg, and the vial keep-out refused turns that brought the bumper corner near the
+        target: both ended click tasks with "timed out in ALIGN" (2026-12-21)."""
+        self.click_steps += 1
+        if self.click_steps > int(self.cfg.get("click_max_steps", 60)):
+            return self._click_end("could not bring the object within the arm's reach", ok=False)
+        tx, ty = p["target_xy"]
+        dist, bearing, r = math.hypot(tx, ty), math.degrees(math.atan2(tx, ty)), self._pick_reach()
+        side = "right" if bearing > 0 else "left"
+        if abs(dist - r) <= 1.0 and abs(bearing) <= 40.0:
+            return self._set("PICK", f"picking the selected {p['kind']}")
+        if abs(bearing) > (12.0 if dist > r + 10.0 else 40.0) or abs(tx) >= r - 1.0:
+            res = self._pulse(side, self._turn_ms(bearing))
+            if res.get("reason") == "obstacle" and self._keepout_refused(side):
+                self._pulse("back", 300)                 # too close to turn: back off a little, then turn
+            return self._set("APPROACH", f"turning toward the selected {p['kind']} ({bearing:+.0f} deg)")
+        want = ty - math.sqrt(max(0.0, r * r - tx * tx))  # drive along the heading by this much (+ forward)
+        ms = abs(want) / float(self.drive_cfg["forward_cm_per_s"]) * 1000.0
+        ms = max(120.0, min(900.0, ms * (0.8 if dist > r + 10.0 else 1.0)))
+        if want > 0:
+            self._drive_with_limit("forward", ms, self.full_cfg["safety"]["approach_min_cm"] + 0.5)
+        else:
+            self._pulse("back", ms)
+        self._set("APPROACH", f"driving to the selected {p['kind']} ({dist - r:+.0f} cm to reach)")
+
     def _c_track(self, obs):
         p, why = self._click_target(obs)
+        if p is not None and p.get("target_xy") is not None:
+            return self._click_go(p)
         if p is None:
             self.lost += 1
             if self._blind_step(obs):
@@ -1523,6 +1565,8 @@ class Mission:
 
     def _c_approach(self, obs, align=False):
         p, why = self._click_target(obs)
+        if p is not None and p.get("target_xy") is not None:
+            return self._click_go(p)
         if p is None:
             self.lost += 1
             if self.lost > 25:
@@ -1608,7 +1652,14 @@ class Mission:
             req = {"type": "drop", "platform": None, "target_xy": self._row_place_xy(),
                    "surface_z_cm": float(plate_row_config(self.full_cfg)["plate_z_cm"])}
         else:
-            req = {"type": "drop", "platform": None}
+            # no place chosen: set it back down on the desk in front of the robot, at the upright reach, released
+            # 0.5 cm up. The bare drop used the plate's place poses and let the vial fall ~6 cm onto the desk.
+            r = self._pick_reach()
+            ko = getattr(self.ctrl, "keepout", None)
+            if ko is not None and self.nav is not None and ko.occupied(self.nav.pose(), (0.0, r), 2 * ko.r + ko.c["clearance_cm"] + 4.0):
+                return self._click_end("another vial is near the set-down spot in front of the robot - still holding "
+                                       "the object; choose a place on the plate", ok=False)
+            req = {"type": "drop", "platform": None, "target_xy": [0.0, round(r, 1)], "surface_z_cm": 0.0}
         res = self.ctrl.request(req, "auto")
         self.row_target = None
         if not res["ok"]:

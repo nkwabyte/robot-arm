@@ -175,7 +175,7 @@ Servo poses (base, shoulder, elbow, gripper):
 | Pose | Servos | What it is |
 |---|---|---|
 | `home` | 90, 20, 90, 60 | upper arm back, forearm level: out of the camera's view |
-| `carry` | 90, 50, 30, 100 | upper arm 60° up, forearm hanging: vial held 10.6 cm off the desk, close to the robot |
+| `carry` | 150, 50, 30, 100 (base was 90 until D44) | upper arm 60° up, forearm hanging: vial held upright 10.6 cm off the desk, turned 60° to the right so it is out of the front camera's view (D44) |
 | `pick_ready` | 90, 85, 68, 35 | open, 6 cm above the grasp point |
 | `pick_reach` | 90, 118, 98, 35 | jaws round a desk vial 13.4 cm ahead of the base axis, forearm vertical |
 | `place_ready` | 90, 59, 50, 100 | vial 4 cm above the plate |
@@ -183,7 +183,7 @@ Servo poses (base, shoulder, elbow, gripper):
 
 ![Model-derived arm poses](cad/webots_arm_poses.jpg)
 
-All six clear the chassis and the bumper. In `carry` the front camera sees the whole desk and plate edge.
+All six clear the chassis and the bumper. In `carry` the front camera sees the whole desk and plate edge (since D44 also while holding a vial).
 
 `tools/sim/webots_arm_test.py` runs the full sequence through the app's IK (as `do_pick` / `do_place` with a target point). Result: **ALL OK**.
 - The robot stopped with the vial 13.6 cm ahead and 3.6 cm to the side; the base yaw (75°) took up the side offset.
@@ -462,6 +462,27 @@ The long telescoping arm (D37–D40), the steel counterweight and the ballast bo
 - **Arm test.** `tools/sim/webots_arm_test.py` is back to the short-arm version: it places on the plate front edge (5 cm in), not 60 cm deep.
 - **Results (full `scripts/dev/webots_check.sh`).** PASS, all 6 checks OK, with no vial touched, pushed or tipped. The pick lifted the vial 10.6 cm (tilt 1°), it was still held after the drive, and the place left it 4.6 cm in from the plate edge (tilt 0.1°). In the guard test, all five offset picks and set-downs passed, the 4 cm-off pick was abandoned, and the keep-out stops worked. The jaws held at 0 and 12 mm for 6 s with 0.0 mm drift. Turning in place now passes as well: 85°/s, matching `config.json`, because the robot is light again.
 - **Back to the old limit.** The short arm reaches only the front edge of the raised plate, which is why the long arm was built. Placing deeper on the plate (the hotspots 60–75 cm in) is not possible with this arm; see "Why the slots are never found" above.
+
+### Front-row placing and simpler click targets (D44, 2026-12-21)
+
+With the short arm, vials go only on the raised plate's **front row** (row 7, nodes 700–714: the green dots 10.8 cm in from the plate edge, 10 cm apart). The automatic mission takes the nearest free spot; a click on the plate snaps to the nearest front-row dot.
+
+- **Upright only at the vertical reach.** The arm has no wrist, so a held vial is upright only while the forearm hangs straight down (elbow = shoulder − 20 in servo degrees). At plate height that is 12.5 cm ahead of the base axis; on the desk, 13.4 cm. The bumper (to 5.2 cm high) and the edge-sensor outriggers (to 6.2 cm) cannot pass under the plate (underside 5.0 cm). So the dots themselves (10.8 cm in) can't be reached upright: a run that placed on them released the vial tilted 20°.
+- **So each vial is set down in front of its dot.** It goes 6.5 cm in from the plate edge, in line with the dot (`mission.plate_row.place_in_cm`), at the vertical reach. The bumper stays about 1.5 cm off the plate. The controller now refuses any pick or place whose pose would tilt the vial more than 5° (`arm.ik.max_place_tilt_deg`) and keeps holding it. The place moves down upright: first the base turns at carry height, then one straight joint move to the release pose (every upright pose has elbow = shoulder − 20).
+- **Finding the plate and the spots** (`main/vision/plate_row.py`):
+  - **Dots.** Found by colour, then mapped through the floor homography with a plate-height correction. Within 0.3 cm from 17 to 50 cm away; beyond ~55 cm they blur into the grey.
+  - **Plate edge from farther away.** The bottom outline of the dark plate, as the line most outline points agree on (RANSAC), because a vial on the plate splits it and the wall can be the larger dark area. Within 1.6 cm from 20 to 85 cm away.
+  - **Confirmation before placing.** Placing needs a free dot seen at the spot in the last 1.5 s. Otherwise the robot holds the vial and pauses. A spot is taken when a detected vial stands within 4 cm of its dot or its place point.
+- **Click targets are fixed points.** SELECT OBJECT turns the object's desk position into an odometry point at the moment of the click. The robot drives to it by dead reckoning, and a detection within 6 cm (`mission.click_refine_cm`) only refines it. A few frames without the object no longer end the task with "lost sight of the target". SELECT PLACE snaps to the nearest front-row dot; if the dots are too far to see, it aims at the front row from the plate edge and takes the dot nearest the click once it is close.
+- **Carry pose moved to the side.** `arm.poses.carry` is now `[150, 50, 30, 100]`: the old upright carry turned 60° right. Straight ahead, the held vial filled the front camera's view, so the plate and its dots could not be seen while carrying. Lifting it above the view would need the forearm off vertical, which tilted the vial 48° in a test. On the side the vial is 87° out of view, inside the chassis outline (7.1 + 1.4 cm < 10.7 cm half-width), 10.6 cm up, so it passes over standing vials.
+- **Keep-out fixes found on the way:**
+  - The plate's silver M10 support rods were seen as vials. Mapped vials behind the plate's front edge are now ignored while driving to the plate: the chassis cannot get under the plate to touch them.
+  - Frames taken while the arm moves no longer feed the map: the swinging fingers and the lifted vial were mapped as phantom vials on the desk.
+  - Boxes far too big for a vial standing at their mapped spot are dropped.
+- **Stuck check.** Toward a far plate across a plain desk the picture barely changes, so the stuck check paused the mission. The plate edge coming closer now counts as motion.
+- **Results (Webots).**
+  - **Click task.** Vial 4 was picked from the desk and placed on the front row in front of dot 700, upright (tilt 0.0°), 5.6 cm in from the edge. Max tilt on the way was 2.1°, no vial event.
+  - **Automatic mission.** With vial 8 already on that spot, bottle 4 went to the next free spot, in front of dot 701 (tilt 0.2°, 5.3 cm in). Vial 8 was untouched; max tilt 2.0°, no vial event.
 
 ## Updating after lab measurements
 

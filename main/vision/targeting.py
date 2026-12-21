@@ -135,6 +135,14 @@ class ClickTargeting:
         px, py = int(round(px)), int(round(py))
         if not (0 <= px < W and 0 <= py < H):
             return {"ok": False, "reason": "click is outside the picture"}
+        if stage == "auto":
+            # the dashboard's one-click flow: a vial -> the object; the plate -> the place; nothing else
+            if self._vial_at(px, py, obs) is not None:
+                return self._select_pick(px, py, obs, frame)
+            self._frame = frame
+            if self._on_plate(px, py, frame):
+                return self._select_place(px, py, obs)
+            return {"ok": False, "reason": "click a vial to pick it up, or the plate's front row to put it there"}
         if stage == "pick":
             return self._select_pick(px, py, obs, frame)
         if stage == "place":
@@ -142,11 +150,33 @@ class ClickTargeting:
             return self._select_place(px, py, obs)
         return {"ok": False, "reason": "stage must be pick or place"}
 
-    def _select_pick(self, px, py, obs, frame):
+    def _vial_at(self, px, py, obs):
+        """The detected vial under the click (the smallest box if they overlap), or None."""
         hits = [b for b in obs.get("bottles", []) if b.get("id") is not None and b.get("box") and (
             _contains(b["box"], px, py) or _contains(b.get("label_box"), px, py))]
-        if hits:
-            b = min(hits, key=lambda d: (d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1]))
+        return min(hits, key=lambda d: (d["box"][2] - d["box"][0]) * (d["box"][3] - d["box"][1])) if hits else None
+
+    def _on_plate(self, px, py, frame):
+        """Is the click on the raised plate (beyond its front edge)? Uses the front-row dots when they are in view,
+        else the plate's outline."""
+        if self.p2w is None:
+            return False
+        self.plate.p2w = self.p2w
+        c = self.plate.to_plate(px, py)
+        if c is None:
+            return False
+        spots = self.plate.first_row(frame)
+        if spots:
+            edge_y = min(sp["xy"][1] for sp in spots) - float(self.plate.c["row_in_cm"])
+            return c[1] >= edge_y - 1.0
+        e = plate_edge(self.plate, frame)
+        if e is None:
+            return False
+        return (c[0] - e["p"][0]) * e["n"][0] + (c[1] - e["p"][1]) * e["n"][1] >= -1.0
+
+    def _select_pick(self, px, py, obs, frame):
+        b = self._vial_at(px, py, obs)
+        if b is not None:
             t = {"kind": "bottle", "track_id": b["id"], "number": b.get("stable_number"), "box": list(b["box"]),
                  "lost": 0, "t": time.time()}
             what = f"bottle {b.get('stable_number') or '(number not read yet)'} - track #{b['id']}"
