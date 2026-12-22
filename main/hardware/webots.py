@@ -77,6 +77,19 @@ class WebotsPCA:
         except Exception:
             return None
 
+    def vials(self):
+        """True (x, y) of every vial in the world, cm in the world frame; None if the simulation does not answer."""
+        out = []
+        try:
+            for n in range(1, 40):
+                v = json.loads(self._ask(f"VIAL? {n}"))
+                if not v:                        # no vial with this number
+                    break
+                out.append((float(v["x_cm"]), float(v["y_cm"])))
+        except Exception:
+            return None                          # never half a list: a missing vial means a reset world
+        return out or None
+
     def vial_safety(self):
         """Vial safety events from the simulation's monitor: [{t_s, event, vial, detail}] (simulation only)."""
         try:

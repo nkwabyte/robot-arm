@@ -534,6 +534,15 @@ With the short arm, vials go only on the raised plate's **front row** (row 7, no
 - **Results (Webots).** Final version: 4 of 4 starts with numbers fetched exactly the bottles asked for (7 bottles, among them 8, 9, 10 and 12), a vial behind another (6) was refused with the reason, and one plain auto start finished. No vial event, vials upright (tilt ≤ 0.2°). Label measurements: 0 of 40 vials confirmed wrong at positions like those the robot reads from (9 stayed unread, measured with three views and before the fix for 12).
 - **Known limits.** A run for one number takes about 1.5 to 2.5 minutes, because the robot may have to read all four front vials first. Labels were measured only in Webots; repeat it with the real camera and labels before relying on it.
 
+### Back to the start after placing (D48, 2026-12-22)
+
+- **What it does.** After a vial is on the plate, the robot drives back to where it stood when the mission started, facing the same way. This holds for auto start, starts with bottle numbers (once, after the last one) and clicked tasks. It backs out of the lane, drives sideways in front of the vials and turns; never between them (`route_back` in `main/autonomy/desk_route.py`). The mission shows RETURN_HOME on the way and COMPLETE only when it is back. `mission.return_home_at_end` (default `true`) switches it off.
+- **It stays where it is** when nothing was put on the plate, when a vial is still in the gripper, or when a clicked object was only put down on the desk.
+- **If the way back is blocked**, the mission still ends as it would have, with the reason and a warning; the vial is delivered. A start very close to a vial is approached only as far as the free strip in front of the vials.
+- **A new clicked task during the drive back** starts at once and later returns to the first start position. STOP ends the drive where the robot is.
+- **World reset in Webots.** The robot now waits at its start, so a reset no longer showed in its position and it still took the plate's spots for full. The app now also checks whether the vials it placed are still there. **On the real robot it cannot know that you emptied the plate: restart the app after emptying it.**
+- **Results (Webots, final version).** 7 of 7 missions (3 auto, 2 clicked, 1 with numbers, 1 auto from a turned start) ended within 2.5 cm and 3° of the start, no vial event. The drive back takes about 25 s.
+
 ## Updating after lab measurements
 
 Change the parameters in the Fusion "Workbench" or "robot" file, then:

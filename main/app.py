@@ -371,13 +371,22 @@ class Robot:
             return
         x, y, h = p["x_cm"] - self.desk.c["start_x_cm"], p["y_cm"] - WEBOTS_START_Y, p["heading_deg"] % 360.0
         ox, oy, oh = self.nav.pose()
-        if always or math.hypot(x - ox, y - oy) > 30.0 or abs((h - oh + 180.0) % 360.0 - 180.0) > 25.0:
+        # Vials it put on the plate that are gone: the world was reset. The robot itself then hardly moved - it waits at
+        # its start anyway (D48) - and went on taking those spots for full and the desk's gaps for free.
+        filled, there = self.desk.filled, self.arm.pca.vials() if self.desk.filled and hasattr(self.arm.pca, "vials") else None
+        if there is not None:
+            at = [(vx - self.desk.c["start_x_cm"], vy - WEBOTS_START_Y) for vx, vy in there]
+            filled = {n for n in filled if any(math.hypot(vx - self.desk.spots[n][0], vy - self.desk.spots[n][1]) < 7.0
+                                               for vx, vy in at)}
+        reset = filled != self.desk.filled
+        if always or reset or math.hypot(x - ox, y - oy) > 30.0 or abs((h - oh + 180.0) % 360.0 - 180.0) > 25.0:
             self.nav.set_pose(x, y, h)
             self.ctrl.keepout.clear()
-            self.desk.filled.clear()
+            self.desk.filled = filled if there is not None else set()
             self.targeting.clear()
             if not always:
-                self.ctrl.say("The robot was moved in the simulation: position taken over, vial map cleared", "warn")
+                self.ctrl.say(f"{'Vials were taken off the plate' if reset else 'The robot was moved'} in the simulation: "
+                              "position taken over, vial map cleared", "warn")
 
     def _read_labels(self, obs):
         """A mission for certain bottle numbers is looking for them: read the labels at the vials' known places."""

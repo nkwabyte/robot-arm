@@ -13,7 +13,8 @@ State machine (FEF-AI4SD spec)
   TRANSPORT  carry it: find the slot with the same number, then drive to it (object-lost check while carrying)
   DROP       place it
   VERIFY     back off and confirm the bottle is on the slot (camera) -> registry status verified / delivered
-  RETURN_HOME  A* back to the start pose (operator command, or end of mission when mission.return_home_at_end)
+  RETURN_HOME  back to where the mission started, round the vials, after a bottle was put on the plate
+               (mission.return_home_at_end); as an operator command: A* back to the odometry origin
   PAUSED / FAILED
 
 The mission never talks to hardware: every movement is a request to the RobotController, which passes it
@@ -47,6 +48,7 @@ class Mission:
         self.workbench: Any = None                   # WorkbenchOverlay (set by the app)
         self.camera: Any = None                      # CameraManager (set by the app)
         self.desk: Any = None                        # DeskRoute (set by the app; None in the built-in simulator)
+        self.start_pose = None                       # odometry pose the running (or last) mission started from
         self.before_start: Any = None                # called before a run starts (Webots: robot moved by hand?)
         self.click_mode = False
         self.cfg = cfg["mission"]
@@ -99,6 +101,9 @@ class Mission:
         self.lane_x = None                           # odometry x of the lane driven to that spot
         self.back_turned = False
         self.taken_seen = 0
+        self.placed = 0                              # objects this task has put on the plate
+        self.after_return = None                     # (how to end, why, ok) once it is back where it started
+        self.home_steps = 0
         self.auto_run = False                        # "auto start" for one vial: see _auto_search
         self.looks = {}                              # numbered start: how often it stood in front of a place to read it
         self.number_tries = defaultdict(int)         # bottle number -> failed picks
@@ -125,6 +130,7 @@ class Mission:
             h = self.ctrl.holding                        # never deliver another bottle than the one asked for
             return {"ok": False, "reason": f"the gripper still holds {f'bottle {h}' if h > 0 else 'a bottle (number not read)'}"
                                            ": start without numbers to put it on the plate first"}
+        resumed = self._carries_on()
         self._reset_progress()
         self.click_mode = False
         self.targets = t
@@ -137,6 +143,7 @@ class Mission:
         self.started_at = time.time()
         if self.before_start is not None:
             self.before_start()
+        self._remember_start(resumed)
         self.auto_run = desk and (int(self.cfg.get("bottles_per_run", 1)) == 1 if t is None else self.can_read_labels)
         if self.auto_run and self.targeting.place is not None:
             self.row_node = self.targeting.place.get("node")     # a destination already chosen is used
@@ -161,7 +168,7 @@ class Mission:
         self._paused.clear()
         self.click_mode = False
         self.ctrl.stop()
-        if running and self.state not in ("COMPLETE", "FAILED", "IDLE"):
+        if running and self.state not in ("COMPLETE", "FAILED", "IDLE") and not self._close_return(f"stopped, {why}"):
             self.mem.end_run(f"stopped ({why})")
         self._set("IDLE", f"stopped ({why})")
         self.ctrl.emit("mission_stopped")
@@ -174,6 +181,7 @@ class Mission:
         if self._thread and self._thread.is_alive():
             self._quit.set()
             self._thread.join(timeout=3)
+        self._close_return("home was asked for")
         self._quit.clear()
         self._paused.clear()
         self.detour = []
@@ -201,6 +209,8 @@ class Mission:
             return {"ok": False, "reason": "clear the emergency stop first"}
         self.ctrl.arm.resume()
         self._paused.clear()
+        if self.after_return is not None:            # the operator may have moved it: plan the way back again
+            self.route, self.detour, self.home_tries, self.home_steps, self.route_fail = None, [], 0, 0, 0
         self._set(self._resume_state or "SEARCH", "resumed")
         self.ctrl.say("Mission resumed")
         return {"ok": True, "reason": "resumed"}
@@ -209,6 +219,7 @@ class Mission:
         self._quit.set()
         self._paused.clear()
         self.ctrl.stop()
+        self._close_return("reset")
         self._reset_progress()
         self._set("IDLE", "reset")
         return {"ok": True, "reason": "mission reset"}
@@ -233,7 +244,71 @@ class Mission:
             except Exception:
                 pass
 
+    # ---- back to where the mission started (D48)
+    def _carries_on(self):
+        """Does the task about to start belong to the one before (vial still in the gripper, or it was on its way back)?
+        Then "where it started" is still where that one did."""
+        return self.start_pose is not None and (self.ctrl.holding is not None or self.after_return is not None
+                                                and self.state not in ("COMPLETE", "FAILED"))
+
+    def _remember_start(self, resumed=False):
+        if self.nav is not None and not resumed:
+            self.start_pose = tuple(self.nav.pose())
+
+    def _close_return(self, why):
+        """The drive back is broken off: the task itself was already done. -> was there one?"""
+        if self.after_return is None or self.state in ("COMPLETE", "FAILED"):
+            return False
+        self.mem.end_run(f"{self.after_return[1]}; not driven back to the start ({why})")
+        self.after_return = None
+        return True
+
+    def _go_back(self, end, why, ok):
+        """After something was put on the plate: first drive back to where the mission started, then `end`(why, ok).
+        -> False if there is nothing to drive back for (or it has just done so)."""
+        if (not self.cfg.get("return_home_at_end") or self.nav is None or self.start_pose is None or not (self.placed or self.done)
+                or self.ctrl.holding is not None or self.after_return is not None):
+            return False
+        self.after_return = (end, why, ok)
+        self.click_mode, self.route, self.detour = False, None, []
+        self.home_tries = self.home_steps = self.route_fail = 0
+        self.ctrl.say(f"{why[:1].upper()}{why[1:]} - driving back to where the mission started")
+        self.ctrl.emit("returning_home")
+        self._set("RETURN_HOME", "driving back to where the mission started")
+        return True
+
+    def _returned(self, problem=None):
+        end, why, ok = self.after_return
+        self.route = None
+        if problem is None:
+            end(f"{why}; back where it started", ok)
+        else:
+            self.ctrl.say(f"Could not drive all the way back to the start: {problem}", "warn")
+            end(f"{why}; not all the way back at the start ({problem})", ok)
+        self.after_return = None                     # over: the next mission has its own start
+
+    def _desk_return(self):
+        """One step of the way back, round the vials."""
+        pose = self.nav.pose()
+        self.home_steps += 1
+        if self.home_steps > 150:
+            return self._returned("it took too many steps")
+        if self.route is None:
+            self.home_tries += 1
+            self.route = self.desk.route_back(pose, self._desk_vials(), self.start_pose)
+        if self.route:
+            return self._route_step("back to where the mission started")
+        off = math.hypot(pose[0] - self.start_pose[0], pose[1] - self.start_pose[1])
+        if off <= 8.0:
+            return self._returned()
+        if self.home_tries < 2:                      # the camera corrected the pose on arrival: once more
+            self.route = None
+            return
+        self._returned(f"{off:.0f} cm away from it")
+
     def _finish(self, reason, ok=True):
+        if not reason.startswith("internal error") and self._go_back(self._finish, reason, ok):
+            return
         self.finished_reason = reason
         self._set("COMPLETE" if ok else "FAILED", reason)
         self.ctrl.stop()
@@ -241,11 +316,6 @@ class Mission:
         self.mem.end_run(reason)
         self.ctrl.say(f"Mission {'complete' if ok else 'failed'}: {reason}", "info" if ok else "error")
         self.ctrl.emit("mission_complete" if ok else "waiting")
-        if ok and self.cfg.get("return_home_at_end") and self.nav is not None:
-            self.detour, self.home_tries = [], 0
-            self._set("RETURN_HOME", "mission complete - returning to the start position")
-            self.ctrl.emit("returning_home")
-            return
         self._quit.set()
 
     def _loop(self):
@@ -1592,6 +1662,8 @@ class Mission:
     def _route_blocked(self, why):
         """A leg was refused. Back off a little and plan again; after a few times stop for the operator."""
         self.route_fail += 1
+        if self.route_fail >= 4 and self.after_return is not None:
+            return self._returned(why)                   # the vial is delivered: end there, do not wait for the operator
         if self.route_fail >= 4:
             hold = f" - holding bottle {self.target}" if self.ctrl.holding is not None else ""
             self.ctrl.say(f"Cannot get round the vials: {why}{hold}. Mission paused: move the robot to open space, "
@@ -1855,11 +1927,17 @@ class Mission:
     def _s_return_home(self, obs):
         if self.ctrl.mode != "auto":
             return
+        if self.after_return is not None and self.desk is not None:
+            return self._desk_return()
+        hx, hy, hh = self.start_pose if self.after_return is not None else (0.0, 0.0, 0.0)
         x, y, h = self.nav.pose()
-        if math.hypot(x, y) < float(self.cfg.get("home_tolerance_cm", 10.0)):
-            if abs(((h + 180) % 360) - 180) > 10:
-                self.ctrl.request({"type": "drive", "direction": "left" if ((h + 180) % 360) - 180 > 0 else "right",
-                                   "angle_deg": abs(((h + 180) % 360) - 180)}, "auto")
+        if math.hypot(x - hx, y - hy) < float(self.cfg.get("home_tolerance_cm", 10.0)):
+            turn = (h - hh + 180) % 360 - 180
+            if abs(turn) > 10:
+                self.ctrl.request({"type": "drive", "direction": "left" if turn > 0 else "right",
+                                   "angle_deg": abs(turn)}, "auto")
+            if self.after_return is not None:
+                return self._returned()
             self.ctrl.say("Home position reached")
             self.ctrl.emit("home")
             self._set("IDLE", "at home")
@@ -1867,7 +1945,9 @@ class Mission:
             return
         if not self.detour:
             self.home_tries = getattr(self, "home_tries", 0) + 1
-            path = self.nav.plan(0.0, 0.0, clear_goal_cm=15.0)
+            path = self.nav.plan(hx, hy, clear_goal_cm=15.0)
+            if (not path or self.home_tries > 8) and self.after_return is not None:
+                return self._returned("no free way found")
             if not path or self.home_tries > 8:
                 self.ctrl.say("No path home found", "error")
                 self._set("FAILED", "no path home")
@@ -1971,7 +2051,10 @@ class Mission:
             self._thread.join(timeout=3)
         self._quit.clear()
         self._paused.clear()
+        resumed = self._carries_on()
+        self._close_return("a new click task was started")
         self._reset_progress()
+        self._remember_start(resumed)
         if self.desk is not None and self.targeting.place is not None and self.nav is not None:
             self.row_node = self.targeting.place.get("node")
         self.click_mode = True
@@ -1997,13 +2080,16 @@ class Mission:
     def _click_end(self, why, ok=True):
         if self.auto_run:
             return self._auto_end(why, ok)
+        fresh = self.after_return is None            # else the operator may have selected the next one meanwhile
+        if ok and fresh and self.targeting is not None:
+            self.targeting.clear()
+        if ok and self._go_back(self._click_end, why, ok):
+            return
         self.click_mode = False
         self.mem.end_run(why)
         self.ctrl.say(f"Click task {'complete' if ok else 'failed'}: {why}", "info" if ok else "error")
         self.ctrl.emit("mission_complete" if ok else "waiting")
         self._set("COMPLETE" if ok else "FAILED", why)
-        if ok and self.targeting is not None:
-            self.targeting.clear()
         self._quit.set()
 
     def _click_target(self, obs):
@@ -2223,6 +2309,7 @@ class Mission:
             req = {"type": "drop", "platform": None, "target_xy": [0.0, round(r, 1)], "surface_z_cm": 0.0}
         res = self.ctrl.request(req, "auto")
         if res["ok"] and placing:
+            self.placed += 1
             self._spot_filled()
         self.row_target = None
         if not res["ok"]:

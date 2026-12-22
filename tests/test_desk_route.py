@@ -262,6 +262,7 @@ def _auto_mission(vials, pose=(0.0, 0.0, 0.0), holding=None):
     m.targeting.select_vial_near = lambda v, obs: setattr(m.targeting, "pick", {"world": v, "number": None}) or True
     m.registry, m.mem = None, NS(end_run=lambda *a: None)
     m.labels, m.can_read_labels = LabelBook(), True
+    m.start_pose = None
     m._reset_progress()
     m._set = lambda st, d="": (setattr(m, "state", st), setattr(m, "detail", d))
     m._finish = lambda why, ok=True: m._set("COMPLETE" if ok else "FAILED", why)
@@ -598,3 +599,130 @@ def test_every_simulated_vial_number_may_be_read():
     maps = [p for p in root.rglob("workbench_map.json") if ".venv" not in p.parts]
     ids = set(json.loads(maps[0].read_text(encoding="utf-8"))["valid_ids"]) | set(cfg["vision"]["extra_vial_numbers"])
     assert set(range(1, 13)) <= ids
+
+
+# ---------------------------------------------------------------------- back to where the mission started (D48)
+def _drive(legs, pose):
+    """Where the legs end, and every straight piece driven: [((x, y), (x, y))]."""
+    (x, y, h), lines = pose, []
+    for kind, goal in legs:
+        a = (x, y)
+        if kind == "go":
+            h = math.degrees(math.atan2(goal[0] - x, goal[1] - y))
+            x, y = goal
+        elif kind == "face":
+            h = goal
+        else:
+            y = goal
+        lines.append((a, (x, y)))
+    return (x, y, h), lines
+
+
+@pytest.mark.parametrize("start", [(0.0, 0.0, 0.0), (-20.0, 5.0, 0.0), (30.0, -10.0, 90.0), (12.5, 28.0, 0.0)])
+@pytest.mark.parametrize("x", [-70.0, 70.0])
+def test_way_back_ends_where_the_mission_started_and_goes_round_the_vials(start, x):
+    d = DeskRoute(load_config())
+    end, lines = _drive(d.route_back((x, 143.0, 0.0), GRID, start), (x, 143.0, 0.0))
+    assert math.hypot(end[0] - start[0], end[1] - start[1]) < 2.5 and abs((end[2] - start[2] + 180) % 360 - 180) < 5
+    for (ax, ay), (bx, by) in lines:
+        for vx, vy in GRID:
+            t = max(0.0, min(1.0, ((vx - ax) * (bx - ax) + (vy - ay) * (by - ay)) / max(1e-9, (bx - ax) ** 2 + (by - ay) ** 2)))
+            assert math.hypot(vx - ax - t * (bx - ax), vy - ay - t * (by - ay)) > 20.0
+
+
+def test_way_back_special_cases():
+    d = DeskRoute(load_config())
+    assert d.route_back((1.0, 2.0, 1.0), GRID, (0.0, 0.0, 0.0)) == []              # already there
+    assert d.route_back((-70.0, 143.0, 0.0), GRID, (-71.0, 132.0, 0.0))[0] == ("back", 132.0)     # started in this lane
+    end, _ = _drive(d.route_back((-70.0, 143.0, 0.0), GRID, (12.5, 60.0, 0.0)), (-70.0, 143.0, 0.0))
+    assert end[0] == 12.5 and end[1] < 15.0                                       # started right at a vial: stays off it
+
+
+def _return_mission(auto, start=(0.0, 0.0, 0.0)):
+    from types import SimpleNamespace as NS
+    from main.autonomy.mission import Mission
+    m, log = _auto_mission(GRID, pose=None)
+    at = {"pose": (-70.0, 143.0, 0.0)}
+    m.nav = NS(pose=lambda: at["pose"])
+    m._finish = lambda *a, **k: Mission._finish(m, *a, **k)
+    m.ctrl.light, m._quit = NS(set=lambda s: None), NS(set=lambda: at.update(quit=True))
+    m.auto_run, m.start_pose, m.placed, m.target = auto, start, 1, 2
+    m.mem = NS(end_run=lambda why: at.update(run=why))
+
+    def step(what):
+        at["pose"] = _drive(m.route, at["pose"])[0]
+        m.route = []
+    m._route_step = step
+    return m, log, at
+
+
+@pytest.mark.parametrize("auto", [True, False])
+def test_auto_and_clicked_tasks_end_back_at_the_start(auto):
+    m, _, at = _return_mission(auto)
+    m._click_end("object placed")
+    assert m.state == "RETURN_HOME" and "quit" not in at                 # not over yet
+    for _ in range(5):
+        if m.state == "RETURN_HOME":
+            m._desk_return()
+    assert m.state == "COMPLETE" and "back where it started" in m.detail and at["quit"]
+    m.state = "IDLE"                                                     # (STOP pressed afterwards)
+    assert not m._carries_on()                                           # the next mission has its own start
+    assert at["pose"][:2] == (0.0, 0.0)
+
+
+def test_numbered_start_drives_back_even_if_one_bottle_was_missing():
+    m, _, at = _return_mission(True)
+    m.targets, m.done = [2, 7], {2}
+    m._numbers_done()
+    assert m.state == "RETURN_HOME"
+    for _ in range(3):
+        if m.state == "RETURN_HOME":
+            m._desk_return()
+    assert m.state == "FAILED" and "7" in m.detail and "back where it started" in m.detail
+
+
+def test_no_drive_back_without_a_placement_or_with_a_vial_in_the_gripper():
+    m, _, _ = _return_mission(True)
+    m.placed = 0
+    m._finish("no bottles found", ok=False)
+    assert m.state == "FAILED"
+    m, _, _ = _return_mission(False)
+    m.ctrl.holding = 3
+    m._click_end("object placed")
+    assert m.state == "COMPLETE"
+
+
+def test_a_blocked_way_back_ends_the_mission_and_says_so():
+    m, log, _ = _return_mission(True)
+    m._click_end("object placed")
+    m.route, m.route_fail = [("back", 0.0)], 3
+    m._route_blocked("the drive back was stopped (obstacle)")
+    assert m.state == "COMPLETE" and "not all the way back" in m.detail and any("Could not drive" in t for t in log)
+
+
+def test_start_is_kept_when_a_new_task_interrupts_the_drive_back():
+    m, _, at = _return_mission(False)
+    m._click_end("object placed")
+    assert m._carries_on()                               # the next task still belongs to the same start
+    assert m._close_return("a new click task was started") and "object placed" in at["run"]
+    assert not m._carries_on()
+
+
+def test_webots_world_reset_empties_the_plate_spots():
+    """The robot waits at its start now, so a reset world does not show in its position."""
+    from types import SimpleNamespace as NS
+    from main.app import WEBOTS_START_Y, Robot
+    d = DeskRoute(load_config())
+    d.filled = {700, 714}
+    x, y = d.spots[700]
+    done = []
+    pca = NS(pose=lambda: {"x_cm": 0.5, "y_cm": WEBOTS_START_Y - 1.0, "heading_deg": 1.0},
+             vials=lambda: [(x + 0.3, y + WEBOTS_START_Y - 4.0), (-37.5, 120.0)])
+    app = NS(webots=True, desk=d, arm=NS(pca=pca), mission=NS(state="COMPLETE"), targeting=NS(clear=lambda: None),
+             nav=NS(pose=lambda: (0.0, 0.0, 0.0), set_pose=lambda *a: done.append(a)),
+             ctrl=NS(keepout=NS(clear=lambda: done.append("map")), say=lambda *a: None))
+    Robot.sync_start_pose(app)
+    assert d.filled == {700} and "map" in done           # the vial still standing there keeps its spot
+    done.clear()
+    Robot.sync_start_pose(app)
+    assert not done                                      # nothing changed: left alone

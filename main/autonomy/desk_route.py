@@ -177,6 +177,26 @@ class DeskRoute:
         y = self.front_y(vials)
         return ([("back", y)] if pose[1] > y + 3.0 else []) + [("go", (x, min(y, pose[1]))), ("face", 0.0)]
 
+    def route_back(self, pose, vials, start):
+        """Legs from `pose` to the pose a mission started from (x, y, heading), round the vials: reverse out of the
+        lane, sideways in front of the vials (or behind the start's own line, if that is farther back), turn as it
+        stood. A start that vials now stand close to is only driven to as near as the free strip in front of them."""
+        (px, py, ph), (sx, sy, sh) = pose, start
+        off = lambda a, b: abs((a - b + 180.0) % 360.0 - 180.0)
+        if math.hypot(px - sx, py - sy) < 5.0:
+            return [] if off(ph, sh) <= 5.0 else [("face", sh)]
+        y = max(float(self.c["back_limit_cm"]), min(sy, self.front_y(vials)))
+        if abs(px - sx) <= 6.0 and sy > y and py > sy and off(ph, 0.0) < 12.0:
+            return [("back", sy), ("face", sh)]              # it started in this same lane
+        legs = [("back", y)] if py > y + 3.0 else []
+        y = min(y, py)
+        legs += [("go", (sx, y)), ("face", 0.0)]
+        if sy < y - 2.0:
+            legs.append(("back", sy))
+        elif sy > y + 2.0 and self._clear_line((sx, y), (sx, sy), vials):
+            legs.append(("step", sy))
+        return legs + ([("face", sh)] if off(sh, 0.0) > 5.0 else [])
+
     def next_vial(self, vials, near_x, tried=()):
         """The vial to fetch next: one the robot can drive to straight from the front with room on both sides, the
         front rows first, then the nearest to `near_x`. `tried` = positions already gone to. -> (x, y) or None."""

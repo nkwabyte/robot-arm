@@ -169,7 +169,7 @@ DEFAULTS = {
         "lost_check": True,              # stop if the carried bottle is seen standing on the floor
         "lost_min_range_cm": 25.0,
         "nav_error_pulses": 4,           # this many failed drive pulses in a row = navigation error -> pause
-        "return_home_at_end": False,     # drive back to the start pose after COMPLETE
+        "return_home_at_end": True,      # after placing on the plate: drive back to where the mission started (D48)
         "home_tolerance_cm": 10.0,
         "obstacle_scan_deg": 45,         # sweep +-this after an obstacle stop to map its width for A*
     },
