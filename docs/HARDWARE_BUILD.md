@@ -408,9 +408,19 @@ Source and flashing guide: [`esp32/uvc_cam/`](../esp32/uvc_cam/README.md).
 | Log | UART/COM port, 115200 baud |
 
 Status: **compiles** (2026-12-19, Docker image `espressif/idf:v5.4.2`, resolved `esp32-camera` 2.0.16,
-`usb_device_uvc` 1.3.1, `tinyusb` 0.19.0~3; app 320 kB of a 3 MB partition, no warnings in `main.c`). **Not yet flashed**.
+`usb_device_uvc` 1.3.1, `tinyusb` 0.19.0~3; app 320 kB of a 3 MB partition, no warnings in `main.c`).
 The GOOUUU pin map matches published Freenove/ESP32-S3-EYE maps; the wrist board's map is unconfirmed, so the
 first flash of each board must show `camera found:` in the log.
+
+**Board 1 flashed and streaming** (2026-12-22, MAC `44:bd:8d:f8:ae:7c`, ESP32-S3 rev v0.2, 16 MB flash, 8 MB PSRAM):
+flashed from a Mac through the native USB port; it enumerates as "FEF4SD Camera" (macOS camera apps list it as
+"UVC CAM1") and delivered 640×480 frames at about 17 fps. Still to do for this board: read the COM-port log to
+confirm the sensor model and pin map, choose its role, and test it on the Pi. The board model is **unconfirmed**: it is
+not marked like the GOOUUU V1.5. If it is the Heemol board, D18 needs revisiting, because this board does have native USB.
+
+**Board 2 = front camera, flashed and streaming** (2026-12-22, marked GOOUUU ESP32-S3-CAM V1.5, MAC `c4:9e:7e:33:99:90`,
+ESP32-S3 rev v0.2, 16 MB flash, 8 MB PSRAM): flashed through the CH340 / COM port. The log shows `camera found: OV5640` on
+the Freenove/GOOUUU pin map; the native USB port delivered 640×480 frames at about 15 fps on a Mac. Still to do: test on the Pi.
 
 Bring-up per board: flash over COM → read the log → plug the USB/OTG port into its Pi port (§10.2) →
 `v4l2-ctl --list-devices` → `scripts/setup/setup_cameras.sh` → set `config.json` camera sources (§11.2 step 6).
