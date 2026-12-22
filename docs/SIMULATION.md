@@ -502,6 +502,38 @@ With the short arm, vials go only on the raised plate's **front row** (row 7, no
     - **Tests.** Two regression tests in `tests/test_click_target.py`. In Webots, four runs drove straight at the grid and the keep-out stopped each one before it, with no vial event. Open-desk placing still works.
 - **Arm test updated.** `tools/sim/webots_arm_test.py` still placed with the old IK hover at 5 cm in, entered straight from the sideways carry pose, and tipped the vial about 10° while releasing it. It now uses the same upright descent as `do_place`: the base turns at carry height, then one upright move to the vertical reach. `scripts/dev/webots_check.sh`: 6/6 OK, placed 6.7 cm in, tilt 0.1°.
 
+### Round the vials to the plate, and one-bottle auto start (D46, 2026-12-22)
+
+- **Destination.** Two ways to choose it, both real destinations now: click the plate in the camera view, or click a front-row spot (nodes 700–714) on the workbench map. Other map nodes are refused with a reason: the arm cannot reach them. If the robot cannot stand in front of the chosen spot, it takes the nearest one it can and says so. Vials hidden behind others are not seen at first, so the spot can still change on the way.
+- **The way there** (`main/autonomy/desk_route.py`). Never between the vials (gaps 25 cm, robot 21.4 cm wide): back out, drive sideways in front of the vials, then straight up a free lane. **While all 12 vials stand on the desk only the four end spots 700, 701, 713 and 714 can be reached.**
+- **Auto start = one bottle** (`mission.bottles_per_run`, default 1). The robot chooses a front vial with a free way from the map, picks it, takes it round the others and finishes with COMPLETE. It no longer turns in circles to search, looks round at most once if it sees nothing, and does not pick at all when no plate spot is left. An unread number does not stop it ("number not read").
+- **Start with bottle numbers given** used the older search here; it uses the same routine since D47, below.
+- **Knowing where it is.** The pose is corrected in every settled frame from the plate's front-row dots, or from the mapped vials plus the plate's front edge. While holding a vial, turns came out about 7 % shorter in Webots (`drive.turn_carry_gain` 0.93, set in `main/hardware/webots.py`).
+- **Vial positions.** The detector's boxes end above the vial's base, which put vials 2.3 cm too far away (median of 189 sightings). `vial_keepout.box_bottom_frac` (0.05 in Webots, 0 = off on the real robot) brings that to 0.4 cm.
+- **Stopped in the lane.** The robot backs out and looks again, twice at most, then pauses holding the vial.
+- **Vial safety: two events while this was built.**
+  - **One touch** (vial 3, not moved) while the old search chased half-read labels close to the vials. The exact cause was not proven; that search is no longer used by auto start.
+  - **Two vials pushed** (7 and 11). A mistake in the test setup made every vial-map update crash, and the robot drove on with an empty map. The crash was in the test setup, but the project counted a frame as "map is fresh" before processing it. Now a frame counts only once it is on the map; otherwise the robot refuses to drive by itself and says why. Repeated with the same fault: it did not move.
+- **Results (Webots, final version).** 12 of 12 missions finished (2 clicked, 10 auto start; three simulators, four in a row each), no vial event, vials upright on the plate (tilt ≤ 0.3°). `scripts/dev/webots_check.sh`: 6/6 OK.
+- **Known limits.** The detector takes floor tiles beside the desk for objects. They are kept on the map when they could be a vial at the very edge, so the robot may stop for one.
+- **To measure on the real robot before using this:**
+  - The start position: `mission.desk.start_x_cm` and `start_to_row_cm`. The robot must start there, facing the plate.
+  - `drive.turn_carry_gain`, the turn rate, and `box_bottom_frac`.
+  - The plate's colour limits and the camera height, for the dots and the plate edge.
+
+### Start with bottle numbers uses the same routine (D47, 2026-12-22)
+
+- **What it does.** The robot stands in front of one reachable vial after the other, reads its label, and picks it only when the number is confirmed and wanted. It then carries it round the vials as in D46 and goes on with the next number. Unlike plain auto start it does not stop after one bottle.
+- **How a number is confirmed** (`main/vision/label_book.py`). The detector often draws one box round vials standing behind each other and then never reads the front one. So the front vial is cut out of the picture at its place on the map. The number counts only if:
+  - the robot faces the vial (within 7–8°). Turned 13–25° away, an 8 was read as 1;
+  - it shows from two distances. The robot steps nearer, up to four views (47 to 36.5 cm);
+  - it has a clear majority of the readings.
+- **When it cannot be fetched**, the run ends with FAILED and says why: not found (with the numbers it did read), other bottles in the way, label not readable, or the pick failed twice. What was placed before that is listed. Vials behind others stay out of reach until the front one is gone. If the gripper already holds another bottle, a start with numbers is refused.
+- **Number 12 could not be read at all before.** Labels are checked against the spot numbers of the workbench map, which has no spot 12, so 12 was refused and sometimes came out as 1. `vision.extra_vial_numbers` (default `[12]`) adds vial numbers that are no spot. **Add any other real vial number that is not a spot (13–20, for example).**
+- **Hidden vials are mapped too near.** The foot of a vial in the next row is hidden by the cap in front, which put it 9 cm behind instead of 25, and the front vial was passed over as shut in. The planner now ignores what stands straight behind (7 cm or more). The keep-out is unchanged and still checks every drive against it.
+- **Results (Webots).** Final version: 4 of 4 starts with numbers fetched exactly the bottles asked for (7 bottles, among them 8, 9, 10 and 12), a vial behind another (6) was refused with the reason, and one plain auto start finished. No vial event, vials upright (tilt ≤ 0.2°). Label measurements: 0 of 40 vials confirmed wrong at positions like those the robot reads from (9 stayed unread, measured with three views and before the fix for 12).
+- **Known limits.** A run for one number takes about 1.5 to 2.5 minutes, because the robot may have to read all four front vials first. Labels were measured only in Webots; repeat it with the real camera and labels before relying on it.
+
 ## Updating after lab measurements
 
 Change the parameters in the Fusion "Workbench" or "robot" file, then:

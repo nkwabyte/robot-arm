@@ -216,3 +216,14 @@ def test_only_the_green_dots_switch_off_the_keepout_behind_the_plate():
         ko.reset_mock()
         m._row_edge()
         assert not ko.set_plate.called
+
+
+def test_the_number_is_read_only_from_the_selected_vial():
+    """The vial standing right behind the selected one has the same bearing: its label was taken (3 became "7")."""
+    t = make()
+    t.select("pick", 400, 290, obs([bottle(7, 400, size=40)]), FRAME)                       # unread, bottom edge at 320
+    behind = dict(bottle(8, 400, 7), box=[390, 170, 410, 200])                              # same bearing, farther away
+    t.update(obs([behind]), FRAME)
+    assert t.pick["number"] is None
+    t.update(obs([behind, bottle(7, 400, 3, size=40)]), FRAME)
+    assert t.pick["number"] == 3

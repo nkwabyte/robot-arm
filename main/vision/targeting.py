@@ -21,6 +21,7 @@ Every movement still goes through the SafetyGuard; this module only says WHERE t
 import math
 import threading
 import time
+from typing import Any
 
 import cv2
 import numpy as np
@@ -77,6 +78,7 @@ class ClickTargeting:
         self.lock = threading.Lock()
         self.pick = None
         self.place = None
+        self._last_size = None
         self.p2w = None
         self.calibration = "none"
         k = ik_config(cfg)
@@ -86,9 +88,13 @@ class ClickTargeting:
         except Exception:
             pass
         self.base_ahead = float(((cfg.get("safety") or {}).get("vial_keepout") or {}).get("base_axis_ahead_cm", 6.2))
+        self.box_low = float(((cfg.get("safety") or {}).get("vial_keepout") or {}).get("box_bottom_frac", 0.0))
+        self.frame_h = int(((cfg.get("cameras") or {}).get("front") or cfg.get("camera") or {}).get("height", 480))
         self.radius = float((cfg.get("mission") or {}).get("vial_radius_cm", 1.4))
         self.refine_cm = float((cfg.get("mission") or {}).get("click_refine_cm", 6.0))
         self.plate = PlateRow(cfg, self.p2w)
+        self.desk: Any = None                 # DeskRoute: the front-row spots as known points (set by the app)
+        self.keepout: Any = None              # VialKeepOut: which vials stand where (set by the app)
 
     # ------------------------------------------------------------------ geometry
     def _bearing(self, cx, W):
@@ -109,10 +115,14 @@ class ClickTargeting:
         """Odometry point -> arm-frame (x, y) cm from the current pose."""
         return odom_to_arm(self.nav.pose(), world, self.base_ahead)
 
-    def _box_world(self, box):
+    def _box_world(self, box, vial=True):
         """Odometry position of the axis of a vial / object standing on the desk in detection box `box`: the box's
-        bottom-centre is its nearest point on the desk, the axis one radius farther. None without calibration."""
-        f = self._floor((box[0] + box[2]) / 2.0, float(box[3])) if box else None
+        bottom-centre is its nearest point on the desk, the axis one radius farther. None without calibration. `vial`: a detector box, which ends a
+        little above the base - corrected as in the vial map (keepout.locate), so that both put a vial at one place."""
+        v = float(box[3]) if box else 0.0
+        if box and vial and v < self.frame_h - 3:
+            v += self.box_low * (v - float(box[1]))
+        f = self._floor((box[0] + box[2]) / 2.0, v) if box else None
         if f is None:
             return None
         d = math.hypot(*f)
@@ -137,9 +147,13 @@ class ClickTargeting:
             return {"ok": False, "reason": "click is outside the picture"}
         if stage == "auto":
             # the dashboard's one-click flow: a vial -> the object; the plate -> the place; nothing else
+            # Once the object is chosen, a click on the plate is the destination even where the cap of a vial standing
+            # in front of the plate overlaps it (such a click used to change the object instead, unnoticed)
+            self._frame = frame
+            if self.desk is not None and self.pick is not None and self._on_plate(px, py, frame):
+                return self._select_place(px, py, obs)
             if self._vial_at(px, py, obs) is not None:
                 return self._select_pick(px, py, obs, frame)
-            self._frame = frame
             if self._on_plate(px, py, frame):
                 return self._select_place(px, py, obs)
             return {"ok": False, "reason": "click a vial to pick it up, or the plate's front row to put it there"}
@@ -193,13 +207,59 @@ class ClickTargeting:
                 what += " - it is small in the picture, so tracking may fail; drive closer first if it does"
         b = t["box"]
         t["bearing"] = round(self._bearing((b[0] + b[2]) / 2, frame.shape[1]), 2)
-        w = self._box_world(b)
+        w = self._box_world(b, t["kind"] == "bottle")
         if w is not None:
             t["world"] = (round(w[0], 1), round(w[1], 1))     # a fixed point from now on (see the module doc)
         self._remember(t)                            # known direction from the moment of the click
         with self.lock:
             self.pick = t
         return {"ok": True, "reason": f"target: {what}"}
+
+    def _vials(self):
+        """Desk vials that stay where they are: not the one selected for picking."""
+        if self.keepout is None:
+            return []
+        w = self.pick.get("world") if self.pick else None
+        return [v for v in self.keepout.confirmed() if w is None or math.hypot(v[0] - w[0], v[1] - w[1]) > 5.0]
+
+    def select_vial_near(self, world, obs):
+        """Select the detected vial standing at odometry point `world` for picking (the automatic mission chooses it
+        from the vial map). Its place is fixed from now on, as for a clicked vial. -> True if it is in view."""
+        b = self._near_world({"world": world}, (obs or {}).get("bottles", []))
+        if b is None or not self._last_size:
+            return False
+        w = self._box_world(b["box"])
+        t = {"kind": "bottle", "track_id": b["id"], "number": b.get("stable_number"), "box": list(b["box"]), "lost": 0,
+             "t": time.time(), "bearing": round(self._bearing((b["box"][0] + b["box"][2]) / 2, self._last_size[0]), 2),
+             "world": (round(w[0], 1), round(w[1], 1))}
+        self._remember(t)
+        with self.lock:
+            self.pick = t
+        return True
+
+    def select_node(self, node):
+        """The destination is a node of the workbench map. The arm reaches only the plate's front row (700-714); a
+        spot the robot cannot stand in front of is moved to the nearest one it can."""
+        if self.desk is None or self.p2w is None:
+            return {"ok": False, "reason": "choosing a place on the map needs the camera calibration and the desk setup "
+                                           "(mission.desk)"}
+        if node not in self.desk.spots:
+            return {"ok": False, "reason": f"node {node} is out of the arm's reach: choose a spot of the plate's front "
+                                           "row (nodes 700-714)"}
+        return self._place_node(self.desk.spots[node][0])
+
+    def _place_node(self, x, **extra):
+        node, asked, why = self.desk.resolve(x, self._vials())
+        if node is None:
+            return {"ok": False, "reason": f"spot {asked}: {why}, and no other front-row spot can be reached"}
+        with self.lock:
+            self.place = {"kind": "row_spot", "world": self.desk.spots[node], "node": node, "estimated": True, **extra}
+        r = f"place: front-row spot {node}"
+        if node != asked:
+            # (vials standing behind others are not seen yet: the spot is checked again on the way)
+            r += (f" - the robot cannot get to spot {asked} ({why}), this is the nearest one it can reach as far as the "
+                  "camera sees now; it may change on the way")
+        return {"ok": True, "reason": r, "node": node}
 
     def _select_place(self, px, py, obs):
         """The destination is a spot of the plate's first row: the one nearest the click."""
@@ -224,6 +284,8 @@ class ClickTargeting:
                 return {"ok": False, "reason": "click on the plate itself (its front row)"}
             x, y = edge_row_point(e, near, float(self.plate.c["row_in_cm"]))
             wx, wy = self._to_world(x, y)
+            if self.desk is not None:
+                return self._place_node(wx, pixel=(round(px, 1), round(py, 1)))
             with self.lock:
                 self.place = {"kind": "row_spot", "world": (round(wx, 1), round(wy, 1)), "estimated": True,
                               "pixel": (round(px, 1), round(py, 1)), "xy_at_click": (round(x, 1), round(y, 1))}
@@ -236,6 +298,11 @@ class ClickTargeting:
         wx, wy = self._to_world(*best["xy"])
         p = {"kind": "row_spot", "world": (round(wx, 1), round(wy, 1)), "pixel": best["px"],
              "xy_at_click": best["xy"]}
+        if self.desk is not None:
+            node, asked, _ = self.desk.resolve(wx, self._vials())
+            if node != asked:
+                return self._place_node(wx, pixel=best["px"])
+            p["node"] = node
         with self.lock:
             self.place = p
         return {"ok": True, "reason": f"place: front-row spot {best['xy'][0]:+.0f} cm right, "
@@ -301,7 +368,13 @@ class ClickTargeting:
                         if det is not None:
                             pk["track_id"] = det["id"]
                     if det is not None:
-                        pk["number"] = pk.get("number") or det.get("stable_number")
+                        if pk.get("number") is None and det.get("stable_number") is not None:
+                            # with a known place, only the label of the vial standing there: the one right behind it
+                            # has the same bearing, and vial 3 was reported as "bottle 7" (Webots, 2026-12-22)
+                            w = self._box_world(det["box"]) if pk.get("world") is not None else None
+                            if pk.get("world") is None or (settled and w is not None and math.hypot(
+                                    w[0] - pk["world"][0], w[1] - pk["world"][1]) <= self.refine_cm):
+                                pk["number"] = det["stable_number"]
                         pk["box"] = list(det["box"])
                         pk["range"] = det.get("range_cm_est")
                 else:
@@ -325,7 +398,7 @@ class ClickTargeting:
                     self._remember(pk)
                     if pk.get("world") is not None and settled and pk["box"][3] < H - 3:
                         # (a box cut off at the bottom of the picture puts the vial too near)
-                        w = self._box_world(pk["box"])
+                        w = self._box_world(pk["box"], pk["kind"] == "bottle")
                         # refine only from a sighting near the remembered point (a far one is another object)
                         if w is not None and math.hypot(w[0] - pk["world"][0], w[1] - pk["world"][1]) <= self.refine_cm:
                             pk["world"] = (round(w[0], 1), round(w[1], 1))
@@ -408,4 +481,4 @@ class ClickTargeting:
 
     def snapshot(self):
         with self.lock:
-            return self._snap_locked(*(self._last_size if hasattr(self, "_last_size") else (None, None)))
+            return self._snap_locked(*(self._last_size or (None, None)))

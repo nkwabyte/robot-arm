@@ -238,3 +238,69 @@ def plate_edge(row, frame):
     dist = abs(proj)
     return {"p": (round(foot[0], 1), round(foot[1], 1)), "t": t, "n": nrm, "dist": round(dist, 1),
             "x_range": (round(float(a[:, 0].min()), 1), round(float(a[:, 0].max()), 1))}
+
+
+def refine_edge(row, frame, edge):
+    """`edge` (plate_edge) measured again to a fraction of a pixel, or None. From ~1 m away the whole edge lies within
+    two or three pixel rows, so the outline is a staircase and its line snaps to level: it read 2-3 deg less tilt than
+    there was, and the robot drifted 7 cm out of its lane (Webots, 2026-12-22)."""
+    if edge is None or frame is None or row.p2w is None:
+        return None
+    z = float(row.c["plate_z_cm"]) - float(row.c["plate_thick_cm"])
+    g = cv2.GaussianBlur(frame.max(axis=2), (3, 3), 0).astype(np.float32)
+    H, W = g.shape
+    off = edge["p"][0] * edge["n"][0] + edge["p"][1] * edge["n"][1]
+    pts = []
+    for u in range(4, W - 4, 3):
+        # the row where this column's ray meets the edge line: signed distance to the line, zero crossing
+        vs = np.arange(2, H - 2, 6, dtype=float)
+        prev = None
+        v0 = None
+        for v in vs[::-1]:                                   # from the bottom of the picture (near) up (far)
+            q = row.to_plate(u, float(v), z)
+            if q is None:
+                break
+            d = q[0] * edge["n"][0] + q[1] * edge["n"][1] - off
+            if prev is not None and prev[1] < 0 <= d:
+                v0 = v + 6.0 * d / (d - prev[1])
+                break
+            prev = (v, d)
+        if v0 is None or not 9 <= v0 < H - 9:
+            continue
+        r0 = int(round(v0))
+        grad = np.diff(g[r0 - 6:r0 + 8, u - 1:u + 2].mean(axis=1))      # dark plate above, lighter desk below: > 0
+        for k in range(1, len(grad) - 1):
+            if grad[k] >= max(6.0, 0.25 * float(grad.max())) and grad[k] >= grad[k - 1] and grad[k] > grad[k + 1]:
+                a, b, c = grad[k - 1], grad[k], grad[k + 1]
+                pts.append((u, r0 - 5.0 + k + 0.5 * (a - c) / (a - 2 * b + c), b))
+    if len(pts) < 20:
+        return None
+    # The front face gives two parallel lines (upper and lower rim), the wall beyond the plate's end others: the line
+    # with the most contrast along it, in the picture (where a straight edge is straight and the error is even)
+    p = np.array(pts, float)
+    rng, best, top = np.random.default_rng(0), None, 0.0
+    for _ in range(300):
+        i, j = rng.choice(len(p), 2, replace=False)
+        if abs(p[i, 0] - p[j, 0]) < 60:
+            continue
+        m = (p[j, 1] - p[i, 1]) / (p[j, 0] - p[i, 0])
+        ok = np.abs(p[:, 1] - p[i, 1] - m * (p[:, 0] - p[i, 0])) < 0.6
+        if p[ok, 2].sum() > top:
+            best, top = ok, float(p[ok, 2].sum())
+    if best is None:
+        return None
+    q = p[best][np.argsort(p[best, 0], kind="stable")]
+    runs = np.split(q, np.nonzero(np.diff(q[:, 0]) > 40)[0] + 1)         # one unbroken stretch, not the wall as well
+    q = max(runs, key=len)
+    if len(q) < 25 or np.ptp(q[:, 0]) < 0.2 * W:
+        return None
+    m, v0 = np.polyfit(q[:, 0], q[:, 1], 1)
+    a, b = (row.to_plate(u, m * u + v0, z) for u in (q[0, 0], q[-1, 0]))
+    if a is None or b is None:
+        return None
+    t = _unit((b[0] - a[0], b[1] - a[1]))
+    nrm = (-t[1], t[0])
+    dist = a[0] * nrm[0] + a[1] * nrm[1]
+    if nrm[1] < 0.5 or dist <= 0:
+        return None
+    return dict(edge, n=nrm, t=t, dist=round(dist, 1), p=(round(dist * nrm[0], 1), round(dist * nrm[1], 1)))

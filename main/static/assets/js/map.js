@@ -799,7 +799,7 @@ export function initMaps({ onNeedWbData } = {}) {
         const ycm = best.y_cm != null ? Number(best.y_cm).toFixed(1) : "—";
         $("#wbMapHint").textContent = `Node #${best.id} · ${WB_GROUP_NAMES[grp] || grp} · (${xcm}, ${ycm}) cm`;
       } else {
-        $("#wbMapHint").textContent = "Click a node to target drop spot";
+        $("#wbMapHint").textContent = "Click a front-row spot (700-714) to place the vial there";
       }
     }
   });
@@ -809,7 +809,7 @@ export function initMaps({ onNeedWbData } = {}) {
       state.hoveredWbId = null;
       drawWorkbenchMap();
     }
-    if ($("#wbMapHint")) $("#wbMapHint").textContent = "Click a node to target drop spot";
+    if ($("#wbMapHint")) $("#wbMapHint").textContent = "Click a front-row spot (700-714) to place the vial there";
   });
 
   $("#wbMap").addEventListener("click", (e) => {

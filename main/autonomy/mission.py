@@ -27,9 +27,11 @@ from collections import defaultdict
 from typing import Any
 
 from ..core.settings import turn_ms
+from ..vision.label_book import LabelBook, facing
 from ..vision.plate_row import PlateRow, arm_to_odom, edge_row_point, odom_to_arm, plate_edge, plate_row_config
 from .monitor import FailureMonitor
 
+LOOK_CM = (47.0, 43.5, 40.0, 36.5)      # labels are read from these distances (chassis centre to vial, D47)
 CLICK_STATES = ("TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP")
 STATES = ("IDLE", "SEARCH", "DETECT", "TRACK", "APPROACH", "ALIGN", "PICK", "TRANSPORT", "DROP", "VERIFY",
           "COMPLETE", "RETURN_HOME", "PAUSED", "FAILED")
@@ -39,9 +41,13 @@ class Mission:
     def __init__(self, cfg, ctrl, feed, memory, registry=None, nav=None):
         self.full_cfg = cfg
         self.registry, self.nav = registry, nav
+        self.labels = LabelBook()                    # which number stands where (filled by the app, D47)
+        self.can_read_labels = False                 # the app has a label reader feeding `labels`
         self.targeting: Any = None                   # ClickTargeting (set by the app)
         self.workbench: Any = None                   # WorkbenchOverlay (set by the app)
         self.camera: Any = None                      # CameraManager (set by the app)
+        self.desk: Any = None                        # DeskRoute (set by the app; None in the built-in simulator)
+        self.before_start: Any = None                # called before a run starts (Webots: robot moved by hand?)
         self.click_mode = False
         self.cfg = cfg["mission"]
         self.drive_cfg = cfg["drive"]
@@ -87,6 +93,19 @@ class Mission:
         self.nav_fail = 0                            # consecutive failed drive pulses (navigation error check)
         self.detour = []                             # A* waypoints being followed
         self.verify_ref = None
+        self.route = None                            # legs round the vials still to drive (desk_route.py)
+        self.route_fail = 0
+        self.lane_tries = 0                          # times it backed out of a lane with this vial
+        self.lane_x = None                           # odometry x of the lane driven to that spot
+        self.back_turned = False
+        self.taken_seen = 0
+        self.auto_run = False                        # "auto start" for one vial: see _auto_search
+        self.looks = {}                              # numbered start: how often it stood in front of a place to read it
+        self.number_tries = defaultdict(int)         # bottle number -> failed picks
+        self.auto_vial = None                        # odometry point of the vial it is going for
+        self.vials_tried = []                        # map positions of vials gone to and not picked (this bottle)
+        self.deferred_at = {}                        # bottle -> pose it could not be reached from
+        self.row_node = None                         # workbench node of the front-row spot being placed on
         self.row_target = None                       # odometry point of the front-row spot being placed on
         self.row_used = []                           # front-row spots this run has filled (odometry)
         self.row_confirmed_t = 0.0                   # last time a free front-row dot was seen at row_target
@@ -99,17 +118,35 @@ class Mission:
             if self.state == "PAUSED":
                 return self.resume()
             return {"ok": True, "reason": "mission already running"}
+        t = targets if targets is not None else self.cfg.get("targets", "auto")
+        t = None if t == "auto" else sorted(int(x) for x in t)
+        desk = self.desk is not None and self.targeting is not None and self.nav is not None
+        if desk and t is not None and self.ctrl.holding is not None and self.ctrl.holding not in t:
+            h = self.ctrl.holding                        # never deliver another bottle than the one asked for
+            return {"ok": False, "reason": f"the gripper still holds {f'bottle {h}' if h > 0 else 'a bottle (number not read)'}"
+                                           ": start without numbers to put it on the plate first"}
         self._reset_progress()
         self.click_mode = False
-        t = targets if targets is not None else self.cfg.get("targets", "auto")
-        self.targets = None if t == "auto" else sorted(int(x) for x in t)
+        self.targets = t
+        self.labels.clear()                              # vials may have been moved since the last run
         self.mem.start_run("auto")
         if self.registry is not None:
             self.registry.reset(self.targets)
         self._quit.clear()
         self._paused.clear()
         self.started_at = time.time()
-        self._set("SEARCH", "looking for bottles")
+        if self.before_start is not None:
+            self.before_start()
+        self.auto_run = desk and (int(self.cfg.get("bottles_per_run", 1)) == 1 if t is None else self.can_read_labels)
+        if self.auto_run and self.targeting.place is not None:
+            self.row_node = self.targeting.place.get("node")     # a destination already chosen is used
+        if self.auto_run and self.ctrl.holding is not None:      # after a stopped run: carry on with that vial
+            self.click_mode = True
+            self.target = self.ctrl.holding if self.ctrl.holding > 0 else None
+            self._set("TRANSPORT", "already holding a bottle - taking it to the plate")
+        else:
+            self._set("SEARCH", "looking for bottles")
+            self._route_front()
         self.ctrl.arm.resume()
         self._thread = threading.Thread(target=self._loop, daemon=True, name="mission")
         self._thread.start()
@@ -230,6 +267,9 @@ class Mission:
                 continue
             if self.registry is not None:
                 self._registry_status(obs)
+            ko = getattr(self.ctrl, "keepout", None)
+            if ko is not None and ko.moved_ok_t > self.ctrl.last_motion_end:
+                self.monitor.strikes, self.monitor._pending = 0, None    # the vials in view show that it moved
             v = self.monitor.after_move(getattr(self.feed, "frame", None), self.ctrl.sensors.get("dist_cm"), self.state)
             if not v.ok:
                 self._handle_stuck(v)
@@ -450,6 +490,14 @@ class Mission:
         last = ko.last_refusal if ko is not None else None
         return bool(last) and last["direction"] == direction and time.time() - last["t"] < within_s
 
+    def _off_desk(self, b):
+        """A detection beyond the desk's edge (a floor tile taken for a vial): never drive toward it."""
+        ko, p2w = getattr(self.ctrl, "keepout", None), getattr(self.targeting, "p2w", None)
+        if self.desk is None or ko is None or p2w is None:
+            return False
+        xy = ko.locate(b.get("box"), self.nav.pose(), p2w)
+        return xy is not None and self.desk.off_desk(*xy)
+
     def _reach_blocked(self, b):
         """Is the straight path to bottle detection `b` blocked by another mapped vial? -> a short reason, or None
         (also None when there is no vial map, floor calibration or navigator to tell)."""
@@ -470,6 +518,8 @@ class Mission:
         if self.blocked.get(n) is None:
             self.ctrl.say(f"Bottle {n} cannot be reached from here: {why} - picking reachable bottles first", "warn")
         self.blocked[n] = why
+        if self.nav is not None and self.desk is not None:
+            self.deferred_at[n] = self.nav.pose()
         if self.registry is not None:
             self.registry.set_status("bottle", n, "seen")
         self.target, self.target_track, self.detour = None, None, []
@@ -519,7 +569,231 @@ class Mission:
     def _s_idle(self, obs):
         time.sleep(0.1)
 
+    # ---- one automatic mission on the desk: one vial, round the others, onto the plate (D46)
+    def _auto_search(self, obs):
+        """Choose one vial from the map that has a free way to it, stand straight in front of it if needed, then pick
+        and carry it exactly like a clicked one (its place is fixed; nothing else distracts from it). No turning on
+        the spot to look around, and no driving up to half-read labels between the rows: that brought the robot so
+        near a vial that it touched it (Webots, 2026-12-22). The number is read on the way if the label shows."""
+        if self.route:
+            return self._route_step("to the front of the next bottle")
+        self.route = None
+        vials, pose = self._desk_vials(), self.nav.pose()
+        if self.targets is not None and not any(self._wanted(n) for n in self.targets):
+            return self._numbers_done()
+        if self.desk.on_desk(vials) and not self.desk.free(self._without(vials, self.auto_vial), pose[0]):
+            return self._finish("no free front-row spot the robot can get to (the plate's ends are full, or vials stand in "
+                                "the way)", ok=False)        # before picking, not after
+        v = self.auto_vial
+        if v is None and self.targets is not None:
+            v = self._number_search(vials, pose)
+            if v is None:
+                return
+        if v is None:
+            v = self.desk.next_vial(vials, pose[0], self.vials_tried)
+            if v is None:
+                self.dwell += 1
+                if self.dwell < 12:                  # the map needs a few frames
+                    return
+                self.dwell = 0
+                if self.vials_tried or self.desk.on_desk(vials):
+                    return self._finish("no bottle the robot can get to" + (
+                        f" ({len(self.vials_tried)} tried)" if self.vials_tried else ""), ok=False)
+                if self.sweeps >= 1:
+                    return self._finish("no bottles found", ok=False)
+                self._search_turn()                  # nothing in view at all: look round once
+                return self._set("SEARCH", "looking round for bottles")
+            self.dwell, self.auto_vial = 0, v
+            self.vials_tried.append(v)
+            dx, dy = v[0] - pose[0], v[1] - pose[1]
+            off = abs((pose[2] + 180.0) % 360.0 - 180.0)
+            straight = dy > 40.0 and abs(dx) < 15.0 and off < 20.0 and self.ctrl.keepout.reach_blocker(
+                pose, v, float(self.cfg["pick_distance_cm"])) is None
+            if not straight:
+                self.route, self.route_fail = self.desk.route_home(pose, vials, v[0]), 0
+                return
+        # (seen again from the front: its place on the map may have been corrected on the way)
+        near = [m for m in vials if math.hypot(m[0] - v[0], m[1] - v[1]) < 6.0]
+        if near:
+            v = min(near, key=lambda m: math.hypot(m[0] - v[0], m[1] - v[1]))
+        if not self.targeting.select_vial_near(v, obs):
+            self.dwell += 1
+            if self.dwell > 15:
+                self.dwell, self.auto_vial = 0, None
+                if self.targets is not None:
+                    return self._select_failed(v, pose)
+                self.ctrl.say("The chosen bottle is not in view - trying another one", "warn")
+            return
+        self.dwell, self.click_mode, self.lost = 0, True, 0
+        self.click_tries, self.blind, self.click_steps = 0, 0, 0
+        if self.targets is not None:
+            self.target = self.targeting.pick["number"] = self.labels.number(v)
+            if self.target is None or not self._wanted(self.target):     # (never on a guess)
+                self.click_mode, self.auto_vial, self.target = False, None, None
+                return self.targeting.clear("pick")
+        self.target = self.targeting.pick.get("number")
+        self.ctrl.say(f"Bottle {self.target or ''} chosen: going to pick it".replace("  ", " "))
+        self.ctrl.emit("object_found")
+        self._set("TRACK", "going to the chosen bottle")
+
+    def wants_labels(self):
+        """The app reads labels into `labels` only while a run looks for certain numbers."""
+        return self.auto_run and self.targets is not None and self.state == "SEARCH"
+
+    def _number_search(self, vials, pose):
+        """Start with bottle numbers (D47): stand in front of one reachable vial after the other, near enough to read
+        its label, until a wanted number is confirmed. -> its place, or None (driving, reading or finished).
+        Only vials that can be fetched from the front are looked at; what stands behind them stays unread."""
+        left = [n for n in self.targets if self._wanted(n)]
+        if not left:
+            self._numbers_done()
+            return None
+        places = self.desk.on_desk(vials)
+        read = {v: self.labels.number(v) for v in places}
+        v = self.desk.next_vial(vials, pose[0], [p for p, n in read.items() if n not in left])
+        if v is not None:
+            if self._in_front(pose, v, 34.0, 80.0):
+                self.dwell, self.auto_vial = 0, v
+                return v
+            return self._go_look(pose, vials, v, LOOK_CM[0])
+        v = self.desk.next_vial(vials, pose[0],
+                                [p for p, n in read.items() if n is not None or self._looks(p) >= len(LOOK_CM)])
+        if v is None:
+            self.dwell += 1
+            if self.dwell < 12:                      # the map needs a few frames
+                return None
+            self.dwell = 0
+            if not places and self.sweeps < 1:
+                self._search_turn()
+                self._set("SEARCH", "looking round for bottles")
+                return None
+            self._numbers_done()
+            return None
+        near = LOOK_CM[self._looks(v)]               # each look from a little nearer
+        if not self._in_front(pose, v, near - 2.0, near + 3.0):
+            tries = self._looks(v, "drive", 1)
+            if tries > 8:                            # it cannot get into place: do not go on for ever
+                self.looks[self._look_key(v)] = len(LOOK_CM)
+                self.ctrl.say("Could not get into place to read the label of a bottle - leaving it", "warn")
+                return None
+            return self._go_look(pose, vials, v, near)
+        self.dwell += 1
+        self._set("SEARCH", "reading the label of the bottle in front")
+        if self.labels.looked(v, pose) or self.dwell > 40:
+            self.dwell = 0
+            if self._looks(v, add=1) >= len(LOOK_CM) and self.labels.number(v) is None:
+                self.ctrl.say("Could not read the label of the bottle in front for sure - leaving it", "warn")
+        return None
+
+    def _look_key(self, v, what="look"):
+        return next((k for k in self.looks if k[2] == what and math.hypot(k[0] - v[0], k[1] - v[1]) < 6.0),
+                    (v[0], v[1], what))
+
+    def _looks(self, v, what="look", add=0):
+        """How often the place of vial `v` was looked at (or driven to, or could not be selected)."""
+        k = self._look_key(v, what)
+        if add:
+            self.looks[k] = self.looks.get(k, 0) + add
+        return self.looks.get(k, 0)
+
+    def _select_failed(self, v, pose):
+        """The label is read but the detector does not show this vial from here (it splits or merges boxes from some
+        spots): try from a few cm away, three times at most."""
+        if self._looks(v, "select", 1) > 3:
+            n = self.labels.number(v)
+            if n is not None:
+                self.failed.add(n)
+            return self.ctrl.say(f"Bottle {n} was found but cannot be selected - leaving it", "warn")
+        y = v[1] - pose[1]
+        self.route, self.route_fail = [("step", pose[1] + 3.5)] if y > 40.0 else [("back", v[1] - LOOK_CM[0])], 0
+
+    @staticmethod
+    def _in_front(pose, v, near, far):
+        """Straight in front of the vial, facing it, between `near` and `far` cm away (chassis centre)."""
+        return near <= v[1] - pose[1] <= far and facing(pose, v)
+
+    def _go_look(self, pose, vials, v, cm):
+        """Plan the drive to `cm` in front of vial `v`: back out, along the front, then straight toward it."""
+        self.dwell, self.route_fail = 0, 0
+        ahead = [("go", (v[0], v[1] - cm)), ("face", 0.0)]
+        off = abs((pose[2] + 180.0) % 360.0 - 180.0)
+        lined_up = abs(v[0] - pose[0]) < 4.5 and off < 9.0
+        if lined_up and v[1] - pose[1] < cm - 3.0:   # a little too near: straight back
+            self.route = [("back", v[1] - cm)] + ahead[1:]
+        elif lined_up and v[1] - pose[1] < cm + 12.0:
+            self.route = [("step", v[1] - cm)]
+        else:
+            self.route = ahead if lined_up else self.desk.route_home(pose, vials, v[0]) + ahead
+        return None
+
+    def _numbers_done(self):
+        """Nothing more to fetch in a run for certain numbers: say what was placed and what was not, and why."""
+        placed, missing = sorted(self.done), [n for n in self.targets if n not in self.done]
+        if not missing:
+            return self._finish(f"bottle{'s' if len(placed) > 1 else ''} {', '.join(map(str, placed))} "
+                                f"{'are' if len(placed) > 1 else 'is'} on the plate's front row")
+        lost = [n for n in missing if n in self.failed]
+        seen = sorted({n for n in (self.labels.number(v) for v in self.desk.on_desk(self._desk_vials())) if n is not None})
+        unread = sum(self._looks(v) >= len(LOOK_CM) and self.labels.number(v) is None
+                     for v in self.desk.on_desk(self._desk_vials()))
+        shut = [n for n in missing if n not in self.failed and n in seen]
+        gone = [n for n in missing if n not in self.failed and n not in seen]
+        why = ([f"could not pick bottle {', '.join(map(str, lost))}"] if lost else []) + ([
+            f"bottle {', '.join(map(str, shut))} was found but other bottles stand in the way"] if shut else []) + ([
+            f"bottle {', '.join(map(str, gone))} is not among those the robot can get to and read"
+            + (f" (it read {', '.join(map(str, seen))}; bottles behind others cannot be reached)" if seen else "")
+            + (f"; {unread} label{'s' if unread > 1 else ''} could not be read for sure" if unread else "")] if gone else [])
+        if placed:
+            why.append(f"placed: {', '.join(map(str, placed))}")
+        return self._finish("; ".join(why), ok=False)
+
+    @staticmethod
+    def _without(vials, v):
+        return vials if v is None else [o for o in vials if math.hypot(o[0] - v[0], o[1] - v[1]) > 6.0]
+
+    def _auto_end(self, why, ok):
+        """The pick-and-place part of an automatic mission is over. Failed: with nothing in the gripper another vial is
+        tried; a held vial is kept and the mission pauses for the operator."""
+        n = self.target or ((self.targeting.pick or {}).get("number"))
+        if ok:
+            if n is not None:
+                self.done.add(n)
+            self.targeting.clear()
+            self.click_mode = False
+            if self.targets is not None:             # the next number, or the end
+                self.auto_vial = self.target = self.row_node = self.row_target = self.route = None
+                self.lost = self.dwell = 0
+                return self._set("SEARCH", "looking for the next bottle")
+            return self._finish(f"{f'bottle {n}' if n is not None else 'one bottle (number not read)'} is on the plate's "
+                                "front row")
+        self.route = self.row_target = None
+        if self.ctrl.holding is not None:
+            self.ctrl.say(f"{why}. Mission paused.", "error")
+            self._set("TRANSPORT", "holding the bottle")
+            self.pause(why)
+            return
+        self.targeting.clear("pick")
+        if self.targets is not None and n is not None:
+            self.number_tries[n] += 1
+            if self.number_tries[n] >= 2:
+                self.failed.add(n)
+            if self.auto_vial is not None:           # read it again before another try
+                self.labels.forget(self.auto_vial)
+                self.looks.pop(self._look_key(self.auto_vial), None)
+        self.click_mode, self.auto_vial, self.target, self.lost, self.dwell = False, None, None, 0, 0
+        if self.targets is not None:
+            self.ctrl.say(f"Could not pick bottle {n} ({why})", "warn")
+            return self._set("SEARCH", "looking for the bottle again")
+        if len(self.vials_tried) >= 4:
+            return self._finish(f"no bottle picked: {why}", ok=False)
+        self.ctrl.say(f"Could not pick this bottle ({why}) - trying another one", "warn")
+        self._set("SEARCH", "choosing another bottle")
+
     def _s_search(self, obs):
+        if self.auto_run:
+            return self._auto_search(obs)
+        if self.route:
+            return self._route_step("to the front of the desk")
         for b in obs["bottles"]:
             if b.get("stable_number") is not None:
                 self.seen.add(b["stable_number"])
@@ -532,6 +806,12 @@ class Mission:
         reach = []
         for b in sorted(cands, key=lambda b: b["range_cm_est"]):
             why = self._reach_blocked(b)
+            at = self.deferred_at.get(b["stable_number"])
+            if at is not None and self.nav is not None:
+                x, y, _ = self.nav.pose()
+                if math.hypot(x - at[0], y - at[1]) < 15.0:
+                    continue                             # just found out of reach from here: not again
+                del self.deferred_at[b["stable_number"]]
             if why is None:
                 reach.append(b)
                 self.blocked.pop(b["stable_number"], None)
@@ -553,7 +833,7 @@ class Mission:
             return
         if self.cfg.get("allow_unlabeled_approach", True) and self.unl_tries < 6:
             unl = [b for b in obs["bottles"] if b.get("stable_number") is None and b.get("hits", 0) >= 3
-                   and b.get("id") not in self.ignored and b.get("range_cm_est", 999) < 130]
+                   and b.get("id") not in self.ignored and b.get("range_cm_est", 999) < 130 and not self._off_desk(b)]
             if unl:
                 best = min(unl, key=lambda b: b["range_cm_est"])
                 self.target, self.target_track = None, best["id"]
@@ -571,6 +851,12 @@ class Mission:
             self.dwell += 1                       # let the number vote settle before turning away
             return
         self.dwell = 0
+        if self.desk is not None and self.nav is not None:
+            if self._route_to_vial():
+                return
+            if self.sweeps >= 1 or self._desk_vials() and self.desk.on_desk(self._desk_vials()):
+                self.sweeps, self.swept = 0, 0.0         # the map shows what there is: no turning in circles
+                return self._finish("no bottle the robot can reach from the front of the desk", ok=bool(self.done))
         if self._search_turn(explore=True):
             left = sorted(n for n in self.blocked if n not in self.done and n not in self.failed)
             why = f" (bottle{'s' if len(left) > 1 else ''} {', '.join(map(str, left))} cannot be reached past other vials)" if left else ""
@@ -1064,7 +1350,12 @@ class Mission:
                       + ("" if ok_cam else " (not visible from here - gripper released)"))
         self.target = None
         self.swept, self.sweeps, self.dwell = 0.0, 0, 0
+        limit = int(self.cfg.get("bottles_per_run", 1))
+        if self.desk is not None and self.targets is None and 0 < limit <= len(self.done):
+            # AUTO START = one full mission: one bottle picked, carried round the others and placed (D46)
+            return self._finish(f"bottle {n} is on {where}" if limit == 1 else f"{len(self.done)} bottles are on {where}")
         self._set("SEARCH", "looking for the next bottle")
+        self._route_front()
 
     # ================================================================== front-row placing (short arm, D44)
     # The short arm reaches only the raised plate's front row (row 7, 10.8 cm in from its edge). Vials go there side
@@ -1142,6 +1433,10 @@ class Mission:
         edge) takes the nearest free dot instead. Returns (world, arrived, why_not) - why_not is set when the spot
         cannot be used (a vial stands on it)."""
         refine = float(self.cfg.get("click_refine_cm", 6.0))
+        if self.lane_x is not None and self.row_node is not None:
+            # a known spot: start from its map position every time (a correction made before the pose was put right
+            # would stick) and accept only a dot clearly nearer to it than to its neighbours, 10 cm away
+            world, refine = self.desk.spots[self.row_node], 3.5
         self._row_edge()
         spots = self._row_spots(obs)
         self._row_plate_zone(spots)
@@ -1162,6 +1457,8 @@ class Mission:
         # set the vial down in front of the dot, at the arm's upright reach (place_in_cm in plate_row.py)
         tx, ty = odom_to_arm(self.nav.pose(), self._row_place_point(world), self._base_ahead())
         dist, r_up = math.hypot(tx, ty), self._upright_reach()
+        if self.lane_x is not None:
+            return self._row_lane(world, tx, ty, r_up)
         if abs(dist - r_up) <= 1.0:
             return world, True, None
         bearing = math.degrees(math.atan2(tx, ty))
@@ -1178,6 +1475,32 @@ class Mission:
                 self.row_blocked = 0
         else:                                        # a little too close: back off (never push toward the plate)
             self._pulse("back", max(120.0, (r_up - dist) / self.drive_cfg["forward_cm_per_s"] * 1000.0))
+        return world, False, None
+
+    def _row_lane(self, world, tx, ty, r_up):
+        """Up the lane beside (or straight in front of) the spot until the arm reaches it: the arm's base turns to the
+        spot, so the robot keeps to its lane and corrects its heading only while it is still well away. Returns as
+        _row_go."""
+        ahead = max(0.0, ty)
+        if abs(math.hypot(tx, ty) - r_up) <= 1.0 and abs(math.degrees(math.atan2(tx, ty))) <= 28.0:
+            return world, True, None
+        lx, ly = odom_to_arm(self.nav.pose(), (self.lane_x, world[1]), self._base_ahead())
+        self.turn_refused = False
+        if ahead > r_up + 12.0:
+            if not self._turn_to(math.degrees(math.atan2(lx, max(ly, 1.0)))):
+                return world, False, None
+        elif abs(tx) > r_up * math.sin(math.radians(28.0)):
+            return world, False, "it came in too far beside the spot for the arm"
+        want = ty - math.sqrt(max(0.0, r_up * r_up - tx * tx))
+        if want > 0:
+            r = self._drive_with_limit("forward", self._approach_ms(want) if want > 6.0 else max(
+                80.0, want / self.drive_cfg["forward_cm_per_s"] * 1000.0), self.full_cfg["safety"]["approach_min_cm"] + 0.5)
+            self.row_blocked = self.row_blocked + 1 if r.get("reason") == "obstacle" else 0
+            if self.row_blocked >= 3:
+                self.row_blocked = 0
+                return world, False, "something in front of the robot stops it short of the plate"
+        else:
+            self._pulse("back", max(80.0, -want / self.drive_cfg["forward_cm_per_s"] * 1000.0))
         return world, False, None
 
     def _upright_reach(self):
@@ -1212,8 +1535,190 @@ class Mission:
         b, r = math.atan2(tx, ty), self._upright_reach()
         return [round(r * math.sin(b), 1), round(r * math.cos(b), 1)]
 
+    # ---- the way round the vials (desk_route.py, D46)
+    def _desk_vials(self):
+        ko = getattr(self.ctrl, "keepout", None)
+        # for planning only those seen several times (a false detection or two closed whole lanes); the keep-out
+        # itself guards every vial, also one seen just twice
+        return ko.confirmed(5) if ko is not None else []
+
+    def _route_front(self):
+        """Standing beside or behind the vials (after a placement): drive back to the front of the desk first.
+        Turning on the spot to look for bottles there would swing the robot's corners toward the vials."""
+        self.route = None
+        if self.desk is None or self.nav is None or (self.auto_run and self.targets is not None):
+            return                                   # (for certain numbers _number_search plans every drive)
+        if self.nav.pose()[1] > max(15.0, self.desk.front_y(self._desk_vials()) + 10.0):
+            vials = self._desk_vials()
+            v = self.desk.next_vial(vials, self.nav.pose()[0])     # straight in front of the next vial
+            self.route = self.desk.route_home(self.nav.pose(), vials, v[0] if v else 0.0)
+            self.vials_tried = [v] if v else []
+            self.auto_vial = v if self.auto_run else None
+
+    def _route_to_vial(self):
+        """Nothing to pick from here: go and stand straight in front of the next vial on the map. False = none left."""
+        vials, pose = self._desk_vials(), self.nav.pose()
+        v = self.desk.next_vial(vials, pose[0], self.vials_tried)
+        if v is None:
+            return False
+        self.vials_tried.append(v)
+        self.route, self.route_fail = self.desk.route_home(pose, vials, v[0]), 0
+        self.unl_tries, self.dwell = 0, 0
+        self.ignored.clear()
+        self.ctrl.say("Going to stand in front of the next bottle")
+        return True
+
+    def _route_to_spot(self, asked_x=None):
+        """Choose the front-row spot (the operator's, else the easiest to reach) and plan the way to it. -> an error
+        text, or None. Called again at the foot of the lane, where the camera has seen more of the vials."""
+        vials, pose = self._desk_vials(), self.nav.pose()
+        if self.row_node is None or self.desk.why_not(self.row_node, vials) is not None:
+            old, x = self.row_node, pose[0] if asked_x is None else asked_x
+            ok = self.desk.free(vials, x if old is None else self.desk.spots[old][0], nearest=old is not None)
+            if not ok:
+                return "no front-row spot has a way free of vials in front of it"
+            self.row_node = ok[0]
+            if old is not None:
+                self.ctrl.say(f"Front-row spot {old} cannot be used - going to spot {self.row_node}", "warn")
+                if self.click_mode and self.targeting.place is not None:
+                    self.targeting.place.update(node=self.row_node, world=self.desk.spots[self.row_node])
+            self.row_target = None
+        if self.row_target is None:
+            self.row_target, self.row_confirmed_t = self.desk.spots[self.row_node], 0.0
+        self.lane_x = self.desk.lane_x(self.row_node, vials)[0]
+        self.route, self.route_fail = self.desk.route(pose, self.lane_x, vials), 0
+        return None
+
+    def _route_blocked(self, why):
+        """A leg was refused. Back off a little and plan again; after a few times stop for the operator."""
+        self.route_fail += 1
+        if self.route_fail >= 4:
+            hold = f" - holding bottle {self.target}" if self.ctrl.holding is not None else ""
+            self.ctrl.say(f"Cannot get round the vials: {why}{hold}. Mission paused: move the robot to open space, "
+                          "then resume.", "error")
+            self.route_fail = 0
+            self.pause(f"cannot get round the vials{hold}")
+            return
+        if self.route and self.route[0][0] == "back":
+            time.sleep(0.5)                              # look again: the camera may still correct the map
+        else:
+            self._pulse("back", 5.0 / self.drive_cfg["forward_cm_per_s"] * 1000.0)
+
+    def _route_step(self, what):
+        """Drive one step of the current leg. Every pulse goes through the vial keep-out."""
+        kind, goal = self.route[0]
+        x, y, h = self.nav.pose()
+        off = (h + 180.0) % 360.0 - 180.0
+        self._set(self.state, f"going round the vials: {what}")
+        if kind == "back":
+            left = y - goal
+            if left <= 2.0:
+                self.route.pop(0)
+                return
+            if abs(off) > 45.0:                          # not facing the plate: reversing would go sideways
+                return self._route_turn(-off, "turning to back out")
+            vials = self._desk_vials()
+            if abs(off) < 12.0 and left > 8.0 and y > min((v[1] for v in self.desk.on_desk(vials)), default=1e9) - 5.0:
+                near = self.ctrl.keepout.confirmed()     # all that would stop it, also what was seen only twice
+                # beside the vials: 3 deg off over the 80 cm back is 4 cm nearer to them, and the keep-out stops it
+                want = max(-5.0, min(5.0, math.degrees(math.atan2(x - self.desk.back_x(x, near), left))))
+                if abs(want - off) > 2.0 and not self.back_turned:
+                    self.back_turned = True              # one correction per drive; refused = drive on as it is
+                    self._track_nav(self.ctrl.request({"type": "drive", "direction": "right" if want > off else "left",
+                                                       "angle_deg": abs(want - off)}, "auto"))
+                    return
+            self.back_turned = False
+            r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "back", "distance_cm": min(
+                20.0, max(2.0, left / math.cos(math.radians(off))))}, "auto"))
+        elif kind == "face":
+            err = (goal - h + 180.0) % 360.0 - 180.0
+            if abs(err) <= 5.0:
+                self.route.pop(0)                        # (this frame has already corrected the pose from the vials)
+                return
+            return self._route_turn(err, "turning to face the plate")
+        elif kind == "step":                             # a few cm straight on ("go" ends within 4 cm)
+            if goal - y <= 1.2:
+                self.route.pop(0)
+                return
+            r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward",
+                                                   "distance_cm": min(20.0, max(2.0, goal - y))}, "auto"))
+        else:
+            turn, dist = self.nav.steer((x, y, h), *goal)
+            if dist < 4.0:
+                self.route.pop(0)
+                return
+            if abs(turn) > (6.0 if dist > 15.0 else 20.0):
+                return self._route_turn(turn, "turning along the desk")
+            r = self._track_nav(self.ctrl.request({"type": "drive", "direction": "forward",
+                                                   "distance_cm": min(dist, 25.0)}, "auto"))
+        if r.get("reason") == "obstacle" or not r.get("ok"):
+            self._route_blocked(f"the drive {kind if kind == 'back' else 'forward'} was stopped ({r.get('reason')})")
+
+    def _route_turn(self, deg, what):
+        side = "right" if deg > 0 else "left"
+        r = self._track_nav(self.ctrl.request({"type": "drive", "direction": side, "angle_deg": max(4.0, min(
+            90.0, abs(deg)))}, "auto"))
+        if r.get("reason") == "obstacle" or not r.get("ok"):
+            self._route_blocked(f"{what} was refused")
+
+    def _desk_transport(self, obs, what):
+        """Carry the vial round the others to its front-row spot. -> (arrived, error)."""
+        if self.route is None or self.row_target is None:
+            err = self._route_to_spot()
+            if err:
+                return False, err
+            self.ctrl.say(f"Carrying {what} round the vials to front-row spot {self.row_node}")
+        if self.route:
+            self._route_step(f"carrying {what} to front-row spot {self.row_node}")
+            if self.route == []:
+                err = self._route_to_spot()              # seen from the lane: still free? on course?
+                self.dwell = 0
+                return False, err
+            return False, None
+        self.row_target, arrived, why = self._row_go(obs, self.row_target)
+        if self.turn_refused:
+            self.route_fail += 1
+            if self.route_fail >= 3:                     # drifted too close to the vials to correct: back down, retry
+                self.route = [("back", self.desk.front_y(self._desk_vials())), ("face", 0.0)]
+                self.route_fail = 0
+                self.lane_tries += 1
+                if self.lane_tries > 3:
+                    self.lane_tries = 0
+                    return False, "the way beside the vials is too narrow to line up in"
+            return False, None
+        self.taken_seen = self.taken_seen + 1 if why and "standing" in why else 0
+        if 0 < self.taken_seen < 4:                      # one frame can mistake the held vial or a rod for a vial there
+            return False, None
+        if self.taken_seen:                              # taken: remember it, choose another
+            self.taken_seen = 0
+            self.desk.filled.add(self.row_node)
+            self.route = None
+            self.row_target = None
+            return False, None
+        if why and why.startswith("something in front") and self.lane_tries < 2:
+            # stopped in the lane, often by something that is not there (a floor tile past the desk's edge, a rod of the
+            # plate): back down and look again from the front. A real vial is still there then, and still stops it.
+            self.lane_tries += 1
+            self.ctrl.say(f"{why} - backing out to look again", "warn")
+            self.route = [("back", self.desk.front_y(self._desk_vials())), ("face", 0.0)]
+            self.route_fail = self.row_blocked = 0
+            return False, None
+        return arrived, why
+
     def _row_transport(self, obs):
         n = self.target
+        if self.desk is not None:
+            arrived, why = self._desk_transport(obs, f"bottle {n}")
+            if why:
+                self.ctrl.say(f"Cannot reach the plate's front row: {why} - holding bottle {n}. Mission paused.", "error")
+                self.route = self.row_target = None
+                return self.pause(f"holding bottle {n}: {why}")
+            if arrived:
+                if not self._row_ready():
+                    return self._row_unconfirmed(f"bottle {n}")
+                self.dwell = 0
+                self._set("DROP", f"placing bottle {n} on front-row spot {self.row_node}")
+            return
         if self.row_target is None:
             w = self._row_choose(obs)
             self.row_estimated = w is None
@@ -1261,7 +1766,7 @@ class Mission:
         self.dwell = 0
         self.ctrl.say(f"Cannot see a free front-row spot where {what} should go - holding it. Mission paused: check "
                       "the plate, then resume (or take the vial from the gripper).", "error")
-        self.row_target = None
+        self.row_target = self.route = None
         self.pause(f"holding {what}: front-row spot not confirmed")
 
     def _row_drop(self, obs):
@@ -1273,6 +1778,7 @@ class Mission:
             self._drop_failed(f"place failed: {res['reason']}")
             return
         self.row_used.append(self.row_target)
+        self._spot_filled()
         self.done.add(n)
         self.mem.set_bottle(n, "placed", self.attempts[n])
         if self.registry is not None:
@@ -1283,6 +1789,12 @@ class Mission:
         self._pulse("back", 1000)
         self.dwell = 0
         self._set("VERIFY", f"checking that bottle {n} was released")
+
+    def _spot_filled(self):
+        if self.desk is not None and self.row_node is not None:
+            self.desk.filled.add(self.row_node)
+        self.row_node = self.route = self.lane_x = None
+        self.lane_tries = 0
 
     # ---- A* navigation
     def _map_obstacle(self):
@@ -1424,7 +1936,7 @@ class Mission:
             self.registry.set_status("bottle", n, "failed")
         self.target = None
         self.phase = "find"
-        self.row_target = None
+        self.row_target = self.route = self.row_node = None
         self.swept, self.sweeps = 0.0, 0
         self._set("SEARCH", f"bottle {n} set down; continuing")
 
@@ -1451,7 +1963,8 @@ class Mission:
     # The operator chose an object (and optionally a destination) by clicking the camera view; see targeting.py.
     def start_click(self):
         t = self.targeting
-        if t is None or t.pick is None:
+        held = self.ctrl.holding if t is not None else None     # still in the gripper after a stopped task
+        if t is None or (t.pick is None and held is None):
             return {"ok": False, "reason": "click an object in the camera view first (SELECT OBJECT)"}
         if self._thread and self._thread.is_alive():
             self._quit.set()
@@ -1459,23 +1972,31 @@ class Mission:
         self._quit.clear()
         self._paused.clear()
         self._reset_progress()
+        if self.desk is not None and self.targeting.place is not None and self.nav is not None:
+            self.row_node = self.targeting.place.get("node")
         self.click_mode = True
         self.click_tries, self.detour, self.blind, self.click_steps = 0, [], 0, 0
         self.mem.start_run("click")
-        p = t.pick
-        self.target = p.get("number")
+        p = t.pick or {"kind": "object"}
+        self.target = p.get("number") if held is None else (held if held > 0 else None)
         self.target_track = p.get("track_id")
         dest = t.place
         dtxt = "put it down here" if dest is None else "put it on the plate's front row"
-        self._set("TRACK", f"click target: {p['kind']} {p.get('number') or ''} -> {dtxt}")
         self.ctrl.arm.resume()
-        self.ctrl.say(f"Click task started: pick the selected {p['kind']}, then {dtxt}")
+        if held is not None:                         # carry on with it: never try to pick a second object
+            self._set("TRANSPORT", f"already holding it -> {dtxt}")
+            self.ctrl.say(f"Click task started: already holding an object - {dtxt}")
+        else:
+            self._set("TRACK", f"click target: {p['kind']} {p.get('number') or ''} -> {dtxt}")
+            self.ctrl.say(f"Click task started: pick the selected {p['kind']}, then {dtxt}")
         self.ctrl.emit("mission_started")
         self._thread = threading.Thread(target=self._loop, daemon=True, name="mission")
         self._thread.start()
         return {"ok": True, "reason": "click task started"}
 
     def _click_end(self, why, ok=True):
+        if self.auto_run:
+            return self._auto_end(why, ok)
         self.click_mode = False
         self.mem.end_run(why)
         self.ctrl.say(f"Click task {'complete' if ok else 'failed'}: {why}", "info" if ok else "error")
@@ -1626,6 +2147,12 @@ class Mission:
     def _c_pick(self, obs):
         req = {"type": "pick", "number": self.target}
         p, _ = self._click_target(obs)
+        if self.auto_run and self.targets is not None:       # last look: does its label say something else after all?
+            w = (self.targeting.pick or {}).get("world")
+            other = [b["stable_number"] for b in obs.get("bottles", []) if w is not None and b.get("stable_number") not in
+                     (None, self.target) and self.targeting._near_world({"world": w}, [b]) is not None]
+            if other:
+                return self._click_end(f"the label now reads {other[0]}, not {self.target}", ok=False)
         if p is not None and p.get("target_xy") is not None and not self.ctrl.link.simulated:
             req["target_xy"] = p["target_xy"]               # the vial's axis from the fixed desk point
         res = self.ctrl.request(req, "auto")
@@ -1646,8 +2173,21 @@ class Mission:
     def _c_transport(self, obs):
         t = self.targeting
         dest = t.place if t is not None else None
-        if dest is None:
+        if dest is None and not self.auto_run:
             return self._set("DROP", "putting the object down here")
+        if self.desk is not None and (self.row_node is not None or self.auto_run):
+            arrived, why = self._desk_transport(obs, "the object")
+            if why:
+                return self._click_end(f"{why} - holding the object; choose another spot", ok=False)
+            if arrived:
+                if not self._row_ready():
+                    if self.dwell < 8:
+                        self.dwell += 1
+                        return
+                    return self._click_end("cannot see a free front-row spot where the object should go - holding it",
+                                           ok=False)
+                self._set("DROP", f"placing on front-row spot {self.row_node}")
+            return
         if self.row_target is None:
             self.row_target = tuple(dest["world"])
             self.row_confirmed_t = 0.0
@@ -1666,7 +2206,10 @@ class Mission:
 
     def _c_drop(self, obs):
         dest = self.targeting.place if self.targeting is not None else None
-        if dest is not None and self.row_target is not None:
+        placing = (dest is not None or self.auto_run) and self.row_target is not None
+        if self.auto_run and not placing:
+            return self._click_end("the front-row spot was lost before the vial was set down", ok=False)
+        if placing:
             req = {"type": "drop", "platform": None, "target_xy": self._row_place_xy(),
                    "surface_z_cm": float(plate_row_config(self.full_cfg)["plate_z_cm"])}
         else:
@@ -1679,6 +2222,8 @@ class Mission:
                                        "the object; choose a place on the plate", ok=False)
             req = {"type": "drop", "platform": None, "target_xy": [0.0, round(r, 1)], "surface_z_cm": 0.0}
         res = self.ctrl.request(req, "auto")
+        if res["ok"] and placing:
+            self._spot_filled()
         self.row_target = None
         if not res["ok"]:
             self.ctrl.arm.resume()

@@ -178,7 +178,7 @@
 
         <div id="wbView" class="hidden flex-1 min-h-0 flex-col gap-2.5">
           <div id="wbCanvasWrap" class="relative flex-1 min-h-[260px] w-full overflow-hidden rounded-sm bg-[#0a0d12]">
-            <canvas id="wbMap" class="map-pan block h-full w-full" title="Drag to pan, scroll to zoom, click a node ID to set drop bullseye"></canvas>
+            <canvas id="wbMap" class="map-pan block h-full w-full" title="Drag to pan, scroll to zoom, click a front-row spot (700-714) to place the vial there"></canvas>
           </div>
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5 font-sans text-xs text-[#8a95a5]">
             <button type="button" data-map-layer="wb" data-layer-key="pink" aria-pressed="true" class="map-switch" title="Show/hide pink arc edges 1-11"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#c400b8]"></i>1-11</button>
@@ -188,7 +188,7 @@
             <button type="button" data-map-layer="wb" data-layer-key="grey" aria-pressed="true" class="map-switch" title="Show/hide grey intersection nodes"><i class="inline-block h-2.5 w-2.5 rounded-full bg-[#7f858a]"></i>Grey</button>
             <button type="button" data-map-layer="wb" data-layer-key="ids" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide edge ID numbers on workbench">IDS</button>
             <button type="button" data-map-layer="wb" data-layer-key="rays" aria-pressed="true" class="map-switch map-switch-accent" title="Show/hide broken &amp; solid radial rays on workbench">RAYS</button>
-            <span class="ml-auto font-mono tabular-nums text-xs text-[#22c3c9]" id="wbMapHint">Click a node to target drop spot</span>
+            <span class="ml-auto font-mono tabular-nums text-xs text-[#22c3c9]" id="wbMapHint">Click a front-row spot (700-714) to place the vial there</span>
           </div>
         </div>
       </div>

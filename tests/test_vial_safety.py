@@ -496,3 +496,22 @@ def test_forget_vials_out_of_sight_frees_a_boxed_in_robot_but_keeps_vials_in_vie
     assert not g.validate({"type": "forget_vials"}, "web", {"mode": "auto"}).ok
     for src in ("ai", "auto", "voice"):
         assert not g.validate({"type": "forget_vials"}, src, {"mode": "manual"}).ok
+
+
+def test_a_vial_map_that_fails_does_not_count_as_fresh():
+    """A map update that crashed on every frame counted as fresh: AUTO drove with an empty map into two vials."""
+    import time
+    from main.autonomy.keepout import VialKeepOut
+    from main.core.settings import load_config
+    from main.hardware import webots as wb
+    cfg = wb.apply_config(load_config())
+    p2w, ko, t0 = wb.front_camera_p2w(cfg), VialKeepOut(cfg), time.time() - 0.01
+    good, ko.locate = ko.locate, None                    # every frame with something in it fails
+    obs = {"bottles": [{"box": [300, 200, 330, 270]}]}
+    for _ in range(3):
+        with pytest.raises(TypeError):
+            ko.observe(obs, (0.0, 0.0, 0.0), p2w)
+    assert ko.last_obs_t > 0 and ko.frames_since(t0) == 0     # the camera feeds it, but nothing was mapped: no driving
+    ko.locate = good
+    ko.observe(obs, (0.0, 0.0, 0.0), p2w)
+    assert ko.frames_since(t0) == 1

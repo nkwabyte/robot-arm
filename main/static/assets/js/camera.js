@@ -25,7 +25,7 @@ export function camRect() {
 
 export function setTargetSpot(tid) {
   act("/api/workbench", { target_id: tid }).then((r) => {
-    if (r && r.ok) toast(tid == null ? "Drop target cleared" : `Drop bullseye -> #${tid}`, "ok");
+    if (r && r.ok) toast(tid == null ? "Drop target cleared" : r.reason || `Place: front-row spot ${tid}`, "ok");
   });
 }
 

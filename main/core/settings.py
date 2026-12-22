@@ -41,6 +41,7 @@ DEFAULTS = {
         "pulse_ms": 250,              # duration of one manual/auto movement pulse
         "max_pulse_ms": 1500,
         "turn_deg_per_s": 85.0,       # measured: degrees turned by a 1.0 s pulse at turn_speed (calibrate!)
+        "turn_carry_gain": 1.0,       # turn with a vial in the carry pose / turn with an empty gripper, same pulse (measure!)
         "turn_ramp_ms": 0.0,          # start-up loss: a pulse of ms turns turn_deg_per_s * (ms - ramp) / (1000 - ramp)
         "forward_cm_per_s": 14.0,     # measured speed at `speed` (calibrate!)
     },
@@ -130,6 +131,8 @@ DEFAULTS = {
         "valid_slots": None,           # e.g. [1, 2, 3, 4, 5, 6, 7]
         "bottle_digit_cm": 0.9,        # height of the written number on a bottle label (measure yours)
         "slot_digit_cm": 4.0,          # height of the red number on the platform (measure yours)
+        "extra_vial_numbers": [12],      # labels are checked against the workbench map's spot numbers (1-11, 21-31,
+                                         # 100-714); vial numbers that are no spot go here, else 12 reads as "1" (D47)
         "min_digit_px": 12,            # smaller numbers are not read (too few pixels)...
         "min_detect_px": 6,            # ...but a pen mark on a white label this size still counts as "bottle seen"
         "max_box_height_ratio": 1.55,  # vial box taller than this x one vial at its floor distance = two vials: not read

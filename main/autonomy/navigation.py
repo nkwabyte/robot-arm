@@ -39,6 +39,11 @@ class Navigator:
             self.grid[:] = 0
             self.path, self.trail = [], []
 
+    def set_pose(self, x, y, heading):
+        """Corrected pose (landmarks, see VialKeepOut.relocalize; or the operator put the robot somewhere else)."""
+        with self.lock:
+            self.x, self.y, self.heading = float(x), float(y), float(heading) % 360.0
+
     def moved(self, direction, cm=0.0, deg=0.0):
         with self.lock:
             if direction in ("left", "right"):

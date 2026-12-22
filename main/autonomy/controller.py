@@ -158,6 +158,10 @@ class RobotController:
     def ctx(self):
         return {"mode": self.mode, **self.sensors}
 
+    def _carry_gain(self):
+        """How far a turn pulse turns with a vial held out in the carry pose, relative to an empty gripper."""
+        return float(self.cfg["drive"].get("turn_carry_gain", 1.0)) if self.holding is not None else 1.0
+
     def _total_ms(self, a):
         d = self.cfg["drive"]
         if a.get("ms") is not None:
@@ -170,6 +174,9 @@ class RobotController:
 
     def request(self, action, source="manual"):
         """Validate then execute an action. Returns {'ok': bool, 'reason': str, ...}."""
+        if action.get("type") == "drive" and action.get("angle_deg") is not None and self._carry_gain() != 1.0 \
+                and action.get("ms") is None:
+            action = dict(action, angle_deg=float(action["angle_deg"]) / self._carry_gain())
         if action.get("type") == "drive":
             total = self._total_ms(action)
             cap = self.cfg["drive"]["max_pulse_ms"]
@@ -294,7 +301,7 @@ class RobotController:
             dc = self.cfg["drive"]
             pose0 = self.nav.pose()
             if direction in ("left", "right"):     # calibrated rates are for turn_speed / speed: scale linearly
-                amount = turn_deg(dc, ms) * done * sp / dc["turn_speed"]
+                amount = turn_deg(dc, ms) * done * sp / dc["turn_speed"] * self._carry_gain()
                 self.nav.moved(direction, deg=amount)
             else:
                 amount = dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"]

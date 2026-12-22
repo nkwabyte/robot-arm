@@ -419,6 +419,8 @@ class VisionSystem:
             self.vial_backup_ready = bool(vm_backup is not None and vm_backup.exists())
             wb_path = resolve(cfg, (cfg.get("workbench") or {}).get("map_path", "data/workbench_map.json"))
             vids = _json.loads(wb_path.read_text(encoding="utf-8")).get("valid_ids") if wb_path.exists() else None
+            if vids:                             # (None = no check at all)
+                vids = sorted(set(map(int, vids)) | set(map(int, v.get("extra_vial_numbers", []))))
             min_conf = float(v.get("hand_min_conf", 0.55))
 
             cnn_reader = None
