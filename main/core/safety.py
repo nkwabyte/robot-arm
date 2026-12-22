@@ -8,6 +8,8 @@ and returns a *sanitised copy* of the action (clamped speeds, durations and angl
 import threading
 from dataclasses import dataclass
 
+from .settings import turn_ms
+
 MOTION_TYPES = {"drive", "pick", "drop", "gripper", "arm_pose", "arm_joint", "scan"}
 ALWAYS_ALLOWED = {"stop", "estop", "status"}
 HUMAN_SOURCES = {"manual", "voice", "web", "cli"}
@@ -54,6 +56,13 @@ class SafetyGuard:
         if t == "clear_estop":
             if source not in ("web", "cli"):
                 return Verdict(False, "the emergency stop can only be cleared from the web page or the keyboard")
+            return Verdict(True, "", a)
+        if t == "forget_vials":
+            # drops remembered vials the camera cannot see right now: only a person watching the robot may do it
+            if source not in ("web", "cli"):
+                return Verdict(False, "only a person on the web page or keyboard can make the robot forget vials")
+            if ctx.get("mode") != "manual":
+                return Verdict(False, "switch to manual first: only you can judge that the vials out of sight are clear")
             return Verdict(True, "", a)
         if self.estop:
             return Verdict(False, f"emergency stop is active ({self.estop_reason}); clear it first", a)
@@ -124,7 +133,7 @@ class SafetyGuard:
         if ms is None and a.get("distance_cm") is not None and not turning:
             ms = 1000.0 * float(a["distance_cm"]) / s["forward_cm_per_s"]
         if ms is None and a.get("angle_deg") is not None and turning:
-            ms = 1000.0 * float(a["angle_deg"]) / s["turn_deg_per_s"]
+            ms = turn_ms(s, a["angle_deg"])
         if ms is None:
             ms = s["pulse_ms"]
         a["ms"] = int(max(50, min(s["max_pulse_ms"], ms)))

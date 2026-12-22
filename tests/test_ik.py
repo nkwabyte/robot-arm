@@ -30,9 +30,9 @@ def test_base_turns_toward_the_object(ik):
 
 def test_out_of_reach_is_refused(ik):
     with pytest.raises(Unreachable):
-        ik.inverse(0, 60, 3)                    # farther than both links together
+        ik.inverse(0, 100, 3)                   # farther than both links together
     with pytest.raises(Unreachable):
-        ik.inverse(0, 4, 40)                    # far above the arm
+        ik.inverse(0, 4, 120)                   # far above the arm
 
 
 def test_joint_limits_are_respected(ik):

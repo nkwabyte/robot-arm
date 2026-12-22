@@ -76,7 +76,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 |---|---|---|
 | `M1`…`M4` + `M1 sensor`… | TT motor, 1:48 | max 21 rad/s (~200 rpm), 0.15 N·m. Raised from the 0.08 N·m datasheet stall torque: at 0.08 the skid-steer scrub stalls the wheels and turns drop to about 50°/s, unevenly left and right |
 | `base`, `shoulder`, `elbow` + `… sensor` | MG996R | max 6.2 rad/s (0.17 s/60°), 1.0 N·m |
-| `jaw L`, `jaw R` + `… sensor` | Gripper servo, modelled as two sliders | 0 = open (40 mm gap), 12 mm = closed to 16 mm; 8 N each. **Simplification**: the real gripper is one servo |
+| `jaw L`, `jaw R` + `… sensor` | Gripper servo, modelled as two sliders | 0 = open (40 mm gap), 12 mm = closed to 16 mm; 8 N each. Hard stops 1 mm past that range (D42). **Simplification**: the real gripper is one servo |
 | `cam front` | ESP32-S3-CAM (OV5640), 640×480, 60° | **Mount ASSUMED** (not in the Fusion model): front edge of deck 2, 132 mm up, tilted 20° down |
 | `cam wrist` | ESP32-S3-CAM camera module, 640×480, 60° | Under the gripper on the cradle, looking straight down |
 | `P1 FL`, `P2 FR`, `P3 RL`, `P4 RR` | M12 NPN proximity, facing down | Reads mm to the surface below, 20 = nothing within 20 mm (desk edge). The driver will turn this into the real sensor's on/off |
@@ -86,7 +86,7 @@ chassis (decks, bumper, outriggers, electronics, base servo)
 - **Visuals:** the Fusion meshes with their Fusion colours (lab white, charcoal and teal since v9). Fusion writes each STL in its component frame; the export carries the placement matrix, which the import applies. The wrist camera cradle is modelled beside the arm in Fusion, so it keeps its stored box and the generator moves its mesh onto it.
 - **Wheels:** each wheel is a tyre and a hub mesh on one hinge (30 g together); collision is still a 65 × 26 mm cylinder.
 - **Collision:** boxes from each part's bounding box (decks, bumper, outriggers, power bank, adapter, base servo, motors; each arm link's parts). Wheels are cylinders.
-- **Mass:** estimates per part, total 1.74 kg (the Fusion tipping check used 1.82 kg including a 30 g vial and a heavier arm estimate). The power bank, 400 g, dominates.
+- **Mass:** estimates per part, total 1.89 kg (no counterweight or ballast since D43) (the Fusion tipping check used 1.82 kg including a 30 g vial and a heavier arm estimate). The power bank, 400 g, dominates.
 - **Contact:** wheel rubber on the desk, friction 0.7, force-dependent slip 0.02 m/s per N, stiff contact (softCFM 1e-5); gripper on vial glass, friction 1.2 (ASSUMED). Direction-dependent (asymmetric) wheel friction was tried for the skid-steer scrub and stopped turning completely, so it isn't used.
 - **Desk collision:** one seamless box from the front edge to the start of the column notch, overlapping strips round the notch. The first version was all 13 mm strips; an edge-sensor ray landing on a seam read "no desk" and caused false edge stops.
 - **Joint angles vs `main/hardware/ik.py`:** base = −geometric base angle, shoulder = 90° − geometric shoulder, elbow = geometric elbow − 90°. Step 4 maps servo degrees through `config.json → arm.ik` offsets and signs to these.
@@ -175,7 +175,7 @@ Servo poses (base, shoulder, elbow, gripper):
 | Pose | Servos | What it is |
 |---|---|---|
 | `home` | 90, 20, 90, 60 | upper arm back, forearm level: out of the camera's view |
-| `carry` | 90, 50, 30, 100 | upper arm 60° up, forearm hanging: vial held 10.6 cm off the desk, close to the robot |
+| `carry` | 150, 50, 30, 100 (base was 90 until D44) | upper arm 60° up, forearm hanging: vial held upright 10.6 cm off the desk, turned 60° to the right so it is out of the front camera's view (D44) |
 | `pick_ready` | 90, 85, 68, 35 | open, 6 cm above the grasp point |
 | `pick_reach` | 90, 118, 98, 35 | jaws round a desk vial 13.4 cm ahead of the base axis, forearm vertical |
 | `place_ready` | 90, 59, 50, 100 | vial 4 cm above the plate |
@@ -183,7 +183,7 @@ Servo poses (base, shoulder, elbow, gripper):
 
 ![Model-derived arm poses](cad/webots_arm_poses.jpg)
 
-All six clear the chassis and the bumper. In `carry` the front camera sees the whole desk and plate edge.
+All six clear the chassis and the bumper. In `carry` the front camera sees the whole desk and plate edge (since D44 also while holding a vial).
 
 `tools/sim/webots_arm_test.py` runs the full sequence through the app's IK (as `do_pick` / `do_place` with a target point). Result: **ALL OK**.
 - The robot stopped with the vial 13.6 cm ahead and 3.6 cm to the side; the base yaw (75°) took up the side offset.
@@ -260,6 +260,23 @@ Events are logged, readable with `SAFETY?` on port 5761, and shown in the app's 
 
 **Webots result.** Vials stood 6 and 9 cm off the centre line were mapped within 1.3 cm of their true position. A 40 cm forward drive stopped with the bumper 3.6 and 4.2 cm short of them. The same drive without the guard hit them.
 
+**AUTO-mission knock (fixed 2026-12-20).** A full `--autostart` run knocked vial 4 off the desk; a rerun with the first fix knocked over two more. Pose logging (`POSE?` / `SAFETY?`) found three causes:
+1. *Blind long drives.* A relocation drive runs as back-to-back 1.5 s pulses, and the map only takes frames 0.4 s after a stop, so it drove 73 cm without updating. **Fix:** in AUTO every pulse waits (up to `map_fresh_s`, 2.5 s) for two front-camera frames taken since the last stop, or is refused.
+2. *Odometry drift corrupting the map.* There is no gyro, and short turn pulses turn less than the linear rate says: a 352 ms pulse turned 20–30° (mean 25°), not 30°. After one 360° scan the odometry heading was 57° off, after two it was 122° off, so remembered vials sat in the wrong places. **Fixes:**
+   - Turn model `drive.turn_ramp_ms` (80): a pulse of `ms` turns `turn_deg_per_s × (ms − 80) / 920`. A 1 s pulse is still 85°; 352 ms → 25.1°. Measured fit 120–1500 ms within 2°.
+   - Every remembered vial carries an uncertainty that grows with each move until the camera sees it again (then it snaps back):
+     - bearing: 25 % of each turn
+     - distance: 0.1 cm per degree turned (the pivot centre slides), plus 5 % of straight moves, plus the bearing error times the distance driven
+   - The sweep checks each vial at every bearing it may be at, with the clearance grown by the distance part.
+   - A vial is only forgotten for not being seen where expected while its uncertainty is small.
+3. *Pivot sweep.* The pivot centre wanders about 4 cm, so turns get `turn_drift_cm` (4) of extra clearance, and the sweep allows a turn to run 15 % past its command.
+
+Mission changes:
+- Scan turns refused by the keep-out are not counted. The scan reverses direction, then backs away (at most 3 times). If it is still blocked, the mission pauses ("boxed in by vials"): move the robot to open space, then resume.
+- Relocation only takes a direction that the keep-out allows; the HC-SR04 alone led it into the vial rows.
+
+Result: four full AUTO runs (3–4 min each) and all six `webots_check` checks passed with no vial touched, pushed, tipped or dropped. The missions did not complete a pick, though. The tracker keeps losing the numbered bottle ("Lost sight of bottle N"), which also happened before this fix, and the robot ends paused at a table edge or boxed in.
+
 **Consequence for missions.** The vial grid has 25 cm centres, and a 21.4 cm robot plus 2 × 4.4 cm of clearance needs 30.2 cm. So the robot cannot drive between two vials. Only vials on the outside of the group can be approached: the front row from the front, the outer columns from the side, the back row from behind. The two middle vials, 6 and 7, become reachable once a neighbour is gone. Step 5 must order its picks that way, or the grid needs about 31 cm spacing.
 
 ### Guard 2: wrist-camera grasp check (`main/autonomy/grasp_check.py`, config `arm.grasp_check`)
@@ -282,12 +299,249 @@ The pick is abandoned with the jaws open in any of these cases:
 
 Simulator detail: network camera streams (`http://…`) now go through a newest-frame reader thread. The Webots MJPEG streams buffered seconds of video while unread, so the wrist camera served stale frames right after a camera switch. USB cameras are unchanged.
 
+### Reading vial numbers and keeping the target (fixed 2026-12-20)
+
+AUTO runs kept saying "Lost sight of bottle N" and never reached a pick. Comparing every detection with the true vial positions (`POSE?` / `VIAL?`) found that the bottles were not being lost. The robot was locking onto **wrong numbers**: vial 8 was read as "3", vial 12 as "3", vial 3 as "7", vial 4 as "3" or "1". After turning toward "bottle 3", the next read gave the real number, so "bottle 3" had vanished. A controlled test (each vial alone in front of the robot at 20–90 cm, `VIAL PUT`) gave the causes:
+
+1. **Label crop.** The white-patch finder (`extract_label_crop`) picked the bright liquid instead of the label, which sits low on the simulated vial. The glass was read as "1" or "3" at 0.55–0.85 confidence. Given the real label strip, the same reader was right at 0.9–1.0.
+2. **Reading too far away.** Numbers were voted on at any distance, so 70–100 cm reads (6–9 px digits) were confident guesses. `vision.min_digit_px` existed but the vial-detector path never used it.
+3. **Embedder.** The look-alike check (`vial_embedder`, built from real vial photos) rejected 49 of 60 simulated vials as "not a vial", although the detector found them in every frame at 0.87–0.95.
+4. **Look-back turns.** After a loss, the robot turned by the bearing from before its last turn, and repeated the same turn on the second try, so it overshot by about 30°. The candidate approach matched its target on that stale bearing too, so a target whose tracker ID changed in a turn was never found again.
+5. **ID hand-over.** Driving up to a vial pushes it out of the bottom of the frame, and the tracker gave its ID, and its confirmed number, to the vial behind it ("2" on vial 6 while vial 2 was 11 cm away).
+
+Fixes:
+- `printed_digits.find_text_crop` locates the dark digit strokes below the cap. `read_vial_crops` reads this crop and the white-patch crop; when both give a number they must agree, otherwise the frame gives no number.
+  - Real photos (37 labelled vials): 32 right, 1 wrong (before: 36 right, 1 wrong).
+  - Webots crops (77): 71 right, 0 wrong (before: 8 right, 20 wrong).
+- `TrackedVialDetector.readable` gates the vote. Digits must be at least `min_digit_px` tall, and the box must not be more than `vision.max_box_height_ratio` (default 1.55) times one vial's height at its floor distance: two vials in one box were read as the wrong one. Each bottle also gets a `readable` flag. The candidate approach stops once the vial is readable instead of driving on to `read_range_cm` (25 cm), where the label is already below the frame.
+- A track whose floor distance jumps by more than max(10 cm, 40 %) between frames loses its number.
+- `monitor.lost_target` and the candidate approach correct the last bearing for the heading change since the sighting.
+- Webots turns the embedder off (`hardware/webots.py`). The world has no distractor objects.
+
+Result: in the live read test every vial confirmed its own number at 30–55 cm, none confirmed a wrong one, and nothing is read from 60 cm. In a full AUTO run the robot found a candidate, drove up, read "bottle 5" correctly, locked on and approached it without losing it. Tests: `tests/test_vial_reading.py`.
+
+**Next blocker: reachability.** Bottle 5 stands in the second row. The gap between front-row vials 1 and 2 (22 cm) is narrower than the robot (21.4 cm) plus its keep-out clearance, so the keep-out correctly refused the drive. The A* detour then retried the same refused turn about every 70 ms until the 60 s approach timeout, and the run ended "boxed in by vials". No vial was touched in these runs.
+
+### Reachable vials first (fixed 2026-12-20)
+
+**Fix:**
+- `VialKeepOut.reach_blocker` checks a straight approach before the mission commits. The robot turns to face the vial and drives until its bumper is `pick_distance_cm` from it. If that swept path comes within the clearance of any other mapped vial, the vial counts as blocked.
+- SEARCH takes the nearest *reachable* numbered vial. Blocked ones are announced once ("Bottle 6 is behind other vials … picking reachable bottles first") and re-checked on every search, so a back-row vial is chosen once the vial in front of it has been picked.
+- TRACK and APPROACH repeat the check as the map fills in. A target that turns out to be blocked is *deferred*, not failed.
+- A keep-out refusal during APPROACH no longer starts an A* detour, because the A* grid holds only ultrasonic echoes and the keep-out would refuse the detour too.
+- No refused turn is retried every tick any more: detour turns, `_turn_to` in DETECT/TRACK and the approach line-up pulse all stop at the first refusal. A refused detour forward does the same. A failed detour turn counts as an attempt, and RETURN_HOME re-plans after a refused turn.
+- When the sweeps run out, the finish message names the bottles that could not be reached.
+- Tests: `tests/test_reachability.py`.
+
+**Result (Webots AUTO, 2026-12-20):**
+- The robot chose bottle 2 in the front row and reported bottles 1, 5, 6 and 7 as behind other vials.
+- 16 keep-out refusals in the run, against one every ~70 ms for a full minute before.
+- All 12 vials unmoved and upright.
+
+**Next blocker: the final approach.** The robot stopped about 13.6 cm from bottle 2's surface; the pick needs about 9 cm.
+
+### Final approach and first autonomous pick (fixed 2026-12-20)
+
+Traced in Webots with frame and map timing:
+
+1. **The vial leaves the camera view about 5 cm before the grasp point.** The vial drops out of the frame below about 18 cm camera range. The arm grasps the vial axis 19.6 cm ahead of the chassis centre (`pick_reach` plus the base offset), which is about 14 cm camera range. Vision itself is fast: about 40 ms a frame, 14 frames a second.
+2. **The HC-SR04 does not see the vial either.** With the vial 15 cm ahead and 0.9 cm off the sonar axis, it read nothing, or about 41 cm (the vial in the row behind). A 2.8 cm cylinder only echoes when the sonar axis is within a few millimetres of its centre. The ultrasonic "blind approach" therefore never started, the mission declared the target lost, backed off and tried again.
+3. **The wrist camera starved the vial map.** ALIGN, PICK, DROP and VERIFY switched the single active camera to the wrist camera. Every AUTO drive pulse waits for fresh front-camera frames for the vial map (D31), so every ALIGN pulse, and the grasp check's 1.2 cm square-up drive, was refused with "vial map not updated since the last move". After four refusals the mission paused.
+
+**Fix:**
+- While the target is in view, the mission remembers its floor position. Below the camera view it drives the last centimetres on that position by odometry (`_map_final_approach`), if all of these hold:
+  - the vial is lined up within `mission.blind_lateral_cm` (2 cm)
+  - it was seen within the last 20 s
+  - it was last seen within `blind_range_cm`
+  - the remaining distance is no more than 15 cm
+
+  Every pulse still goes through the vial keep-out, which allows down to about 16.6 cm, short of the 19.6 cm grasp point. If the keep-out stops a pulse, the robot backs off and counts an attempt instead of pushing on. The wrist-camera grasp check confirms the vial before the gripper closes.
+- The mission keeps the front camera active in every state. The grasp check fetches its own wrist frames (`App._grab_wrist`). This replaces the state-gated wrist camera in ARCHITECTURE.md; DROP and VERIFY read front-camera geometry anyway.
+- Near the vial the keep-out refuses even small line-up turns, because the chassis corners swing toward it. A refused line-up turn now continues forward when the sideways offset is within `blind_lateral_cm` (the grasp check centres the rest), instead of deferring the vial.
+
+**Result (Webots AUTO, 2026-12-20):**
+- First autonomous pick: bottle 2 was read, approached and grasped. The grasp check reported "centred to 0 mm", and the vial was lifted 10.6 cm, tilted 2°.
+- No other vial moved or tipped.
+
+**Next blocker: transport, boxed in.** With bottle 2 in the gripper, TRANSPORT paused "boxed in by vials". Eventually a vial 34 cm to the side counted as 4.5 cm away, and every turn and reverse was refused.
+
+### Transport: uncertainty model re-measured, retreat after the pick, safe set-down (fixed 2026-12-20)
+
+**Measured.** Odometry was compared with the Webots truth through about 750° of slot-search turning:
+- The heading error stayed at or below 3% of the degrees turned (22° at most), with up to about 8° of scatter from one pulse to the next.
+- The pivot centre slides about 2.8 cm per 30° pulse, but round a circle, so the position error stayed below 7 cm.
+- The uncertainty model was still the D31 one, chosen before the turn model was fixed (then 57° off after one scan). It grew 25% per degree and 0.1 cm per degree, capped at 180° and 40 cm.
+
+**Fix:**
+- Keep-out uncertainty from turns (still at least 3× the measured error):
+  - heading: 10% of each turn (`unc_turn_frac`), at least 10° after any turn (`unc_turn_min_deg`)
+  - position: turning alone adds at most 8 cm (`unc_turn_shift_max_cm`); straight moves still add on top as before
+- After a pick the robot backs away 25 cm (`mission.post_pick_back_cm`) along the path it just drove, before searching for the slot. Searching right at the vial row was what boxed it in.
+- Setting a vial down when its slot is not found (`_drop_failed`):
+  - The robot now places it on the desk at the arm's pick spot, released 0.5 cm above the desk. The bare "drop" used the place poses for the raised plate: Webots reported the vial **dropped from 1.8 cm** (it landed upright).
+  - If a mapped vial could be near that spot, the mission pauses holding the vial instead. `VialKeepOut.occupied` treats heading uncertainty as the remembered vial turning round the robot at the same distance, as `check()` does.
+
+**Result (Webots AUTO, 2026-12-20):**
+- Bottle 2 was picked, carried through the whole slot search without being boxed in, and set down on the desk: upright, no safety events.
+- No other vial moved.
+
+**Next blockers:**
+- **Slot 2 is never found, because in this world it cannot be reached** (checked 2026-12-20; details below).
+- **Heading error after those searches is real.** About 20° after a failed search, so the map put the set-down vial 52 cm away when it was 32 cm away. A later search turn near vials 2 and 3 (truly about 30 cm away) was correctly refused ("boxed in"). A gyro, or fixing the slot search so it doesn't turn that much, would remove this. The keep-out is not wrong here.
+- The vial map keeps duplicate entries of the same vial (seen in the dashboard state). They only add caution.
+
+### Why the slots are never found: the layout puts them out of reach (2026-12-20)
+
+- **Where the slots are.** In vial mode the slots come from the 123-node workbench map, locked onto the front-camera image from at least 4 pink stickers plus blue ones (`WorkbenchOverlay.auto_lock`). In the world, the spot map covers the raised plate (161 × 81 cm, top 5.5 cm above the desk, y = 201–282 cm). The numbered pink slots 1–11 sit on the arc round the radiator column, at the **back** of the plate, about 60–75 cm in from its front edge. The vial grid (y = 120–170 cm) stands between the robot and the plate.
+- **What the robot sees.** Front-camera views from beside the grid at y = 150, 175 and 188 cm (new bridge command `ROBOT PUT`) show only the plate's front rows (nodes 714, 713, 712). The pink slots are 60+ cm away at a grazing angle, so the lock never happens.
+- **What the arm can reach.** At plate height the IK reaches at most 26.1 cm ahead of the base axis, about 21.6 cm past the bumper, with the arm fully stretched. The robot cannot drive onto the raised plate, so even with the plate edge right at the bumper the slots are 40–55 cm out of reach.
+- **Consequence.** TRANSPORT turns on the spot for two full sweeps (about 750°) and then sets the vial down. That costs about 20° of heading error, which leads to the correct "boxed in" stop described above.
+
+**Open (a layout decision):** where the vials go on the real workbench. Either the robot reaches them differently from the model (a ramp onto the plate, slots near the front edge, a different plate height), or the Webots/Fusion layout is wrong (`col_r` and the radiator are marked ASSUMED in `workbench_geometry.json`).
+
+`test_return_home_with_astar_detour` (2D simulator) is still flaky. When the keep-out maps the test's round obstacle as a vial, it refuses the detour turns. The committed code then repeated the refused turn until the test's 120 s timeout. Now RETURN_HOME re-plans after a refused turn and reports "No path home" after 8 tries.
+
 **Still open (hardware or real-robot work):**
+- The real-vial reading change (crop agreement) costs some single-frame reads on real photos (32 of 37 instead of 36), and the vote over frames should absorb that. Check it with the real camera. `max_box_height_ratio` (1.55) comes from Webots; measure a single vial's box height against its floor distance on the real camera.
 - `cameras.wrist.enabled` is `false` in `config.json`, so with `grasp_check.required` the real robot refuses every pick until the wrist camera is fitted and enabled.
 - The cap detector expects a dark cap (HSV value ≤ 90) on the brighter desk. Check it with the real vials and the real wrist camera.
 - Check the image directions: `u_sign` / `v_sign`.
-- The keep-out only knows what the front camera has detected. Two corner distance sensors (VL53L0X) would give a second, independent layer.
+- The keep-out only knows what the front camera has detected, and dead reckoning drifts without a gyro. The sides and rear are never seen, so the robot must start with nothing beside or behind it. A gyro (for example an MPU-6050 / BNO055 on the Pi's I²C) would keep the map aligned through turns. Two corner distance sensors (VL53L0X) would give a second, independent layer.
+- `drive.turn_ramp_ms` (80) and `turn_deg_per_s` are Webots values; measure both on the real robot (turn 120, 350, 1000 and 1500 ms pulses).
 - The bumper (top 5.2 cm) and the outriggers (top 6.2 cm) reach above the plate's underside (5.0 cm), so driving right up to the plate pushes it. Nothing detects the plate edge yet.
+
+> **D39–D42 below are history.** They describe the long telescoping arm, which was retired in D43: the simulation runs the original short arm again (see the D43 section). The D42 fix (stops past the motor range) is kept for the jaws.
+
+### Telescoping forearm in Webots (D39, 2026-12-21, long arm retired in D43): picks still tip vials intermittently (fixed in D42)
+
+- **Robot.** `FefRobot.proto` is rebuilt from the Fusion export: the arm has the long upper arm, an outer forearm stage, an `extend` slider (−0.14…0 m, 32 mm/s, 50 N; 0 = fully extended), the inner stage with the wrist camera, the wrist and the 52 mm jaws. Steel counterweight 1.79 kg; estimated total 3.86 kg. `fef_robot.py` drives the slider from servo channel 5, and `ARM?` also reports `extend_mm`. `robot_check` moves the slider and passes.
+- **Fixed on the way.**
+  - The Webots wrist turned the wrong way (wrist = −geo).
+  - The vial-safety monitor used the old jaw size, so normal gripping was reported as "robot touched the vial". The jaw size now comes from `robot_geometry.json`.
+  - The IK changed the forearm length by ±1 cm on almost every step of a descent, which shook the jaws. Each straight run now keeps one length. A length change happens only at the start of a run, in 0.5 cm steps with the fingertips held still. A run that starts at the travel height takes the shortest suitable length; a run that starts lower keeps its current length.
+  - After the wrist-camera look pose (forearm fully out), the pick had descended at 45 cm with the elbow folded tight, a pose never clash-checked. The slide was visibly shoved during it.
+- **Results.**
+  - The guard test's five offset picks and set-downs all passed in two separate runs, then two of them failed in the full suite.
+  - `webots_arm_test` (pick, carry, place 60 cm in on the plate) passed once, then failed with vial 4 tipped as the jaws came down.
+  - The vial-safety monitor no longer counts jaw contacts as touches, so the tip shows up without a "touched" event first. The jaws are what hit the vial.
+- **Suspected cause (not proven).** The cap is 30 mm and the open jaws leave 40 mm, so there is 5 mm each side. In the logs the jaw spacing and the slide position jump by several mm while the arm accelerates: the jaw sliders (8 N) and the forearm slider (50 N) are pushed by the arm's own motion. Next to check: slower final descent, stiffer jaw/slide motors in Webots (the real L16 holds 250 N static), or a wider jaw opening.
+- **Turning.** At 3.86 kg the robot turns 51°/s in place against 85°/s in `config.json` (`drive.turn_deg_per_s`). The config has not been changed: the real TT drive needs measuring.
+
+### Telescoping upper arm in Webots (D40, 2026-12-21, retired in D43)
+
+- **Robot.** A second slider, `upper_extend` (−0.10…0 m, 0 = fully extended), sits between the upper arm's outer stage (arm2) and its inner stage (arm2b, elbow servo). The elbow hinge rides on arm2b. `fef_robot.py` drives it from servo channel 6; `ARM?` also reports `upper_extend_mm`; `robot_check` moves it and folds with both stages retracted. Estimated mass 4.06 kg.
+- **Results (fresh-world full suite).** `world_check`, `robot_check`, `webots_arm_test` (pick, carry, place 60.2 cm in on the plate, tilt 0.1°) and `webots_guard_test` (five offset picks and set-downs, 4 cm-off pick abandoned, keep-out stops) all ALL OK, with no vial touched, pushed or tipped. A second `webots_arm_test` run also passed. The D39 runs had failed intermittently, so this needs more repeat runs before it counts as fixed.
+- **Test order matters.** Running `webots_guard_test` straight after `webots_arm_test` in the same simulation is invalid: the robot starts next to the raised plate, not at its start spot. In one such run the robot stopped at the plate edge and a vial on the plate tipped, which also matches the open plate-bump issue below. Use `scripts/dev/webots_check.sh`, which starts a fresh world per test.
+- **Still failing.** Turning in place: 53°/s against 85°/s in `config.json` (heavier robot; measure the real TT drive before changing the config).
+
+### Ballast box in Webots (D41, 2026-12-21, retired in D43): pick tipping is still intermittent (fixed in D42)
+
+- **Robot.** The solid tail block is replaced by the ballast tray, lid, spacer and 7 steel plates (96 g each); robot ≈4.11 kg.
+- **Full suite.** `world_check`, `robot_check` and `webots_arm_test` ALL OK. The turn rate fails (53°/s vs 85°/s). In `webots_guard_test` the vial was lifted every time, but 4 of 5 offset picks were marked FAIL and one set-down touched the vial 71 mm up. The suite log cuts the lines short, so the exact reason is not recorded.
+- **Guard test alone, fresh world.** Keep-out stops OK. 4 of 5 offset picks OK. The −0.8 / −1.0 cm pick tipped the vial 10° and it was not lifted. The run ended before the last set-down and the 4 cm abandon test.
+- **Conclusion.** The ballast change does not fix the intermittent pick tipping first seen in D39, and it is not the cause either. The tipping stays open and is safety-critical.
+
+### Pick tipping fixed: the jaws were kicked off their end stops (D42, 2026-12-21)
+
+- **Symptom.** About 1 pick in 5 tipped the vial (D39–D41), usually as the open jaws passed the cap.
+- **Cause.** Found with a 20 Hz trace of `ARM?` plus the jaws' measured slide (`jaws_at_mm`, new). With the gripper open, the jaws were meant to sit at 0 mm. Every ~2 s, even with the arm standing still, they snapped up to 10 mm inward, faster than their motor can move, then crept back. The snap-in was faster than the jaw motor can drive, so ODE had shoved them; the shoulder twitched at the same moments. Each slider's hard stop was exactly at its motor's end position (jaws 0 / 12 mm, both arm slides fully retracted), so the motor held the joint against its own stop and ODE kicked it off the stop periodically, with "LCP internal error" messages in the log. When a kick came as the jaws passed the 30 mm cap (5 mm clearance per side), a jaw landed on it.
+- **Fix.** `build_webots_robot.py` puts every slider's stops 1 mm past its motor range (`STOP_MARGIN`; since D43 only the jaws are sliders). Jaw drift with the gripper open is now 0.0 mm and the logs show no LCP errors.
+- **Regression check.** `robot_check` holds the jaws fully open, then fully closed, for 6 s each and fails on more than 0.5 mm drift.
+- **Results.** 11 offset picks and set-downs in a row in a standalone loop, then 3 full `webots_check.sh` runs. `world_check`, `robot_check`, `webots_arm_test` and `webots_guard_test` were ALL OK in every run, with no vial touched, pushed or tipped. Only the turn-rate check fails (52°/s vs 85°/s).
+- **Real robot.** This was a simulator artefact: real servo-driven jaws do not get kicked like this. The margin is still small (40 mm open gap on a 30 mm cap), and the near pick folds the elbow to ~160°, where joint lag moves the jaws most. A wider jaw opening or a longer `mission.pick_distance_cm` would add safety on the real arm.
+
+### Short arm restored (D43, 2026-12-21)
+
+The long telescoping arm (D37–D40), the steel counterweight and the ballast box (D41) are retired. The simulation runs the original short arm again, as described in "How the robot is modelled" above.
+
+- **Fusion.** The "robot" design is back on the short arm too: version 11 (20 Dec) was promoted to v18. Its bodies match the short-arm export below exactly, and the chassis is unchanged from v17. The long-arm versions v12–v17 stay in Fusion's version history.
+- **Robot.** `FefRobot.proto` is rebuilt from the short-arm Fusion export kept in git (commit e9ba9dc): `data/sim/robot_geometry.json`, `robot_meshes_index.json` and the meshes. The arm is base, shoulder and elbow (MG996R), a 105 mm upper arm, a 150 mm forearm and the gripper. Estimated mass is 1.89 kg. The only difference from the e9ba9dc robot is the D42 jaw stop margin.
+- **Config.** `config.json → arm` is back to the e9ba9dc values: channels 0–3 and the original poses, limits and IK offsets. The `arm.ballast` check in `settings.validate()` is removed.
+- **Controllers.** `fef_robot.py` and `robot_check.py` use whichever arm joints the robot has. With the short arm, `ARM?` has no slide fields, and `robot_check` holds and moves the arm as before D37. The D42 jaw-hold check stays.
+- **App code.** The long-arm IK (wrist, both slides) stays in `main/hardware/ik.py`. It is idle because the config has no `wrist`, `extend` or `upper_extend` channels, so pick and place use the hover-then-reach moves again. The long-arm tests in `tests/test_vial_safety.py` skip on this config. The ballast test was removed.
+- **Arm test.** `tools/sim/webots_arm_test.py` is back to the short-arm version: it places on the plate front edge (5 cm in), not 60 cm deep.
+- **Results (full `scripts/dev/webots_check.sh`).** PASS, all 6 checks OK, with no vial touched, pushed or tipped. The pick lifted the vial 10.6 cm (tilt 1°), it was still held after the drive, and the place left it 4.6 cm in from the plate edge (tilt 0.1°). In the guard test, all five offset picks and set-downs passed, the 4 cm-off pick was abandoned, and the keep-out stops worked. The jaws held at 0 and 12 mm for 6 s with 0.0 mm drift. Turning in place now passes as well: 85°/s, matching `config.json`, because the robot is light again.
+- **Back to the old limit.** The short arm reaches only the front edge of the raised plate, which is why the long arm was built. Placing deeper on the plate (the hotspots 60–75 cm in) is not possible with this arm; see "Why the slots are never found" above.
+
+### Front-row placing and simpler click targets (D44, 2026-12-21)
+
+With the short arm, vials go only on the raised plate's **front row** (row 7, nodes 700–714: the green dots 10.8 cm in from the plate edge, 10 cm apart). The automatic mission takes the nearest free spot; a click on the plate snaps to the nearest front-row dot.
+
+- **Upright only at the vertical reach.** The arm has no wrist, so a held vial is upright only while the forearm hangs straight down (elbow = shoulder − 20 in servo degrees). At plate height that is 12.5 cm ahead of the base axis; on the desk, 13.4 cm. The bumper (to 5.2 cm high) and the edge-sensor outriggers (to 6.2 cm) cannot pass under the plate (underside 5.0 cm). So the dots themselves (10.8 cm in) can't be reached upright: a run that placed on them released the vial tilted 20°.
+- **So each vial is set down in front of its dot.** It goes 6.5 cm in from the plate edge, in line with the dot (`mission.plate_row.place_in_cm`), at the vertical reach. The bumper stays about 1.5 cm off the plate. The controller now refuses any pick or place whose pose would tilt the vial more than 5° (`arm.ik.max_place_tilt_deg`) and keeps holding it. The place moves down upright: first the base turns at carry height, then one straight joint move to the release pose (every upright pose has elbow = shoulder − 20).
+- **Finding the plate and the spots** (`main/vision/plate_row.py`):
+  - **Dots.** Found by colour, then mapped through the floor homography with a plate-height correction. Within 0.3 cm from 17 to 50 cm away; beyond ~55 cm they blur into the grey.
+  - **Plate edge from farther away.** The bottom outline of the dark plate, as the line most outline points agree on (RANSAC), because a vial on the plate splits it and the wall can be the larger dark area. Within 1.6 cm from 20 to 85 cm away.
+  - **Confirmation before placing.** Placing needs a free dot seen at the spot in the last 1.5 s. Otherwise the robot holds the vial and pauses. A spot is taken when a detected vial stands within 4 cm of its dot or its place point.
+- **Click targets are fixed points.** SELECT OBJECT turns the object's desk position into an odometry point at the moment of the click. The robot drives to it by dead reckoning, and a detection within 6 cm (`mission.click_refine_cm`) only refines it. A few frames without the object no longer end the task with "lost sight of the target". SELECT PLACE snaps to the nearest front-row dot; if the dots are too far to see, it aims at the front row from the plate edge and takes the dot nearest the click once it is close.
+- **Carry pose moved to the side.** `arm.poses.carry` is now `[150, 50, 30, 100]`: the old upright carry turned 60° right. Straight ahead, the held vial filled the front camera's view, so the plate and its dots could not be seen while carrying. Lifting it above the view would need the forearm off vertical, which tilted the vial 48° in a test. On the side the vial is 87° out of view, inside the chassis outline (7.1 + 1.4 cm < 10.7 cm half-width), 10.6 cm up, so it passes over standing vials.
+- **Keep-out fixes found on the way:**
+  - The plate's silver M10 support rods were seen as vials. Mapped vials behind the plate's front edge are now ignored while driving to the plate: the chassis cannot get under the plate to touch them.
+  - Frames taken while the arm moves no longer feed the map: the swinging fingers and the lifted vial were mapped as phantom vials on the desk.
+  - Boxes far too big for a vial standing at their mapped spot are dropped.
+- **Stuck check.** Toward a far plate across a plain desk the picture barely changes, so the stuck check paused the mission. The plate edge coming closer now counts as motion.
+- **Results (Webots).**
+  - **Click task.** Vial 4 was picked from the desk and placed on the front row in front of dot 700, upright (tilt 0.0°), 5.6 cm in from the edge. Max tilt on the way was 2.1°, no vial event.
+  - **Automatic mission.** With vial 8 already on that spot, bottle 4 went to the next free spot, in front of dot 701 (tilt 0.2°, 5.3 cm in). Vial 8 was untouched; max tilt 2.0°, no vial event.
+
+### Click tasks: no more ALIGN timeouts, one-click selection (D45, 2026-12-21)
+
+- **"Timed out in ALIGN" fixed.** The click approach wanted the target within 2.5° of dead ahead, but the shortest turn pulse (120 ms) turns about 10°, so the robot swung left and right until the time ran out. Turns that brought the bumper corner near the target were also refused by the vial keep-out (61 refusals in one logged run). The approach now just brings the object to the arm's upright reach (13.4 cm ahead of the base axis, ±1 cm, which keeps the jaws within 4° of vertical) and lets the arm's base swing to it. The robot turns only when the object is well off to the side (more than 12° while far, more than 40° when close). The fallback aiming (without a calibrated camera) no longer uses a tolerance narrower than one turn pulse.
+- **Target refined only from settled frames.** A click target's desk point is now updated only from frames taken while the robot and the arm are still, and never from a box cut off by the bottom of the picture. Mid-drive frames made the point creep toward the robot, and the pick missed ("vial cap not seen under the gripper").
+- **No place chosen: set back down upright on the desk.** The object goes down 13.4 cm ahead of the base (the upright reach on the desk), released 0.5 cm up. The old bare drop used the plate's place poses and let the vial fall about 6 cm. If another vial is near that spot, the robot keeps holding it and asks for a place on the plate.
+- **One-click selection.** SELECT OBJECT and SELECT PLACE are gone. Click a vial in the camera view to pick it, or click the plate to put it there (snapped to the nearest front-row spot), then GO. Clicks on bare desk are refused with a hint. The status line shows `Pick: …  ·  Place: …`. The unused Drop Bullseye row (numbered-slot drop spots) is hidden; the map's node clicks still set it. A far plate click may now be up to 25 cm beyond the part of the plate edge in view, because vial caps in front of the plate break up its outline; the spot is confirmed from the dots when the robot is close.
+- **Results (Webots).**
+  - **Vial 3 from the middle of the 4 × 3 grid, no place.** Picked and set back down upright: tilt 0.1–0.3°, max 2.9° on the way, neighbours untouched. This is the case that timed out in ALIGN before.
+  - **Open desk to the front row.** Vial 4 was picked and placed in front of dot 700 (tilt 0.1°).
+- **Still open: carrying out of a dense grid.**
+  - The grid columns are 25 cm apart and the robot is 21.4 cm wide, so there is no lane between them. The robot drives straight toward the chosen spot, the keep-out stops it at the grid, and it fails holding the vial upright ("something in front of the robot stops it short of the plate").
+  - An A* route around the mapped vials was tried and dropped. After a few turns the keep-out's uncertainty about vials out of view grew to 20–30°, so either no route was found or the turns were refused. It also broke the open-desk case.
+  - **Vial touch found and fixed.** In one of seven grid-to-plate runs the robot pushed vial 8 by 17 cm; it stayed upright.
+    - **Cause.** The keep-out ignores mapped vials behind the plate's front edge, because the plate's support rods look like vials and the chassis can't get under the plate. That edge came from the dark-outline finder, and some frames fooled it into an edge 30 cm or even 11 cm ahead (true: 85 / 62 cm). Two things did it: a line through the bottoms of black vial caps on the desk, and a dark desk's shading. Every estimate replaced the last one, so a single bad frame switched off the guard for every vial beyond it. Which frames came in decided the outcome, so it was intermittent.
+    - **Fix.** The keep-out's plate zone is now set only from two or more green front-row dots in view, which caps and shading can't fake. Dots are visible within about 50 cm, before the rods are close enough to matter. The dark-outline edge still guides the drive toward a far plate, but it can no longer switch off vial protection. The edge finder also ignores dark areas narrower than a quarter of the picture (vial caps), and needs its line to cover 40 % of its own span.
+    - **Tests.** Two regression tests in `tests/test_click_target.py`. In Webots, four runs drove straight at the grid and the keep-out stopped each one before it, with no vial event. Open-desk placing still works.
+- **Arm test updated.** `tools/sim/webots_arm_test.py` still placed with the old IK hover at 5 cm in, entered straight from the sideways carry pose, and tipped the vial about 10° while releasing it. It now uses the same upright descent as `do_place`: the base turns at carry height, then one upright move to the vertical reach. `scripts/dev/webots_check.sh`: 6/6 OK, placed 6.7 cm in, tilt 0.1°.
+
+### Round the vials to the plate, and one-bottle auto start (D46, 2026-12-22)
+
+- **Destination.** Two ways to choose it, both real destinations now: click the plate in the camera view, or click a front-row spot (nodes 700–714) on the workbench map. Other map nodes are refused with a reason: the arm cannot reach them. If the robot cannot stand in front of the chosen spot, it takes the nearest one it can and says so. Vials hidden behind others are not seen at first, so the spot can still change on the way.
+- **The way there** (`main/autonomy/desk_route.py`). Never between the vials (gaps 25 cm, robot 21.4 cm wide): back out, drive sideways in front of the vials, then straight up a free lane. **While all 12 vials stand on the desk only the four end spots 700, 701, 713 and 714 can be reached.**
+- **Auto start = one bottle** (`mission.bottles_per_run`, default 1). The robot chooses a front vial with a free way from the map, picks it, takes it round the others and finishes with COMPLETE. It no longer turns in circles to search, looks round at most once if it sees nothing, and does not pick at all when no plate spot is left. An unread number does not stop it ("number not read").
+- **Start with bottle numbers given** used the older search here; it uses the same routine since D47, below.
+- **Knowing where it is.** The pose is corrected in every settled frame from the plate's front-row dots, or from the mapped vials plus the plate's front edge. While holding a vial, turns came out about 7 % shorter in Webots (`drive.turn_carry_gain` 0.93, set in `main/hardware/webots.py`).
+- **Vial positions.** The detector's boxes end above the vial's base, which put vials 2.3 cm too far away (median of 189 sightings). `vial_keepout.box_bottom_frac` (0.05 in Webots, 0 = off on the real robot) brings that to 0.4 cm.
+- **Stopped in the lane.** The robot backs out and looks again, twice at most, then pauses holding the vial.
+- **Vial safety: two events while this was built.**
+  - **One touch** (vial 3, not moved) while the old search chased half-read labels close to the vials. The exact cause was not proven; that search is no longer used by auto start.
+  - **Two vials pushed** (7 and 11). A mistake in the test setup made every vial-map update crash, and the robot drove on with an empty map. The crash was in the test setup, but the project counted a frame as "map is fresh" before processing it. Now a frame counts only once it is on the map; otherwise the robot refuses to drive by itself and says why. Repeated with the same fault: it did not move.
+- **Results (Webots, final version).** 12 of 12 missions finished (2 clicked, 10 auto start; three simulators, four in a row each), no vial event, vials upright on the plate (tilt ≤ 0.3°). `scripts/dev/webots_check.sh`: 6/6 OK.
+- **Known limits.** The detector takes floor tiles beside the desk for objects. They are kept on the map when they could be a vial at the very edge, so the robot may stop for one.
+- **To measure on the real robot before using this:**
+  - The start position: `mission.desk.start_x_cm` and `start_to_row_cm`. The robot must start there, facing the plate.
+  - `drive.turn_carry_gain`, the turn rate, and `box_bottom_frac`.
+  - The plate's colour limits and the camera height, for the dots and the plate edge.
+
+### Start with bottle numbers uses the same routine (D47, 2026-12-22)
+
+- **What it does.** The robot stands in front of one reachable vial after the other, reads its label, and picks it only when the number is confirmed and wanted. It then carries it round the vials as in D46 and goes on with the next number. Unlike plain auto start it does not stop after one bottle.
+- **How a number is confirmed** (`main/vision/label_book.py`). The detector often draws one box round vials standing behind each other and then never reads the front one. So the front vial is cut out of the picture at its place on the map. The number counts only if:
+  - the robot faces the vial (within 7–8°). Turned 13–25° away, an 8 was read as 1;
+  - it shows from two distances. The robot steps nearer, up to four views (47 to 36.5 cm);
+  - it has a clear majority of the readings.
+- **When it cannot be fetched**, the run ends with FAILED and says why: not found (with the numbers it did read), other bottles in the way, label not readable, or the pick failed twice. What was placed before that is listed. Vials behind others stay out of reach until the front one is gone. If the gripper already holds another bottle, a start with numbers is refused.
+- **Number 12 could not be read at all before.** Labels are checked against the spot numbers of the workbench map, which has no spot 12, so 12 was refused and sometimes came out as 1. `vision.extra_vial_numbers` (default `[12]`) adds vial numbers that are no spot. **Add any other real vial number that is not a spot (13–20, for example).**
+- **Hidden vials are mapped too near.** The foot of a vial in the next row is hidden by the cap in front, which put it 9 cm behind instead of 25, and the front vial was passed over as shut in. The planner now ignores what stands straight behind (7 cm or more). The keep-out is unchanged and still checks every drive against it.
+- **Results (Webots).** Final version: 4 of 4 starts with numbers fetched exactly the bottles asked for (7 bottles, among them 8, 9, 10 and 12), a vial behind another (6) was refused with the reason, and one plain auto start finished. No vial event, vials upright (tilt ≤ 0.2°). Label measurements: 0 of 40 vials confirmed wrong at positions like those the robot reads from (9 stayed unread, measured with three views and before the fix for 12).
+- **Known limits.** A run for one number takes about 1.5 to 2.5 minutes, because the robot may have to read all four front vials first. Labels were measured only in Webots; repeat it with the real camera and labels before relying on it.
+
+### Back to the start after placing (D48, 2026-12-22)
+
+- **What it does.** After a vial is on the plate, the robot drives back to where it stood when the mission started, facing the same way. This holds for auto start, starts with bottle numbers (once, after the last one) and clicked tasks. It backs out of the lane, drives sideways in front of the vials and turns; never between them (`route_back` in `main/autonomy/desk_route.py`). The mission shows RETURN_HOME on the way and COMPLETE only when it is back. `mission.return_home_at_end` (default `true`) switches it off.
+- **It stays where it is** when nothing was put on the plate, when a vial is still in the gripper, or when a clicked object was only put down on the desk.
+- **If the way back is blocked**, the mission still ends as it would have, with the reason and a warning; the vial is delivered. A start very close to a vial is approached only as far as the free strip in front of the vials.
+- **A new clicked task during the drive back** starts at once and later returns to the first start position. STOP ends the drive where the robot is.
+- **World reset in Webots.** The robot now waits at its start, so a reset no longer showed in its position and it still took the plate's spots for full. The app now also checks whether the vials it placed are still there. **On the real robot it cannot know that you emptied the plate: restart the app after emptying it.**
+- **Results (Webots, final version).** 7 of 7 missions (3 auto, 2 clicked, 1 with numbers, 1 auto from a turned start) ended within 2.5 cm and 3° of the start, no vial event. The drive back takes about 25 s.
 
 ## Updating after lab measurements
 

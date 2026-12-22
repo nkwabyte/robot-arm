@@ -29,7 +29,7 @@ PLATE_TOP = 5.5               # cm above the desk
 ROBOT_FRONT = 10.7            # cm ahead of the chassis centre (bumper / outriggers)
 BASE_AXIS = 6.2               # cm ahead of the chassis centre
 DEBUG = "-v" in sys.argv
-PLACE_IN = 5.0               # cm: place target (fingertips) in from the plate front edge
+PLACE_IN = 6.5               # cm: nominal place point in from the plate front edge (sets the side offset only)
 LANE_X = 65.0                 # cm: drive lane right of the vial grid
 
 cfg = wb.apply_config(copy.deepcopy(load_config(None, {})))
@@ -170,11 +170,17 @@ check("carry: vial still held", v2["z_cm"] > 5.0 and v2["tilt_deg"] < 25,
       f"vial base {v2['z_cm']:.1f} cm, tilt {v2['tilt_deg']:.0f} deg after driving to ({pose()['x_cm']:.1f}, {pose()['y_cm']:.1f})")
 
 # --- place (as RobotController.do_place with a target point): PLACE_IN cm in from the plate edge
+# Since D44 the wristless arm sets a vial down only at its upright reach (forearm hanging straight down), after
+# turning the base at carry height, then one straight move down: every upright pose has elbow = shoulder - 20, so
+# the move stays upright. This test still used the old IK hover at a fixed 5 cm in, entered straight from the
+# sideways carry pose, and tipped the vial ~10 deg while releasing it (2026-12-21).
 _, ry_plate = target_in_robot_frame(LANE_X, PLATE_EDGE_Y)
-px, py = target_in_robot_frame(LANE_X, PLATE_EDGE_Y + PLACE_IN)
 zp = ik.k["grasp_z_cm"] + ik.k.get("place_z_cm", 0.0) + 0.5
-hover = ik.inverse(px, py, zp + dz, arm.gripper_closed)
+px, _ = target_in_robot_frame(LANE_X, PLATE_EDGE_Y + PLACE_IN)
+py = math.sqrt(max(0.0, ik.vertical_reach(zp) ** 2 - px * px))
 reach = ik.inverse(px, py, zp, arm.gripper_closed)
+carry = dict(zip(("base", "shoulder", "elbow", "gripper"), cfg["arm"]["poses"]["carry"]))
+hover = dict(reach, shoulder=carry["shoulder"], elbow=carry["elbow"])
 print(f"   plate edge {ry_plate:.1f} cm ahead of the base axis; place hover {hover}, reach {reach}")
 arm.move_to(hover)
 arm.move_to(reach)

@@ -120,7 +120,7 @@ function render() {
     }
   });
   const manual = s.mode === "manual" && !s.estop;
-  $$("[data-pose],[data-arm],#scan").forEach((x) => (x.disabled = !manual));
+  $$("[data-pose],[data-arm],#scan,#forgetVials").forEach((x) => (x.disabled = !manual));
   $$("#sliders input").forEach((x) => (x.disabled = !manual));
 
   // Object registry & simulation-only floor-map overlay switches
@@ -192,9 +192,9 @@ function render() {
     const p = s.click.pick;
     const q = s.click.place;
     const parts = [];
-    if (p) parts.push("target: " + (p.kind === "bottle" ? "vial " + (p.number ?? "?") : "object") + (p.lost ? " (searching)" : ""));
-    if (q) parts.push("place: " + (q.kind === "slot" ? "slot " + (q.number ?? "?") : "floor " + q.world.join(", ")));
-    if (parts.length) $("#clickMsg").textContent = parts.join(" · ") + (s.mission.running ? "" : " -> GO");
+    parts.push(p ? "Pick: " + (p.kind === "bottle" ? "vial " + (p.number ?? "(number not read yet)") : "object") : "Pick: click a vial");
+    parts.push(q ? "Place: plate front row" + (q.estimated ? " (spot chosen when close)" : "") : "Place: click the plate (or none = set it back down here)");
+    $("#clickMsg").textContent = parts.join(" · ") + (p && !s.mission.running ? " -> GO" : "");
   }
 }
 

@@ -5,6 +5,7 @@ import time
 
 from .autonomy.commands import parse_command
 from .autonomy.controller import RobotController
+from .autonomy.desk_route import DeskRoute
 from .autonomy.local_llm import LocalReasoner
 from .autonomy.mission import Mission
 from .autonomy.navigation import Navigator
@@ -19,8 +20,12 @@ from .hardware.rgb_light import StatusLight
 from .hardware.serial_link import ArduinoLink, LinkError
 from .interface.speech import Speaker, SpeechListener
 from .vision import CameraManager, VisionSystem, VisionWorker
+from .vision.label_book import facing, read_votes
+from .vision.plate_row import plate_edge, refine_edge
 from .vision.targeting import ClickTargeting
 from .vision.workbench import WorkbenchOverlay
+
+WEBOTS_START_Y = 45.0                                        # workbench.wbt: the robot starts at (0, 45) cm, facing +y
 
 
 class Robot:
@@ -120,13 +125,23 @@ class Robot:
             self.feed.post_annotate = self._annotate_workbench
             if not self.simulated:
                 self.vision.workbench = self.workbench      # vial mode: slots come from the map registration
-        self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame))
+        self.desk = None
+        if not self.simulated and (cfg["mission"].get("desk") or {}).get("enabled", True):
+            self.desk = DeskRoute(cfg)                       # start pose + workbench map -> odometry (D46)
+            self.ctrl.keepout.off_desk, self.ctrl.keepout.is_rod = self.desk.off_desk, self.desk.is_rod
+        self.targeting.desk, self.targeting.keepout = self.desk, self.ctrl.keepout
+        self.feed.on_obs.append(self._relocalize)            # first: the others use the corrected pose
+        self.feed.on_obs.append(lambda obs: self.targeting.update(obs, self.feed.frame, self._frame_settled(obs)))
         self.feed.on_obs.append(self._keepout_observe)
+        self.feed.on_obs.append(self._read_labels)
         if "wrist" in (getattr(camera, "sources", None) or {}):
             self.ctrl.grab_wrist = self._grab_wrist
         self.mission = Mission(cfg, self.ctrl, self.feed, self.memory, self.registry, self.nav)
         self.mission.targeting = self.targeting
         self.mission.workbench = self.workbench
+        self.mission.can_read_labels = self.vision.vial is not None
+        self.mission.desk, self.mission.before_start = self.desk, self.sync_start_pose
+        self.sync_start_pose(always=True)
         self.mission.camera = self.camera
         self.ctrl.mission = self.mission
         self.llm = LocalReasoner(cfg)
@@ -308,12 +323,99 @@ class Robot:
         snap["history"] = self.memory.history(5)
         return snap
 
-    def _keepout_observe(self, obs):
-        """Front-camera vials -> the controller's vial keep-out map. Frames taken while the wheels turn are
-        skipped: the odometry pose is only updated when a drive pulse ends."""
+    def _frame_settled(self, obs):
+        """Can this front-camera frame be paired with the odometry pose? Not while the wheels turn (the pose is only
+        updated when a drive pulse ends) and not while the arm moves (the swinging fingers and a lifted vial look
+        like vials on the desk). Used by the vial keep-out map and to refine click targets: mid-drive frames made a
+        click target creep toward the robot and the pick missed (Webots, 2026-12-21)."""
         if obs.get("camera", "front") != "front" or self.ctrl.moving or time.time() - self.ctrl.last_motion_end < 0.4:
+            return False
+        ts = float(obs.get("timestamp", time.time()))
+        if ts < self.ctrl.last_motion_end + 0.25:
+            return False                            # captured before the robot had settled (stale pose)
+        return ts >= getattr(self.ctrl.arm, "last_move_t", 0.0) + 1.0   # the servos settle within ~1 s
+
+    def _relocalize(self, obs):
+        if not self._frame_settled(obs):
             return
-        self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
+        ko = self.ctrl.keepout
+        p = edge = None
+        if self.desk is not None and self.feed.frame is not None and self.targeting.p2w is not None:
+            plate = self.targeting.plate
+            plate.p2w = self.targeting.p2w
+            ahead = ko.c["base_axis_ahead_cm"]
+            if ko.moved_t > ko.fix_t and abs((self.nav.pose()[2] + 180.0) % 360.0 - 180.0) < 30.0:
+                found = plate_edge(plate, self.feed.frame)
+                edge = self.desk.pose_from_edge(refine_edge(plate, self.feed.frame, found), ahead)
+        # the dots first (they fix the position to < 1 cm), else the vials and the plate's edge
+        if self.desk is not None and self.feed.frame is not None and self.targeting.p2w is not None \
+                and self.nav.pose()[1] > self.desk.row_y - 70.0:
+            dots = [(s["xy"][0], s["xy"][1] + ahead) for s in plate.first_row(self.feed.frame)]
+            p = ko.relocalize_plate(dots, self.nav.pose(), list(self.desk.spots.values()),
+                                    [self.desk.spots[n] for n in self.desk.filled], self.ctrl.holding is not None)
+        if p is None:
+            p = ko.relocalize(obs, self.nav.pose(), self.targeting.p2w, edge)
+        if p is not None:
+            self.nav.set_pose(*p)
+
+    def sync_start_pose(self, always=False):
+        """Webots only: the world was reset or the robot was put somewhere else (its true pose is far from the
+        odometry): take the new place over, as an operator sets it on the real robot with "set home". Small
+        differences are left alone, so normal odometry drift still shows in the simulation."""
+        if not self.webots or self.desk is None or not hasattr(self.arm.pca, "pose"):
+            return
+        p = self.arm.pca.pose()
+        if not p:
+            return
+        if self.mission.state not in ("IDLE", "COMPLETE", "FAILED"):
+            return
+        x, y, h = p["x_cm"] - self.desk.c["start_x_cm"], p["y_cm"] - WEBOTS_START_Y, p["heading_deg"] % 360.0
+        ox, oy, oh = self.nav.pose()
+        # Vials it put on the plate that are gone: the world was reset. The robot itself then hardly moved - it waits at
+        # its start anyway (D48) - and went on taking those spots for full and the desk's gaps for free.
+        filled, there = self.desk.filled, self.arm.pca.vials() if self.desk.filled and hasattr(self.arm.pca, "vials") else None
+        if there is not None:
+            at = [(vx - self.desk.c["start_x_cm"], vy - WEBOTS_START_Y) for vx, vy in there]
+            filled = {n for n in filled if any(math.hypot(vx - self.desk.spots[n][0], vy - self.desk.spots[n][1]) < 7.0
+                                               for vx, vy in at)}
+        reset = filled != self.desk.filled
+        if always or reset or math.hypot(x - ox, y - oy) > 30.0 or abs((h - oh + 180.0) % 360.0 - 180.0) > 25.0:
+            self.nav.set_pose(x, y, h)
+            self.ctrl.keepout.clear()
+            self.desk.filled = filled if there is not None else set()
+            self.targeting.clear()
+            if not always:
+                self.ctrl.say(f"{'Vials were taken off the plate' if reset else 'The robot was moved'} in the simulation: "
+                              "position taken over, vial map cleared", "warn")
+
+    def _read_labels(self, obs):
+        """A mission for certain bottle numbers is looking for them: read the labels at the vials' known places."""
+        m, det, p2w = self.mission, self.vision.vial, self.targeting.p2w
+        if not m.wants_labels() or det is None or p2w is None or not self._frame_settled(obs):
+            return
+        ko, pose, v = self.ctrl.keepout, self.nav.pose(), self.cfg["vision"]
+        far = ko.f_px * float(v.get("bottle_digit_cm", 0.9)) / float(v.get("min_digit_px", 12))
+        spots = []
+        for xy in ko.confirmed(5):
+            q = ko.picture_of(xy, pose, p2w)
+            if q is not None and q[1] <= far and facing(pose, xy) and not m.labels.looked(xy, pose):
+                spots.append((q[1], xy, q[0]))
+        boxes = [b["box"] for b in list(obs.get("bottles", [])) + list(obs.get("ood", [])) if b.get("box")]
+        for _, xy, spot in sorted(spots)[:2]:
+            m.labels.add(xy, read_votes(det.reader.read_vial, det.min_conf, self.feed.frame, spot, boxes), pose)
+
+    def _keepout_observe(self, obs):
+        """Front-camera vials -> the controller's vial keep-out map (settled frames only, see _frame_settled)."""
+        if not self._frame_settled(obs):
+            return
+        try:
+            self.ctrl.keepout.observe(obs, self.nav.pose(), self.targeting.p2w)
+            self._map_error = None
+        except Exception as exc:                         # AUTO pulses are refused now (no fresh map): say why
+            if getattr(self, "_map_error", None) != repr(exc):
+                self._map_error = repr(exc)
+                self.ctrl.say(f"The vial map cannot be updated ({exc!r}) - the robot will not drive by itself", "error")
+            raise
 
     def _grab_wrist(self, timeout=3.0):
         """A wrist-camera frame captured after this call (the second fresh one, so no buffered frame)."""

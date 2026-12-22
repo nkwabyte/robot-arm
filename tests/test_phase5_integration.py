@@ -94,10 +94,12 @@ def test_controller_ik_pick_and_place_with_fallback():
     try:
         assert robot.ctrl.request({"type": "mode", "mode": "manual"}, "cli")["ok"]
         # Reachable point in robot frame -> uses IK
-        r_pick = robot.ctrl.request({"type": "pick", "number": 1, "target_xy": [0.0, 20.0]}, "manual")
+        # short arm, no wrist (D43): upright only where the forearm hangs straight down (13.4 cm on the desk,
+        # 12.5 cm on the plate) - farther out the pick / place is refused (test_vial_safety)
+        r_pick = robot.ctrl.request({"type": "pick", "number": 1, "target_xy": [0.0, 13.4]}, "manual")
         assert r_pick["ok"] and robot.ctrl.holding == 1
 
-        r_place = robot.ctrl.request({"type": "drop", "platform": 1, "target_xy": [2.0, 21.0]}, "manual")
+        r_place = robot.ctrl.request({"type": "drop", "platform": 1, "target_xy": [0.0, 12.5]}, "manual")
         assert r_place["ok"] and robot.ctrl.holding is None
 
         # Unreachable point -> falls back cleanly to calibrated poses
@@ -128,7 +130,9 @@ def test_mission_dual_camera_state_gating():
         robot.mission._set("TRANSPORT", "carry")
         robot.mission._set("DROP", "place")
         robot.mission._set("VERIFY", "check")
-        assert spy.calls == ["front", "wrist", "wrist", "front", "wrist", "wrist"]
+        # every state keeps the front camera: they all drive, and every AUTO pulse waits for fresh front-camera
+        # frames for the vial keep-out map; the grasp check grabs its own wrist frames (App._grab_wrist)
+        assert spy.calls == ["front"] * 6
     finally:
         robot.shutdown()
 

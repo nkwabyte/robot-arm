@@ -217,7 +217,7 @@ PROTO FefRobot [
         ] }
                     Camera { translation 0.074 0 -0.02851 rotation 0 1 0 1.5708 name "cam wrist" width 640 height 480 fieldOfView 1.0472 near 0.01 }
                     SliderJoint {
-                      jointParameters JointParameters { axis 0 -1 0 minStop 0 maxStop 0.012 dampingConstant 2 }
+                      jointParameters JointParameters { axis 0 -1 0 minStop -0.001 maxStop 0.013 dampingConstant 2 }
                       device [
                         LinearMotor { name "jaw L" maxVelocity 0.03 maxForce 8 minPosition 0 maxPosition 0.012 }
                         PositionSensor { name "jaw L sensor" }
@@ -236,7 +236,7 @@ PROTO FefRobot [
                       }
                     }
                     SliderJoint {
-                      jointParameters JointParameters { axis 0 1 0 minStop 0 maxStop 0.012 dampingConstant 2 }
+                      jointParameters JointParameters { axis 0 1 0 minStop -0.001 maxStop 0.013 dampingConstant 2 }
                       device [
                         LinearMotor { name "jaw R" maxVelocity 0.03 maxForce 8 minPosition 0 maxPosition 0.012 }
                         PositionSensor { name "jaw R sensor" }

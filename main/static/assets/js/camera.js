@@ -25,7 +25,7 @@ export function camRect() {
 
 export function setTargetSpot(tid) {
   act("/api/workbench", { target_id: tid }).then((r) => {
-    if (r && r.ok) toast(tid == null ? "Drop target cleared" : `Drop bullseye -> #${tid}`, "ok");
+    if (r && r.ok) toast(tid == null ? "Drop target cleared" : r.reason || `Place: front-row spot ${tid}`, "ok");
   });
 }
 
@@ -56,18 +56,6 @@ export function stopCalib() {
   drawClick();
 }
 
-export function setSel(stage) {
-  if (state.calibMode) stopCalib();
-  state.selStage = stage;
-  const c = $("#camBox");
-  c.classList.toggle("cam-selecting", !!stage);
-  c.classList.toggle("cam-selecting-place", stage === "place");
-  $("#selPick").classList.toggle("border-[#f2a516]", stage === "pick");
-  $("#selPlace").classList.toggle("border-[#22c3c9]", stage === "place");
-  if (stage) {
-    $("#clickMsg").textContent = stage === "pick" ? "Click the object to pick up…" : "Click a slot or a spot on the floor…";
-  }
-}
 
 export function drawClick() {
   const c = $("#camOv");
@@ -180,8 +168,6 @@ export function initCamera() {
   };
   $("#calibCancel").onclick = stopCalib;
 
-  $("#selPick").onclick = () => setSel(state.selStage === "pick" ? null : "pick");
-  $("#selPlace").onclick = () => setSel(state.selStage === "place" ? null : "place");
   $("#camBox").addEventListener("click", (e) => {
     const r = camRect();
     const x = (e.clientX - r.x) / r.s;
@@ -209,11 +195,11 @@ export function initCamera() {
       return;
     }
 
-    if (!state.selStage) return;
-    const stage = state.selStage;
-    setSel(null);
-    api("/api/click", { stage, x, y }).then((res) => {
-      $("#clickMsg").textContent = (res.ok ? "OK: " : "WARN: ") + (res.reason || "");
+    // one click flow: the robot decides from what is under the click - a vial is the object to pick up, the
+    // plate is the place (snapped to the nearest front-row spot). Nothing moves until GO.
+    api("/api/click", { stage: "auto", x, y }).then((res) => {
+      $("#clickMsg").textContent = (res.ok ? "" : "Not selected: ") + (res.reason || "");
+      if (!res.ok) toast(res.reason || "click not used", "warn");
     });
   });
 
@@ -222,7 +208,6 @@ export function initCamera() {
       $("#clickMsg").textContent = (r.ok ? "OK: " : "WARN: ") + r.reason;
     });
   $("#clickClear").onclick = () => {
-    setSel(null);
     api("/api/click", { clear: "all" }).then((r) => {
       $("#clickMsg").textContent = r.reason;
     });

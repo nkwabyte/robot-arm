@@ -10,7 +10,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .printed_digits import extract_label_crop
+from .printed_digits import read_vial_crops
 
 CTC_CHARS = ["<blank>"] + [str(d) for d in range(10)]
 
@@ -115,20 +115,7 @@ class SeqLabelOCR:
         return num, round(conf, 3)
 
     def read_vial(self, vial_bgr: np.ndarray, valid_ids=None) -> tuple[int | None, float]:
-        if vial_bgr is None or vial_bgr.size == 0:
-            return None, 0.0
-        crop = extract_label_crop(vial_bgr)
-        num, conf = self.read_label(crop, valid_ids=valid_ids)
-        if num is not None:
-            return num, conf
-        H, W = vial_bgr.shape[:2]
-        if H > 1.25 * W:
-            for y0f, y1f in ((0.44, 0.78), (0.28, 0.64)):
-                sub = vial_bgr[int(H * y0f):int(H * y1f), int(W * 0.16):int(W * 0.84)]
-                num, conf = self.read_label(sub, valid_ids=valid_ids)
-                if num is not None:
-                    return num, conf
-        return None, 0.0
+        return read_vial_crops(self.read_label, vial_bgr, valid_ids)
 
 
 class CompositeDigitReader:
@@ -187,4 +174,5 @@ class CompositeDigitReader:
         return self._run("read_label", label_bgr, valid_ids=valid_ids)
 
     def read_vial(self, vial_bgr: np.ndarray, valid_ids=None) -> tuple[int | None, float]:
-        return self._run("read_vial", vial_bgr, valid_ids=valid_ids)
+        # the crop agreement rule runs once on the combined reads, not separately inside each model
+        return read_vial_crops(self.read_label, vial_bgr, valid_ids)

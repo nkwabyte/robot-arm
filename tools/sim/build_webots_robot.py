@@ -40,7 +40,9 @@ MASS_G = {
 WHEEL_R, WHEEL_W = 0.0325, 0.026
 TT_MAX_VEL, TT_MAX_TORQUE = 21.0, 0.15          # TT 1:48: ~200 rpm; 0.15 N·m (not the 0.08 stall): at 0.08 the skid-steer scrub stalls turns at ~50 deg/s
 SERVO_MAX_VEL, SERVO_MAX_TORQUE = 6.2, 1.0      # MG996R: 0.17 s/60°, ~10 kg·cm
-JAW_TRAVEL, JAW_FORCE, JAW_MASS = 0.012, 8.0, 0.04   # each jaw slides in up to 12 mm (40 -> 16 mm gap)
+JAW_TRAVEL, JAW_FORCE, JAW_MASS = 0.012, 8.0, 0.04
+STOP_MARGIN = 0.001   # jaw stops 1 mm past the motor range: a motor held against its own stop made ODE kick the jaw
+                      # off it every ~2 s (D42)   # each jaw slides in up to 12 mm (40 -> 16 mm gap)
 FRONT_CAM_MM, FRONT_CAM_TILT_DEG = (99.0, 0.0, 132.0), 20.0   # ASSUMED mount: front edge of deck 2, tilted down
 
 APPEAR = {
@@ -239,7 +241,7 @@ def main():
         ax = "0 -1 0" if side == "L" else "0 1 0"
         c = [(a + b) / 2 for a, b in zip(p["min"], p["max"])]          # jaw frame at the jaw's own centre
         return f"""                    SliderJoint {{
-                      jointParameters JointParameters {{ axis {ax} minStop 0 maxStop {f(JAW_TRAVEL)} dampingConstant 2 }}
+                      jointParameters JointParameters {{ axis {ax} minStop {f(-STOP_MARGIN)} maxStop {f(JAW_TRAVEL + STOP_MARGIN)} dampingConstant 2 }}
                       device [
                         LinearMotor {{ name "jaw {side}" maxVelocity 0.03 maxForce {f(JAW_FORCE)} minPosition 0 maxPosition {f(JAW_TRAVEL)} }}
                         PositionSensor {{ name "jaw {side} sensor" }}

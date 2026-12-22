@@ -155,7 +155,7 @@ function initJoystick() {
   }
 
   const send = () => {
-    if (J.on) api("/api/joystick", { x: J.x, y: J.y });
+    if (J.on) api("/api/joystick", { x: J.x, y: J.y }).then(driveRefused);
   };
   const down = (e) => {
     e.preventDefault();
@@ -191,6 +191,17 @@ function initJoystick() {
   new ResizeObserver(size).observe(c);
 }
 
+// Held drive controls repeat every ~220 ms: show why a pulse was refused (vial keep-out, table edge, AUTO mode...),
+// once per reason every 2 s, instead of the robot silently not moving. "busy" is only an overlapping repeat.
+let lastRefusal = { reason: "", t: 0 };
+function driveRefused(r) {
+  if (!r || r.ok !== false || !r.reason || r.reason === "busy") return;
+  const now = performance.now();
+  if (r.reason === lastRefusal.reason && now - lastRefusal.t < 2000) return;
+  lastRefusal = { reason: r.reason, t: now };
+  toast(r.reason, "warn");
+}
+
 function initWasd() {
   let wasdOn = false;
   let wasdTimer = null;
@@ -220,7 +231,7 @@ function initWasd() {
   function pulseWasd() {
     const first = [...keysDown].map((k) => KEY_MAP[k]).find(Boolean);
     if (first && state.S && state.S.mode === "manual" && !state.S.estop) {
-      api("/api/manual", { cmd: first });
+      api("/api/manual", { cmd: first }).then(driveRefused);
     }
   }
   document.addEventListener("keydown", (e) => {
@@ -264,6 +275,10 @@ export function initControls() {
   $$("[data-arm]").forEach((b) => (b.onclick = () => act("/api/manual", { cmd: b.dataset.arm })));
   $("#scan").onclick = () => act("/api/manual", { cmd: "scan" });
   $("#stopBtn").onclick = () => api("/api/manual", { cmd: "stop" });
+  $("#forgetVials").onclick = () => {
+    if (!confirm("Forget the vials the front camera cannot see now?\n\nOnly do this if you can see those vials are clear of the robot. Vials in view still block.")) return;
+    act("/api/vials/forget", {}).then((r) => r && r.ok && toast(r.reason, "ok"));
+  };
   $("#setHome").onclick = () => act("/api/home/set", {}).then((r) => r && r.ok && toast("Home origin updated", "ok"));
 
   renderQuickTargetPills();

@@ -43,6 +43,7 @@
     "pulse_ms": 250,
     "max_pulse_ms": 1500,
     "turn_deg_per_s": 85.0,
+    "turn_ramp_ms": 80.0,
     "forward_cm_per_s": 14.0
   },
   "motors": {
@@ -72,7 +73,9 @@
       "rear_cm": 10.7,
       "base_axis_ahead_cm": 6.2,
       "overrun_cm": 1.5,
-      "overrun_deg": 5.0
+      "overrun_deg": 5.0,
+      "turn_drift_cm": 4.0,
+      "map_fresh_s": 2.5
     }
   },
   "pca9685": {
@@ -115,7 +118,7 @@
         60
       ],
       "carry": [
-        90,
+        150,
         50,
         30,
         100
@@ -285,7 +288,7 @@
     "lost_check": true,
     "lost_min_range_cm": 25.0,
     "nav_error_pulses": 4,
-    "return_home_at_end": false,
+    "return_home_at_end": true,
     "home_tolerance_cm": 10.0,
     "obstacle_scan_deg": 45
   },

@@ -16,7 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..core.settings import ROOT
+from ..core.settings import ROOT, turn_deg
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.data.generate_dataset import BottleFactory, composite  # noqa: E402
@@ -94,6 +94,7 @@ class SimWorld:
         self._sprites = {}
         self.reach_cm = float(cfg["mission"]["pick_distance_cm"])
         self.fwd_cm_s, self.turn_deg_s = cfg["drive"]["forward_cm_per_s"], cfg["drive"]["turn_deg_per_s"]
+        self.drive_cfg = cfg["drive"]
 
     # ------------------------------------------------------------------ layout
     def _layout(self, numbers):
@@ -165,6 +166,8 @@ class SimWorld:
         with self.lock:
             lin = (left + right) / 2.0 / speed_ref * self.fwd_cm_s * float(self.rng.normal(1.0, 0.04))
             ang = (left - right) / 2.0 / turn_ref * self.turn_deg_s * float(self.rng.normal(1.0, 0.06))
+            if ms > 0 and left != right:          # same start-up loss as the app's turn model (drive.turn_ramp_ms)
+                ang *= turn_deg(self.drive_cfg, ms) / (self.turn_deg_s * ms / 1000.0)
             t = 0.0
             while t < ms / 1000.0 - 1e-9:
                 dt = min(0.02, ms / 1000.0 - t)

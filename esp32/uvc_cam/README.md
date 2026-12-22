@@ -18,16 +18,30 @@ Built on Espressif's `usb_webcam` example (esp-iot-solution, Apache-2.0) with th
 - Logs to the UART ("COM") port at 115200 baud: pin map found, sensor name, stream opened/closed, and a
   health line every 10 s.
 
-## The two USB-C ports
+## Robot boards
+
+| Role | Original plan (D18) | Now (D49, 2026-12-22) |
+|---|---|---|
+| Front camera | GOOUUU ESP32-S3-CAM V1.5 (OV5640) | Unchanged |
+| Wrist camera | Second GOOUUU ESP32-S3-CAM V1.5 (OV5640) | **Substituted with the small Heemol ESP32-S3-CAM**, marked `ESP32CAM_V1.2 (303ESPCAM01)` |
+| Spare | Heemol ESP32-S3-CAM | Second GOOUUU ESP32-S3-CAM V1.5 |
+
+D18 ruled the Heemol board out because native USB is missing from its header pins. The board has its own USB-C
+socket marked **USB OTG**, though, and it streamed 640×480 with this firmware on 2026-12-22.
+
+The antenna is not needed: this firmware does not use Wi-Fi.
+
+## The USB-C ports
+
+The GOOUUU boards have two:
 
 | Port | Chip | Use |
 |---|---|---|
 | **COM** / UART (CH343/CH340) | USB-serial bridge | Flashing and the log |
 | **USB** / OTG (native GPIO19/20) | ESP32-S3 USB | The webcam - **this one goes to the Pi** |
 
-Robot boards: the two **GOOUUU ESP32-S3-CAM V1.5** (OV5640). The small Heemol ESP32-S3-CAM (ESP32-CAM size) has
-no native USB on its pins, so it cannot run this firmware as a webcam (docs/HARDWARE_BUILD.md D18).
-The antenna is not needed: this firmware does not use Wi-Fi.
+The small Heemol board has only one, **USB OTG** (native USB). It goes to the Pi, and there is no USB-serial chip:
+the log comes out of the `U0T` header pin (115200 baud, needs a 3.3 V USB-serial adapter).
 
 ## Build
 
@@ -47,12 +61,17 @@ The first build downloads the two components from the ESP Component Registry int
 
 ## Flash
 
-Connect the **COM** port. If the board does not enter download mode by itself, hold **BOOT**, tap **RST**,
+**GOOUUU:** connect the **COM** port. If the board does not enter download mode by itself, hold **BOOT**, tap **RST**,
 release **BOOT**.
 
 ```bash
 cd esp32/uvc_cam && idf.py -p /dev/cu.usbserial-XXXX flash monitor
 ```
+
+**Heemol (small board):** connect its **USB OTG** port. With its factory firmware it shows up as
+`/dev/cu.usbmodemXXXX` and can be flashed directly. Once this webcam firmware is running that serial port is gone,
+and the board has an **RST** button but no visible BOOT button. To flash it again, connect header pin `IO0` to `GND`,
+tap **RST**, remove the connection, then flash (standard ESP32-S3 download mode, not yet tried on this board).
 
 Without ESP-IDF, `esptool.py` with the files in `build/` works too
 (`build/flash_args` lists the offsets: bootloader `0x0`, partition table `0x8000`, app `0x10000`).

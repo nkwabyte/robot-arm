@@ -134,6 +134,12 @@ def create_app(robot):
             return jsonify(robot.ctrl.request(a, "web"))
         return jsonify(ok=False, reason="unknown manual command"), 400
 
+    @app.post("/api/vials/forget")
+    def forget_vials():
+        """MANUAL only: drop remembered vials the front camera cannot see now (they keep growing more uncertain and
+        end up blocking every drive). Vials in view still block."""
+        return jsonify(robot.ctrl.request({"type": "forget_vials"}, "web"))
+
     @app.post("/api/joystick")
     def joystick():
         """x, y in [-1, 1] from the on-screen joystick. One short validated pulse per call; the page repeats the call
@@ -185,6 +191,7 @@ def create_app(robot):
             x, y = float(body.get("x")), float(body.get("y"))
         except (TypeError, ValueError):
             return jsonify(ok=False, reason="x and y must be numbers"), 400
+        robot.sync_start_pose()
         r = robot.targeting.select(str(body.get("stage")), x, y, robot.feed.obs, robot.feed.frame)
         robot.ctrl.say(r["reason"], "info" if r["ok"] else "warn")
         return jsonify(r)
@@ -226,7 +233,25 @@ def create_app(robot):
             robot.workbench_overlay_on = bool(body["overlay"])
         if "target_id" in body:
             tid = body["target_id"]
-            robot.workbench_target = int(tid) if tid is not None else None
+            if tid is None:
+                robot.workbench_target = None
+                robot.targeting.clear("place")
+            else:
+                # a node of the map is a real destination (D46), not only a marker drawn on the picture
+                try:
+                    tid = int(tid)
+                except (TypeError, ValueError):
+                    return jsonify(ok=False, reason="target_id must be a node number"), 400
+                if robot.desk is None:                       # built-in simulator: only a marker on the picture
+                    r = {"ok": True, "reason": f"marker on node {tid}", "node": tid}
+                else:
+                    robot.sync_start_pose()
+                    r = robot.targeting.select_node(tid)
+                    robot.ctrl.say(r["reason"], "info" if r["ok"] else "warn")
+                if not r["ok"]:
+                    return jsonify(r)
+                robot.workbench_target = r["node"]
+                return jsonify(ok=True, reason=r["reason"], node=r["node"], workbench=robot.state()["workbench"])
         if "camera" in body:
             cam_req = str(body["camera"])
             if cam_req not in ("front", "wrist"):

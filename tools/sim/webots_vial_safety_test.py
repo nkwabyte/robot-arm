@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from main.core.settings import load_config, prox_mask  # noqa: E402
 from main.hardware import webots as wb  # noqa: E402
-from main.hardware.arm import ArmController  # noqa: E402
+from main.hardware.arm import JOINTS, ArmController  # noqa: E402
 from main.hardware.ik import ArmIK  # noqa: E402
 from main.hardware.serial_link import ArduinoLink  # noqa: E402
 
@@ -99,8 +99,8 @@ if "grasp" in which:
     print("--- grasp with the vial off the IK target (lateral = sideways, range = along the arm)")
     p = q("POSE?")
     bx, by = p["x_cm"], p["y_cm"] + BASE_AXIS
-    reach_y = ik.k["shoulder_fwd_cm"] + (ik.k["upper_arm_cm"] ** 2 - (ik.k["grasp_z_cm"] - ik.k["base_height_cm"]
-                                                                      + ik.k["forearm_cm"]) ** 2) ** 0.5
+    reach_y = ik.vertical_reach(ik.k["grasp_z_cm"]) or ik.forward(dict(zip(
+        JOINTS, cfg["arm"]["poses"]["pick_reach"])))[1]
     z, dz = ik.k["grasp_z_cm"], ik.k["approach_dz_cm"]
     hover = ik.inverse(0, reach_y, z + dz, arm.gripper_open)
     reach = ik.inverse(0, reach_y, z, arm.gripper_open)

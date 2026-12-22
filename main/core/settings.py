@@ -40,7 +40,9 @@ DEFAULTS = {
         "max_speed": 200,             # hard cap enforced by the safety validator
         "pulse_ms": 250,              # duration of one manual/auto movement pulse
         "max_pulse_ms": 1500,
-        "turn_deg_per_s": 85.0,       # measured pivot rate at turn_speed (calibrate!)
+        "turn_deg_per_s": 85.0,       # measured: degrees turned by a 1.0 s pulse at turn_speed (calibrate!)
+        "turn_carry_gain": 1.0,       # turn with a vial in the carry pose / turn with an empty gripper, same pulse (measure!)
+        "turn_ramp_ms": 0.0,          # start-up loss: a pulse of ms turns turn_deg_per_s * (ms - ramp) / (1000 - ramp)
         "forward_cm_per_s": 14.0,     # measured speed at `speed` (calibrate!)
     },
     "safety": {
@@ -129,8 +131,11 @@ DEFAULTS = {
         "valid_slots": None,           # e.g. [1, 2, 3, 4, 5, 6, 7]
         "bottle_digit_cm": 0.9,        # height of the written number on a bottle label (measure yours)
         "slot_digit_cm": 4.0,          # height of the red number on the platform (measure yours)
+        "extra_vial_numbers": [12],      # labels are checked against the workbench map's spot numbers (1-11, 21-31,
+                                         # 100-714); vial numbers that are no spot go here, else 12 reads as "1" (D47)
         "min_digit_px": 12,            # smaller numbers are not read (too few pixels)...
         "min_detect_px": 6,            # ...but a pen mark on a white label this size still counts as "bottle seen"
+        "max_box_height_ratio": 1.55,  # vial box taller than this x one vial at its floor distance = two vials: not read
         "hand_min_conf": 0.55,
         # ByteTrack + read-once: a number is read only for tracks whose number is not confirmed yet
         "number_audit_every": 10,      # re-check a confirmed bottle number every N frames of that track
@@ -149,9 +154,14 @@ DEFAULTS = {
         "marker_order": "ascending_left_to_right",   # slot numbers grow to the right (or None to disable inference)
         "slot_pitch_cm": 10.0,           # centre-to-centre spacing of the platform slots (measure yours)
         "platform_read_range_cm": 55.0,  # approach the platform to this range before choosing a slot
+        "place_on": "first_row",         # short arm (D43): vials go side by side on the raised plate's front row
+                                         # (plate_row.py; needs the floor calibration), "slots" = numbered slots
+        "click_refine_cm": 6.0,          # click targets / front-row spots: a sighting this near updates the point
         "allow_unlabeled_approach": True,    # drive toward a visible cap to read its number
         "read_range_cm": 25.0,           # distance at which the label is read
         "blind_range_cm": 28.0,          # below this the bottle may be out of frame: finish with ultrasonic
+        "post_pick_back_cm": 25.0,       # back away from the vial rows after a pick, before searching for the slot
+        "blind_lateral_cm": 2.0,         # final approach below the camera view: max sideways offset (grasp check fixes it)
         "verify_pick_by_vision": False,  # after lifting, check the bottle left its spot (needs calibration)
         "frame_max_age_s": 0.6,
         "align_band_cm": 8.0,            # ALIGN state (short pulses, tighter centring) within this of pick distance
@@ -159,7 +169,7 @@ DEFAULTS = {
         "lost_check": True,              # stop if the carried bottle is seen standing on the floor
         "lost_min_range_cm": 25.0,
         "nav_error_pulses": 4,           # this many failed drive pulses in a row = navigation error -> pause
-        "return_home_at_end": False,     # drive back to the start pose after COMPLETE
+        "return_home_at_end": True,      # after placing on the plate: drive back to where the mission started (D48)
         "home_tolerance_cm": 10.0,
         "obstacle_scan_deg": 45,         # sweep +-this after an obstacle stop to map its width for A*
     },
@@ -203,6 +213,20 @@ DEFAULTS = {
     "llm": {"ollama_enabled": False, "ollama_url": "http://127.0.0.1:11434/api/chat", "ollama_model": "qwen2.5:1.5b"},
     "memory": {"db_path": "data/robot.db"},
 }
+
+
+def turn_deg(drive, ms):
+    """Degrees a pivot pulse of `ms` at turn_speed turns. Short pulses lose the motor start-up (`turn_ramp_ms`);
+    a 1.0 s pulse turns `turn_deg_per_s` by definition (that is how it is calibrated)."""
+    rate, lag = float(drive["turn_deg_per_s"]), float(drive.get("turn_ramp_ms", 0.0))
+    return max(0.0, rate * (float(ms) - lag) / (1000.0 - lag))
+
+
+def turn_ms(drive, deg):
+    """Pulse length (ms) that turns `deg` degrees at turn_speed (inverse of turn_deg)."""
+    rate, lag = float(drive["turn_deg_per_s"]), float(drive.get("turn_ramp_ms", 0.0))
+    deg = abs(float(deg))
+    return 0.0 if deg <= 0 else lag + deg * (1000.0 - lag) / rate
 
 
 def _merge(base, override):

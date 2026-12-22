@@ -4,6 +4,7 @@ Owns: Arduino link (wheels + ultrasonic + battery), arm, RGB light, sensor polli
 heading and radar samples, and high-level helpers (drive pulses, pick, place, scan).
 """
 import logging
+import math
 import threading
 import time
 from collections import deque
@@ -13,8 +14,10 @@ LOG = logging.getLogger("fef4sd")
 
 from ..hardware.ik import ArmIK, Unreachable
 from ..core.safety import SafetyGuard
+from ..core.settings import turn_deg, turn_ms
 from .grasp_check import GraspCheck, grasp_check_config
 from .keepout import VialKeepOut
+from ..hardware.arm import JOINTS
 
 
 class RobotController:
@@ -155,6 +158,10 @@ class RobotController:
     def ctx(self):
         return {"mode": self.mode, **self.sensors}
 
+    def _carry_gain(self):
+        """How far a turn pulse turns with a vial held out in the carry pose, relative to an empty gripper."""
+        return float(self.cfg["drive"].get("turn_carry_gain", 1.0)) if self.holding is not None else 1.0
+
     def _total_ms(self, a):
         d = self.cfg["drive"]
         if a.get("ms") is not None:
@@ -162,11 +169,14 @@ class RobotController:
         if a.get("distance_cm") is not None and a.get("direction") in ("forward", "back"):
             return 1000.0 * float(a["distance_cm"]) / d["forward_cm_per_s"]
         if a.get("angle_deg") is not None and a.get("direction") in ("left", "right"):
-            return 1000.0 * float(a["angle_deg"]) / d["turn_deg_per_s"]
+            return turn_ms(d, a["angle_deg"])
         return None
 
     def request(self, action, source="manual"):
         """Validate then execute an action. Returns {'ok': bool, 'reason': str, ...}."""
+        if action.get("type") == "drive" and action.get("angle_deg") is not None and self._carry_gain() != 1.0 \
+                and action.get("ms") is None:
+            action = dict(action, angle_deg=float(action["angle_deg"]) / self._carry_gain())
         if action.get("type") == "drive":
             total = self._total_ms(action)
             cap = self.cfg["drive"]["max_pulse_ms"]
@@ -198,6 +208,8 @@ class RobotController:
                 return {"ok": True, "reason": "emergency stop"}
             if t == "clear_estop":
                 return self.clear_estop()
+            if t == "forget_vials":
+                return self.forget_vials(source)
             if t == "drive":
                 return self.drive(a["direction"], a["ms"], a["speed"], approach=a.get("approach", False))
             if t == "arm_pose":
@@ -227,12 +239,29 @@ class RobotController:
             return {"ok": False, "reason": f"error: {exc}"}
         return {"ok": False, "reason": f"unhandled action {t}"}
 
+    def forget_vials(self, source):
+        if self.keepout is None:
+            return {"ok": False, "reason": "the vial keep-out is not running"}
+        dropped = self.keepout.forget_unseen()
+        kept = len(self.keepout.snapshot())
+        self.say(f"Vial keep-out: forgot {len(dropped)} vial(s) out of sight on request from {source}; "
+                 f"{kept} in view still block", "warn")
+        self.memory.event("safety", {"rule": "vial_keepout", "forgot": dropped, "kept": kept, "source": source},
+                          "warn")
+        return {"ok": True, "reason": f"forgot {len(dropped)} vial(s) out of sight; {kept} in view still block",
+                "forgot": len(dropped), "kept": kept}
+
     # ------------------------------------------------------------------ wheels
     def drive(self, direction, ms, speed, approach=False, stop_limit_cm=None):
         sp = int(speed)
         sides = {"forward": (sp, sp), "back": (-sp, -sp), "left": (-sp, sp), "right": (sp, -sp)}[direction]
         limit = stop_limit_cm if stop_limit_cm is not None else (
             self.cfg["safety"]["approach_min_cm"] + 0.5 if approach else self.cfg["safety"]["obstacle_stop_cm"])
+        if self.keepout is not None and self.nav is not None and self.mode == "auto" and not self._map_fresh():
+            why = "vial map not updated since the last move (front camera)"
+            self.say(f"Vial keep-out: {direction} refused - {why}", "warn")
+            self.memory.event("safety", {"rule": "vial_keepout", "direction": direction, "why": why}, "warn")
+            return {"ok": False, "reason": f"refused: {why}"}
         if self.keepout is not None and self.nav is not None:
             ok, ms_ok, why = self.keepout.check(direction, ms, sp, self.nav.pose(), approach=approach)
             if not ok:
@@ -267,19 +296,43 @@ class RobotController:
             if after is not None and full > 0:
                 done = max(0.0, min(1.0, (before - after) / full))
         if direction in ("left", "right") and done == 1.0:
-            self.heading_deg += (1 if direction == "right" else -1) * self.cfg["drive"]["turn_deg_per_s"] * ms / 1000.0
+            self.heading_deg += (1 if direction == "right" else -1) * turn_deg(self.cfg["drive"], ms)
         if self.nav is not None and done:
             dc = self.cfg["drive"]
+            pose0 = self.nav.pose()
             if direction in ("left", "right"):     # calibrated rates are for turn_speed / speed: scale linearly
-                self.nav.moved(direction, deg=dc["turn_deg_per_s"] * ms / 1000.0 * done * sp / dc["turn_speed"])
+                amount = turn_deg(dc, ms) * done * sp / dc["turn_speed"] * self._carry_gain()
+                self.nav.moved(direction, deg=amount)
             else:
-                self.nav.moved(direction, cm=dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"])
+                amount = dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"]
+                self.nav.moved(direction, cm=amount)
+            if self.keepout is not None:
+                self.keepout.moved(pose0, direction, amount)
+        elif self.keepout is not None and self.nav is not None and reason not in ("refused",):
+            # stopped early for a reason we cannot measure (estop, timeout): assume up to the full commanded move
+            dc = self.cfg["drive"]
+            amount = (dc["turn_deg_per_s"] if direction in ("left", "right") else dc["forward_cm_per_s"]) * ms / 1000.0
+            self.keepout.moved(self.nav.pose(), direction, amount)
         if reason == "obstacle":
             self.emit("obstacle")
         self._radar_sample()
         if reason == "edge":
             return {"ok": False, "reason": "edge: table edge detected"}
         return {"ok": reason not in ("refused", "estop", "timeout"), "reason": reason}
+
+    def _map_fresh(self):
+        """AUTO: wait until the vial map has taken a front-camera frame since the robot last stopped, so every
+        pulse is checked against what is in front of it now. With no camera feeding the map at all (bench / unit
+        tests) there is nothing to wait for."""
+        ko = self.keepout
+        if not ko.c["enabled"] or ko.last_obs_t == 0.0:
+            return True
+        deadline = time.time() + float(ko.c["map_fresh_s"])
+        while ko.frames_since(self.last_motion_end) < 2:          # two frames: a new sighting is confirmed
+            if time.time() > deadline or self.guard.estop:
+                return False
+            time.sleep(0.03)
+        return True
 
     def stop(self):
         self.link.stop()
@@ -364,8 +417,26 @@ class RobotController:
                 except Unreachable as exc:
                     self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
                     hover = reach = None
+                if reach is not None and not self.ik.has_wrist:
+                    tilt = self._vial_tilt(reach)
+                    if tilt > float(self.ik.k.get("max_place_tilt_deg", 5.0)):
+                        # tilted jaws close on the vial's side and push it over (see _vial_tilt / do_place)
+                        self.say(f"Not picking: the jaws would be tilted {tilt:.0f} deg at {ty:.0f} cm ahead - "
+                                 "drive so the vial is about 13 cm ahead of the arm base", "error")
+                        self.arm.pose("home")
+                        return {"ok": False, "reason": f"the arm cannot grip upright {ty:.0f} cm ahead (tilt "
+                                                       f"{tilt:.0f} deg)"}
 
-            if hover is not None and reach is not None:
+            path_in = None
+            if hover is not None and self.ik.has_wrist:
+                try:
+                    path_in = self._ik_path(self._down_to(tx, ty, z + dz, z), g_open)
+                except Unreachable as exc:
+                    self.say(f"IK pick fallback ({exc}); using calibrated pick pose", "warn")
+                    hover = reach = None
+            if path_in is not None:
+                steps = (lambda: self._run_path(path_in),)
+            elif hover is not None and reach is not None:
                 steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
             else:
                 steps = (lambda: self.arm.pose("pick_ready"), self.arm.open_gripper,
@@ -377,7 +448,10 @@ class RobotController:
             if not self.arm.close_gripper():
                 return {"ok": False, "reason": "pick interrupted"}
             self._sleep(0.6)
-            if hover is not None:
+            if path_in is not None:
+                if not self._run_path(self._ik_path(self._up_to_pose("carry", z + dz), g_closed, "carry")):
+                    return {"ok": False, "reason": "pick interrupted"}
+            elif hover is not None:
                 if not self.arm.move_to(dict(hover, gripper=g_closed)):
                     return {"ok": False, "reason": "pick interrupted"}
             if not self.arm.pose("carry"):
@@ -414,9 +488,51 @@ class RobotController:
                 return False, target_xy, f"the vial stays {off:+.1f} cm off the square grasp reach"
         return ok, target_xy, why
 
+    # ------------------------------------------------------------------ straight-line arm moves (wrist arms)
+    def _travel_z(self):
+        return float(self.ik.k.get("travel_z_cm", 25.0))
+
+    def _down_to(self, tx, ty, hover_z, reach_z):
+        return self.ik.via_travel(self.arm.angles, tx, ty, hover_z, reach_z)
+
+    def _up_to_pose(self, pose, hover_z):
+        """Waypoints from the reach point: straight up through hover_z to the travel height, then across to the
+        named pose's fingertip point."""
+        x0, y0, _ = self.ik.forward(self.arm.angles)
+        px, py, pz = self.ik.forward(dict(zip(JOINTS,
+                                               self.cfg["arm"]["poses"][pose])))
+        top = max(hover_z, self._travel_z(), pz)
+        return [(x0, y0, hover_z), (x0, y0, top), (px, py, top), (px, py, pz)]
+
+    def _ik_path(self, waypoints, gripper, end_pose=None):
+        """Straight-line path; with end_pose, the telescoping forearm then slides (fingertips still) to that named
+        pose's length, so the final joint move to the pose does not swing the fingertips (D39)."""
+        path = self.ik.line_path(self.arm.angles, waypoints, gripper)
+        if end_pose and path:
+            pose = dict(zip(JOINTS, self.cfg["arm"]["poses"][end_pose]))
+            path += self.ik.slide_to(path[-1], self.ik.forearm_of(pose), gripper, self.ik.upper_of(pose))
+        return path
+
+    def _run_path(self, path):
+        dt = self.ik.path_step_s()
+        for angles in path:
+            if not self.arm.move_to(angles):
+                return False
+            self._sleep(dt)
+            if self.arm.abort.is_set():
+                return False
+        return True
+
     def _pose_point(self, pose):
         x, y, _ = self.ik.forward(dict(zip(("base", "shoulder", "elbow"), self.cfg["arm"]["poses"][pose][:3])))
         return (x, y)
+
+    def _vial_tilt(self, angles):
+        """Degrees the held vial leans from upright in this pose (no wrist: the vial is in line with the forearm,
+        upright when the forearm points straight down)."""
+        q1 = self.ik._geo("shoulder", angles["shoulder"])
+        q2 = self.ik._geo("elbow", angles["elbow"])
+        return abs((q1 - q2) + 90.0)
 
     def do_place(self, platform=None, target_xy=None, surface_z_cm=None):
         """Set the held vial down at target_xy on a surface surface_z_cm above the robot's floor (default
@@ -438,8 +554,35 @@ class RobotController:
                 except Unreachable as exc:
                     self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
                     hover = reach = None
+                if reach is not None and not self.ik.has_wrist:
+                    tilt = self._vial_tilt(reach)
+                    if tilt > float(self.ik.k.get("max_place_tilt_deg", 5.0)):
+                        # no wrist: the vial is upright only with the forearm pointing straight down, which the
+                        # short arm (D43) reaches ~12.5 cm ahead of the base at plate height. Released tilted, a
+                        # vial can fall over (Webots 2026-12-21: 20 deg at 18 cm). Keep holding it instead.
+                        self.say(f"Not placing: the arm would release the vial tilted {tilt:.0f} deg at "
+                                 f"{ty:.0f} cm ahead - holding it", "error")
+                        return {"ok": False, "reason": f"the arm cannot set the vial down upright {ty:.0f} cm ahead "
+                                                       f"(it would tilt {tilt:.0f} deg) - still holding it"}
+                    # come down with the vial upright the whole way: turn the base at the carry height, then one
+                    # straight joint move to the release pose. Every upright pose has elbow = shoulder - 20 (servo
+                    # degrees), so the straight move between two of them stays upright. The IK hover above the
+                    # point leaned the vial ~10 deg on the way down (Webots, 2026-12-21).
+                    carry = dict(zip(JOINTS, self.cfg["arm"]["poses"]["carry"]))
+                    above = dict(reach, shoulder=carry["shoulder"], elbow=carry["elbow"])
+                    if self._vial_tilt(above) <= 1.0:
+                        hover = above
 
-            if hover is not None and reach is not None:
+            path_in = None
+            if hover is not None and self.ik.has_wrist:
+                try:
+                    path_in = self._ik_path(self._down_to(tx, ty, z + dz, z), g_closed)
+                except Unreachable as exc:
+                    self.say(f"IK place fallback ({exc}); using calibrated place pose", "warn")
+                    hover = reach = None
+            if path_in is not None:
+                steps = (lambda: self._run_path(path_in),)
+            elif hover is not None and reach is not None:
                 steps = (lambda: self.arm.move_to(hover), lambda: self.arm.move_to(reach))
             else:
                 steps = (lambda: self.arm.pose("place_ready"), lambda: self.arm.pose("place_reach"))
@@ -450,11 +593,14 @@ class RobotController:
             if not self.arm.open_gripper():
                 return {"ok": False, "reason": "place interrupted"}
             self._sleep(0.5)
-            after_steps = (
-                (lambda: self.arm.move_to(dict(hover, gripper=g_open)), self.arm.close_gripper, lambda: self.arm.pose("home"))
-                if hover is not None else
-                (lambda: self.arm.pose("place_ready"), self.arm.close_gripper, lambda: self.arm.pose("home"))
-            )
+            if path_in is not None:
+                after_steps = (lambda: self._run_path(self._ik_path(self._up_to_pose("home", z + dz), g_open, "home")),
+                               self.arm.close_gripper, lambda: self.arm.pose("home"))
+            elif hover is not None:
+                after_steps = (lambda: self.arm.move_to(dict(hover, gripper=g_open)), self.arm.close_gripper,
+                               lambda: self.arm.pose("home"))
+            else:
+                after_steps = (lambda: self.arm.pose("place_ready"), self.arm.close_gripper, lambda: self.arm.pose("home"))
             for step in after_steps:
                 if not step():
                     return {"ok": False, "reason": "place interrupted"}

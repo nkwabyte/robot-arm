@@ -31,6 +31,16 @@ def apply_config(cfg, host="127.0.0.1"):
     wrist = dict(cams.get("wrist") or {}, source=f"http://{host}:{CAMERA_PORT}/wrist.mjpg", enabled=True)
     cams["front"], cams["wrist"] = front, wrist
     cfg.setdefault("camera", {})["source"] = front["source"]
+    # The vial embedder is a look-alike check against photos of the real vials. The rendered Webots vials are
+    # found by the detector in every frame (0.87-0.95) but the embedder rejected 49 of 60 of them as "not a vial",
+    # so the mission kept losing its bottle. The simulated world has no distractor objects for it to catch.
+    cfg.setdefault("vision", {})["vial_embedder_enabled"] = False
+    # with a vial in the carry pose the simulated robot turns ~7 % less per pulse (2026-12-22;
+    # +-3 deg with an empty gripper). The real robot has its own value: config.json
+    cfg["drive"]["turn_carry_gain"] = 0.93
+    # simulated pictures, 189 sightings against true positions (2026-12-22): vials came out 2-2.5 cm too far at
+    # 45-105 cm; 0.05 of the box height brings the median within about 1 cm
+    cfg["safety"]["vial_keepout"]["box_bottom_frac"] = 0.05
     cfg["webots"] = {"host": host}
     return cfg
 
@@ -66,6 +76,19 @@ class WebotsPCA:
             return json.loads(self._ask("POSE?"))
         except Exception:
             return None
+
+    def vials(self):
+        """True (x, y) of every vial in the world, cm in the world frame; None if the simulation does not answer."""
+        out = []
+        try:
+            for n in range(1, 40):
+                v = json.loads(self._ask(f"VIAL? {n}"))
+                if not v:                        # no vial with this number
+                    break
+                out.append((float(v["x_cm"]), float(v["y_cm"])))
+        except Exception:
+            return None                          # never half a list: a missing vial means a reset world
+        return out or None
 
     def vial_safety(self):
         """Vial safety events from the simulation's monitor: [{t_s, event, vial, detail}] (simulation only)."""
