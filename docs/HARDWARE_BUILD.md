@@ -57,7 +57,7 @@
 | **4 wheels** | On the four motors | |
 | **HC-SR04 ultrasonic** (1) | Front distance to the column / obstacles | Unchanged (A0/A1) |
 | **5 × inductive proximity sensors** — M12, **NPN, NO, 4 mm**, 6–36 V (likely LJ12A3-4-Z/BX) | **4 × corner edge (cliff) sensors pointing down** + **1 × front column-contact sensor** | They sense metal: over the plate = metal present; past the edge = no metal → stop. See §5 |
-| **3 × ESP32-S3-CAM**: 2 × GOOUUU ESP32-S3-CAM V1.5 (N16R8, **OV5640**, CH340 + native USB-C, external 2.4 GHz antenna) and 1 × Heemol ESP32-S3-CAM (ESP32-CAM size, **OV3660**, SD slot) | **Front and wrist cameras = the two GOOUUU boards** (D3, D18), each a USB **UVC webcam** via its native USB-C port. The Heemol board is the spare | The Heemol board can't be a USB webcam: its pins don't include the native USB lines (D18) |
+| **3 × ESP32-S3-CAM**: 2 × GOOUUU ESP32-S3-CAM V1.5 (N16R8, **OV5640**, CH340 + native USB-C, external 2.4 GHz antenna) and 1 × Heemol ESP32-S3-CAM (ESP32-CAM size, listed with **OV3660**, SD slot) | **Front camera = GOOUUU, wrist camera = Heemol** (D3, D49), each a USB **UVC webcam** via native USB. The second GOOUUU board is the spare | The Heemol board does work as a USB webcam (tested 2026-12-22, §12) |
 | **USB webcam** | **Backup / auxiliary view only** (D3) | Can replace the front ESP32 camera if it fails; an extra "aux" dashboard view needs a small code change |
 | **3 × ESP32-S3 devkits** — Binghe ESP32-S3-DevKitC-1, WROOM-1-N16R8 (16 MB flash, 8 MB PSRAM), no camera (Amazon ASIN B0D6B2CYNW) | Spare. Optional: wireless emergency-stop handset for use from outside the room (open item O4) | |
 | **Nobis N2961 90 W power bank** (20 000 mAh / 74 Wh; 2 × USB-C, 2 × USB-A) | **Sole power source for everything** (D2) | See §4.3 for its rated outputs |
@@ -159,9 +159,9 @@ D9/D10 are free because the servos are on the PCA9685, not the shield's `SERVO1/
 | Camera | Hardware | Connection | Config key |
 |---|---|---|---|
 | **Front (primary)** | GOOUUU ESP32-S3-CAM V1.5 (OV5640) | OTG USB-C → Pi USB, UVC webcam | `cameras.front` |
-| **Wrist (primary)** | GOOUUU ESP32-S3-CAM (OV5640). Only the camera module sits on the gripper; the board rides on the arm/base, linked by the camera's flex ribbon (length to confirm) | Native USB-C → Pi USB, UVC webcam | `cameras.wrist` (`enabled: true` once fitted) |
+| **Wrist (primary)** | Heemol ESP32-S3-CAM (small, ESP32-CAM size; listed with OV3660, sensor not yet read from the log) (D49). Mounting to be redone for this board: the cradle in §14.0c is sized for the GOOUUU | Native USB → Pi USB, UVC webcam | `cameras.wrist` (`enabled: true` once fitted) |
 | **Backup / aux** | USB webcam | Pi USB | Swap into `cameras.front` if needed; an extra live "aux" view needs a code change |
-| Spare | Heemol ESP32-S3-CAM (OV3660), no native USB on its pins (D18) | Possible later: Wi-Fi MJPEG stream as an extra view (the camera code accepts a stream URL) | — |
+| Spare | Second GOOUUU ESP32-S3-CAM V1.5 (OV5640) (D49), not yet flashed | Same firmware, drop-in for the front camera | — |
 
 Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/OTG port, MJPEG). The board's **TTL** USB-C port (CH340 UART) is only for flashing and logs.
 
@@ -188,7 +188,7 @@ Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/
 | D15 | 2026-12-19 | **Supply monitoring:** `battery.mode = "supply"`, divider 5.7, warning + mission pause below **17.0 V** | A PD bank holds 20 V until it cuts out, so a sag below 17 V means overload or a nearly empty bank |
 | D16 | 2026-12-19 | **Cameras named by Pi USB port** via udev (`/dev/cam-front`, `/dev/cam-wrist`, `/dev/cam-aux`) | All ESP32-S3-CAMs report the same USB identity, so the port is the only reliable way to tell them apart |
 | D17 | 2026-12-19 | **Camera firmware:** ESP-IDF project `esp32/uvc_cam` (Espressif `usb_device_uvc` + `esp32-camera`), MJPEG 640×480; auto-detects the camera pin map at boot | One firmware for all three boards; the wrist board's pin map wasn't confirmed, so the firmware tries the known maps and logs which one answered |
-| D18 | 2026-12-19 | **Cameras: the 2 GOOUUU OV5640 boards are front + wrist; the Heemol OV3660 board is the spare.** The antennas are not fitted | The Heemol board's 16 pins (5V, GND, IO46, IO45, IO42, IO1, IO21, IO14 / 3V3, IO2, IO0, GND, 3V3, U0R, U0T, EN) don't include GPIO19/20 (native USB), so it can't be a USB webcam and its baseboard is serial-only. The webcam firmware doesn't use Wi-Fi, so the antennas aren't needed (fit one before ever enabling Wi-Fi) |
+| D18 | 2026-12-19 | *(Superseded by D49)* **Cameras: the 2 GOOUUU OV5640 boards are front + wrist; the Heemol OV3660 board is the spare.** The antennas are not fitted | The Heemol board's 16 pins (5V, GND, IO46, IO45, IO42, IO1, IO21, IO14 / 3V3, IO2, IO0, GND, 3V3, U0R, U0T, EN) don't include GPIO19/20 (native USB), so it can't be a USB webcam and its baseboard is serial-only. The webcam firmware doesn't use Wi-Fi, so the antennas aren't needed (fit one before ever enabling Wi-Fi) |
 | D19 | 2026-12-19 | **Drive: 4 identical TT gear motors** (buy 2 more TT motors + matching wheels); the 25GA-370s become spares | Two coaxial 25GA-370s need ≈ 130 mm across a 100 mm deck (§14.1). Identical motors give a symmetric wheelbase, even turning, near-equal trims, and lower current for the L293D (R2) |
 | D20 | 2026-12-19 | **Edge sensors P1–P4 moved outside the wheels** onto 4 bolt-on corner outriggers at (±91, ±95) (§14.0e); robot becomes 214 × 214 mm | Inboard sensors (±88, ±39) sat 41 mm inside the tyres, so a wheel could drop off a side or angled edge before any sensor saw it |
 | D21 | 2026-12-19 | **PSB holder** moved forward to x 31.7–84.5 so it clears the bank strap (§15.4) | At the first position it sat on the strap and the arm's M4 nuts were over the J11 plug |
@@ -219,6 +219,7 @@ Firmware for the cameras: ESP-IDF `usb_webcam` example (UVC over the native USB/
 | D46 | 2026-12-22 | **Vials are carried round the others, never between them, and auto start does one bottle: pick, round the vials, onto the plate's front row, done.** The destination can be clicked in the camera view or on the workbench map (nodes 700–714). With all 12 vials on the desk only the end spots 700, 701, 713 and 714 can be reached. The robot refuses to drive by itself when its vial map is not being updated. | Code and Webots only, no hardware change. 12 of 12 final Webots missions without a vial event; two events earlier in the work are described in `docs/SIMULATION.md`, D46. Before use on the real robot, measure the start position (`mission.desk.start_x_cm`, `start_to_row_cm`), `drive.turn_carry_gain` and `vial_keepout.box_bottom_frac`. |
 | D47 | 2026-12-22 | **A start with bottle numbers uses the D46 routine and picks a vial only when its number is confirmed** from two distances, facing it. If that is not possible the run ends and says why. Vial number 12 was missing from the allowed numbers and could never be read; `vision.extra_vial_numbers` adds it. | Code and Webots only, no hardware change. Results and limits in `docs/SIMULATION.md`, D47. Before use on the real robot: check label reading with the real camera and add any other vial number that is not a workbench spot. |
 | D48 | 2026-12-22 | **After placing on the plate the robot drives back to where the mission started**, round the vials, in all three kinds of task (auto, bottle numbers, clicked). | Code and Webots only, no hardware change. `mission.return_home_at_end` (default true). Details in `docs/SIMULATION.md`, D48. On the real robot: restart the app after emptying the plate, it cannot see that from its start. |
+| D49 | 2026-12-22 | **Front camera = GOOUUU ESP32-S3-CAM V1.5 (OV5640); wrist camera = the small Heemol ESP32-S3-CAM; the second GOOUUU is the spare** (replaces D18) | User decision. D18 ruled the Heemol out for having no native USB, but it enumerated over native USB and streamed 640×480 with the webcam firmware on 2026-12-22 (§12). Open: its sensor and pin map from the log, a cradle for its size, and the wrist `hfov_deg` / grasp-check values for its lens |
 
 ## 8. Open Items
 
@@ -412,11 +413,10 @@ Status: **compiles** (2026-12-19, Docker image `espressif/idf:v5.4.2`, resolved 
 The GOOUUU pin map matches published Freenove/ESP32-S3-EYE maps; the wrist board's map is unconfirmed, so the
 first flash of each board must show `camera found:` in the log.
 
-**Board 1 flashed and streaming** (2026-12-22, MAC `44:bd:8d:f8:ae:7c`, ESP32-S3 rev v0.2, 16 MB flash, 8 MB PSRAM):
+**Board 1 = wrist camera (D49), flashed and streaming** (2026-12-22, small Heemol board, MAC `44:bd:8d:f8:ae:7c`, ESP32-S3 rev v0.2, 16 MB flash, 8 MB PSRAM):
 flashed from a Mac through the native USB port; it enumerates as "FEF4SD Camera" (macOS camera apps list it as
 "UVC CAM1") and delivered 640×480 frames at about 17 fps. Still to do for this board: read the COM-port log to
-confirm the sensor model and pin map, choose its role, and test it on the Pi. The board model is **unconfirmed**: it is
-not marked like the GOOUUU V1.5. If it is the Heemol board, D18 needs revisiting, because this board does have native USB.
+confirm the sensor model and pin map, and test it on the Pi.
 
 **Board 2 = front camera, flashed and streaming** (2026-12-22, marked GOOUUU ESP32-S3-CAM V1.5, MAC `c4:9e:7e:33:99:90`,
 ESP32-S3 rev v0.2, 16 MB flash, 8 MB PSRAM): flashed through the CH340 / COM port. The log shows `camera found: OV5640` on
@@ -433,13 +433,13 @@ Identified 2026-12-19 from the product-page screenshots (Amazon can't be opened 
 
 | Part | Listing details | Role |
 |---|---|---|
-| **GOOUUU ESP32-S3-CAM V1.5**, 2-pack with OV5640 cameras and 2.4 GHz antennas (Heemol store) | ESP32-S3-N16R8, CH340 UART USB-C + native USB-C, IPEX antenna connector | **Front and wrist UVC cameras** (D18) |
-| **Heemol ESP32-S3-CAM**, OV3660, SD slot (ASIN B0H1GZ88FQ) | ESP32-CAM size; 16 header pins, no native USB | Spare camera (D18) |
+| **GOOUUU ESP32-S3-CAM V1.5**, 2-pack with OV5640 cameras and 2.4 GHz antennas (Heemol store) | ESP32-S3-N16R8, CH340 UART USB-C + native USB-C, IPEX antenna connector | **Front UVC camera**; second board is the spare (D49) |
+| **Heemol ESP32-S3-CAM**, OV3660, SD slot (ASIN B0H1GZ88FQ) | ESP32-CAM size; native USB works (tested 2026-12-22) | **Wrist UVC camera** (D49) |
 | **Binghe 3 × ESP32-S3-DevKitC-1**, WROOM-1-N16R8 (ASIN B0D6B2CYNW) | 16 MB flash, 8 MB PSRAM, 2 × USB-C, no camera | Spares / optional wireless e-stop (O4) |
 | **NOBIS 90 W 20 000 mAh power bank** | 2 × USB-C, 2 × USB-A, display, built-in USB-C cable | Sole power source (D2, §4.2) |
 | **FLUMARK 5 × inductive proximity sensors** | M12, 6–36 V DC, 4 mm, NPN 3-wire, 300 mA max load | Edge + column sensors (§5) — matches the design |
 
-**Flashing order:** the two GOOUUU boards only — first the front camera, then the wrist camera. Connect the
+**Flashing order:** front (GOOUUU) and wrist (Heemol) cameras are both flashed (2026-12-22). For a GOOUUU board, connect the
 **CH340 / COM** USB-C port to the Mac for flashing; the other (native USB) USB-C port goes to the Pi. The
 firmware tries the Freenove / ESP32-S3-EYE pin map first, which is the GOOUUU V1.5 layout, and handles the
 OV5640 automatically.
