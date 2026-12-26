@@ -10,7 +10,7 @@ requires-python = ">=3.11"
 dependencies = [
     "flask",
     "numpy",
-    "opencv-contrib-python",
+    "opencv-contrib-python==4.12.0.88",  # 5.x misreads vial labels (6 read as 8); same pin as the Dockerfile
     "pillow",
     "requests",
 ]
@@ -50,6 +50,8 @@ dev = [
 
 [tool.uv]
 package = false
+# ultralytics pulls in opencv-python, which installs the same cv2 module: keep both on one version
+constraint-dependencies = ["opencv-python==4.12.0.88"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

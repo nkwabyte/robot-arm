@@ -146,3 +146,26 @@ def test_number_conflict_ignores_neighbours_of_a_workbench_spot():
     # an OCR-read slot in the same situation is still treated as a possible misread
     ocr = [dict(target, source=None), dict(neighbour, source=None)]
     assert not m.number_conflict(ocr, 5, 0.0, "TRANSPORT", "slot").ok
+
+
+def test_vision_worker_stop_waits_for_its_thread():
+    """Exiting while the vision thread is still inside OpenCV aborts Python, so stop() must wait for it."""
+    import time
+
+    import numpy as np
+
+    from main.vision.system import VisionWorker
+
+    class SlowCamera:
+        def read(self):
+            time.sleep(0.2)
+            return True, np.zeros((48, 64, 3), np.uint8)
+
+    class BlindVision:
+        def inspect(self, frame):
+            return {"bottles": [], "markers": [], "timestamp": time.time()}
+
+    worker = VisionWorker({"vision": {}}, SlowCamera(), BlindVision())
+    time.sleep(0.05)
+    worker.stop()
+    assert not worker._thread.is_alive()

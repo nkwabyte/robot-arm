@@ -7,7 +7,7 @@
 # Core runtime
 flask
 numpy
-opencv-contrib-python
+opencv-contrib-python==4.12.0.88  # 5.x misreads vial labels (6 read as 8)
 pillow
 requests
 

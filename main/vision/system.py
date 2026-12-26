@@ -795,7 +795,8 @@ class VisionWorker:
         self.fps = 0.0
         self.running = True
         self.errors = 0
-        threading.Thread(target=self._loop, daemon=True, name="vision").start()
+        self._thread = threading.Thread(target=self._loop, daemon=True, name="vision")
+        self._thread.start()
 
     def _loop(self):
         last = time.time()
@@ -861,5 +862,8 @@ class VisionWorker:
     def jpeg(self):
         return self._jpeg
 
-    def stop(self):
+    def stop(self, timeout=3.0):
+        """Stop and wait for the thread: Python aborts if it exits while the thread is still inside OpenCV."""
         self.running = False
+        if self._thread is not threading.current_thread():
+            self._thread.join(timeout)
