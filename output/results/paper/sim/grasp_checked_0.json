@@ -1,0 +1,394 @@
+[
+ {
+  "lateral_cm": -1.2,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -1.2,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -1.2,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -1.2,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.4,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -1.2,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -1.2,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -1.2,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 2.1,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.8,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 1.5,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 2.1,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.3,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 1.7,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 1.9,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": -0.4,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 2.3,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 1.7,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 1.9,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 2.2,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.0,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.4,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.1,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.4,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 1.9,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.3,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 1.9,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 0.8,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.6,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": -1.5,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": -1.0,
+  "result": "ok",
+  "tilt_deg": 1.8,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": -0.5,
+  "result": "ok",
+  "tilt_deg": 1.5,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": 0.0,
+  "result": "ok",
+  "tilt_deg": 0.4,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": 0.5,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": 1.0,
+  "result": "ok",
+  "tilt_deg": 2.0,
+  "reason": "picked",
+  "events": []
+ },
+ {
+  "lateral_cm": 1.2,
+  "range_cm": 1.5,
+  "result": "ok",
+  "tilt_deg": 1.9,
+  "reason": "picked",
+  "events": []
+ }
+]

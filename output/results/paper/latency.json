@@ -1,0 +1,48 @@
+{
+ "cpu": "arm macOS-27.3-arm64-arm-64bit",
+ "threads": 3,
+ "models": {
+  "unet": {
+   "input": 384,
+   "params_m": 7.76,
+   "onnx_mb": 31.1,
+   "ms_median": 34.2,
+   "ms_p95": 37.6
+  },
+  "unet_mnv2": {
+   "input": 384,
+   "params_m": 2.26,
+   "onnx_mb": 9.0,
+   "ms_median": 18.8,
+   "ms_p95": 19.7
+  },
+  "lraspp": {
+   "input": 384,
+   "params_m": 3.22,
+   "onnx_mb": 12.9,
+   "ms_median": 19.0,
+   "ms_p95": 20.3
+  },
+  "ssdlite": {
+   "input": 320,
+   "params_m": 3.73,
+   "onnx_mb": 9.0,
+   "ms_median": 12.3,
+   "ms_p95": 13.1
+  },
+  "yolo11n": {
+   "input": 640,
+   "params_m": 2.59,
+   "onnx_mb": 10.6,
+   "ms_median": 35.9,
+   "ms_p95": 37.8
+  },
+  "yolo26n": {
+   "input": 640,
+   "params_m": 2.5,
+   "onnx_mb": 9.8,
+   "ms_median": 39.3,
+   "ms_p95": 41.3
+  }
+ }
+}
