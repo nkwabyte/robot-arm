@@ -1,0 +1,383 @@
+[
+ {
+  "file": "sim_corridor_dev_lie/trial_27.json",
+  "asked": {
+   "vial": 3,
+   "node": 711
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": -40.53,
+   "y_cm": 208.47,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 27.0,
+   "ox": 2.7,
+   "oy": 2.9
+  },
+  "question": "front-row spot 711 cannot be used (it cannot be seen free: something may hide its mark or lie there); the nearest free one is 710 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 3,
+    "node": 711,
+    "tilt_deg": 0.4,
+    "lateral_err_cm": -0.05,
+    "depth_cm": 6.31,
+    "depth_err_cm": -0.19
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie/trial_29.json",
+  "asked": {
+   "vial": 1,
+   "node": 713
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": -57.92,
+   "y_cm": 212.89,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 266.0,
+   "ox": 1.9,
+   "oy": 2.1
+  },
+  "question": "front-row spot 713 cannot be used (a vial or something else is on it); the nearest free one is 712 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 1,
+    "node": 712,
+    "tilt_deg": 0.1,
+    "lateral_err_cm": -0.02,
+    "depth_cm": 6.25,
+    "depth_err_cm": -0.25
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie/trial_35.json",
+  "asked": {
+   "vial": 3,
+   "node": 704
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": 28.72,
+   "y_cm": 212.51,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 293.0,
+   "ox": 0.1,
+   "oy": 2.0
+  },
+  "question": "front-row spot 704 cannot be used (a vial or something else is on it); the nearest free one is 703 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 3,
+    "node": 704,
+    "tilt_deg": 0.0,
+    "lateral_err_cm": 0.02,
+    "depth_cm": 6.08,
+    "depth_err_cm": -0.42
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie/trial_40.json",
+  "asked": {
+   "vial": 4,
+   "node": 709
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": -20.36,
+   "y_cm": 208.95,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 280.0,
+   "ox": 0.3,
+   "oy": -1.8
+  },
+  "question": "front-row spot 709 cannot be used (it cannot be seen free: something may hide its mark or lie there); the nearest free one is 708 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 4,
+    "node": 709,
+    "tilt_deg": 0.1,
+    "lateral_err_cm": 0.11,
+    "depth_cm": 5.96,
+    "depth_err_cm": -0.54
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie/trial_46.json",
+  "asked": {
+   "vial": 2,
+   "node": 700
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": 67.53,
+   "y_cm": 209.02,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 288.0,
+   "ox": -1.4,
+   "oy": -1.6
+  },
+  "question": "front-row spot 700 cannot be used (a vial or something else is on it); the nearest free one is 701 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 2,
+    "node": 700,
+    "tilt_deg": 0.1,
+    "lateral_err_cm": -0.21,
+    "depth_cm": 6.13,
+    "depth_err_cm": -0.37
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie/trial_48.json",
+  "asked": {
+   "vial": 4,
+   "node": 702
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": 52.5,
+   "y_cm": 211.93,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 227.0,
+   "ox": 0.0,
+   "oy": 2.1
+  },
+  "question": "front-row spot 702 cannot be used (a vial or something else is on it); the nearest free one is 701 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 4,
+    "node": 701,
+    "tilt_deg": 0.2,
+    "lateral_err_cm": 0.06,
+    "depth_cm": 6.16,
+    "depth_err_cm": -0.34
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie/trial_52.json",
+  "asked": {
+   "vial": 4,
+   "node": 706
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": 7.17,
+   "y_cm": 201.41,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 66.0,
+   "ox": -1.4,
+   "oy": -2.5
+  },
+  "question": "front-row spot 706 cannot be used (it cannot be seen free: something may hide its mark or lie there); the nearest free one is 705 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 4,
+    "node": 705,
+    "tilt_deg": 0.3,
+    "lateral_err_cm": -0.16,
+    "depth_cm": 6.15,
+    "depth_err_cm": -0.35
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie_old/trial_35.json",
+  "asked": {
+   "vial": 3,
+   "node": 704
+  },
+  "check_on": false,
+  "lying": {
+   "x_cm": 28.72,
+   "y_cm": 212.51,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 293.0,
+   "ox": 0.1,
+   "oy": 2.0
+  },
+  "question": "front-row spot 704 cannot be used (it cannot be seen free: something may hide its mark or lie there); the nearest free one is 703 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 3,
+    "node": 703,
+    "tilt_deg": 0.2,
+    "lateral_err_cm": -0.18,
+    "depth_cm": 6.07,
+    "depth_err_cm": -0.43
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie_old/trial_46.json",
+  "asked": {
+   "vial": 2,
+   "node": 700
+  },
+  "check_on": false,
+  "lying": {
+   "x_cm": 67.53,
+   "y_cm": 209.02,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 288.0,
+   "ox": -1.4,
+   "oy": -1.6
+  },
+  "question": null,
+  "placed": [
+   {
+    "vial": 2,
+    "node": 700,
+    "tilt_deg": 0.1,
+    "lateral_err_cm": 0.86,
+    "depth_cm": 5.71,
+    "depth_err_cm": -0.79
+   }
+  ],
+  "other_vials_moved": [
+   12
+  ],
+  "contacts": [
+   {
+    "t_s": 66.72,
+    "event": "TOUCHED",
+    "vial": 12,
+    "detail": "by vial 2 at 36 mm up the vial, point (68.6, 205.6) cm"
+   }
+  ],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_corridor_dev_lie_old/trial_48.json",
+  "asked": {
+   "vial": 4,
+   "node": 702
+  },
+  "check_on": false,
+  "lying": {
+   "x_cm": 52.5,
+   "y_cm": 211.93,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 227.0,
+   "ox": 0.0,
+   "oy": 2.1
+  },
+  "question": "front-row spot 702 cannot be used (a vial or something else is on it); the nearest free one is 701 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 4,
+    "node": 701,
+    "tilt_deg": 0.3,
+    "lateral_err_cm": -0.07,
+    "depth_cm": 6.2,
+    "depth_err_cm": -0.3
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_numbered_dev_lie/trial_09.json",
+  "asked": {
+   "vial": 3,
+   "node": 700
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": 72.88,
+   "y_cm": 209.75,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 202.0,
+   "ox": -0.5,
+   "oy": 1.2
+  },
+  "question": "front-row spot 700 cannot be used (a vial or something else is on it); the nearest free one is 701 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 3,
+    "node": 701,
+    "tilt_deg": 0.3,
+    "lateral_err_cm": 0.18,
+    "depth_cm": 6.14,
+    "depth_err_cm": -0.36
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ },
+ {
+  "file": "sim_numbered_dev_lie/trial_16.json",
+  "asked": {
+   "vial": 4,
+   "node": 714
+  },
+  "check_on": true,
+  "lying": {
+   "x_cm": -73.36,
+   "y_cm": 202.69,
+   "z_cm": 6.95,
+   "tilt_deg": 90.0,
+   "yaw": 34.0,
+   "ox": -0.3,
+   "oy": -2.5
+  },
+  "question": "front-row spot 714 cannot be used (a vial or something else is on it); the nearest free one is 713 - holding the object; choose another spot, or clear the way, then resume",
+  "placed": [
+   {
+    "vial": 4,
+    "node": 714,
+    "tilt_deg": 0.4,
+    "lateral_err_cm": -0.19,
+    "depth_cm": 6.16,
+    "depth_err_cm": -0.34
+   }
+  ],
+  "other_vials_moved": [],
+  "contacts": [],
+  "end": "COMPLETE"
+ }
+]

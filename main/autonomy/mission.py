@@ -119,6 +119,8 @@ class Mission:
         self.row_target = None                       # odometry point of the front-row spot being placed on
         self.row_used = []                           # front-row spots this run has filled (odometry)
         self.row_confirmed_t = 0.0                   # last time a free front-row dot was seen at row_target
+        self.row_bare = None                         # odometry point of the spot whose set-down place was last seen bare
+        self.row_looks = 0                           # times it backed up at the plate to look at that place
         self.row_blocked = 0                         # forward pulses toward the plate stopped by an obstacle
         if hasattr(self, "monitor"):
             self.monitor.reset()
@@ -218,6 +220,7 @@ class Mission:
         if self.after_return is not None:            # the operator may have moved it: plan the way back again
             self.route, self.detour, self.home_tries, self.home_steps, self.route_fail = None, [], 0, 0, 0
         else:
+            self.row_bare, self.row_looks = None, 0  # the operator may have changed what stands on the plate
             self._take_new_spot()
         self._set(self._resume_state or "SEARCH", "resumed")
         self.ctrl.say("Mission resumed")
@@ -1550,10 +1553,24 @@ class Mission:
         ko.set_plate(self.nav.pose(), {"p": (sp["xy"][0] - row_in * nx, sp["xy"][1] - row_in * ny), "n": (nx, ny)})
 
     def _row_go(self, obs, world, rechoose=False):
+        """_row_drive, but having come all the way without once seeing the plate bare where the vial goes (from close by
+        that place is below the picture), back up a little and look."""
+        world, arrived, why = self._row_drive(obs, world, rechoose)
+        if arrived and not self._row_seen_bare(world) and self.row_looks < 2:
+            self.row_looks += 1
+            self._pulse("back", 5.0 / self.drive_cfg["forward_cm_per_s"] * 1000.0)
+            return world, False, None
+        return world, arrived, why
+
+    def _row_seen_bare(self, world):
+        return (self.row_bare is not None and world is not None
+                and math.hypot(self.row_bare[0] - world[0], self.row_bare[1] - world[1]) <= 3.5)
+
+    def _row_drive(self, obs, world, rechoose=False):
         """One step toward placing at odometry point `world`. A FREE front-row dot seen within click_refine_cm of it
         moves the point onto that dot and confirms it (self.row_confirmed_t); `rechoose` (an estimate from the plate
         edge) takes the nearest free dot instead. Returns (world, arrived, why_not) - why_not is set when the spot
-        cannot be used (a vial stands on it)."""
+        cannot be used (a vial stands or lies on it)."""
         refine = float(self.cfg.get("click_refine_cm", 6.0))
         if self.lane_x is not None and self.row_node is not None:
             # a known spot: start from its map position every time (a correction made before the pose was put right
@@ -1573,8 +1590,11 @@ class Mission:
         for e, w, sp in sorted(near, key=lambda t: t[0])[:1]:   # the dot nearest the target point
             if e <= refine:
                 if not sp["free"]:
-                    return world, False, "a vial is already standing on that front-row spot"
+                    self.row_bare = None
+                    return world, False, "a vial is already standing or lying on that front-row spot"
                 world = w
+                if sp.get("bare"):
+                    self.row_bare = w
                 self.row_confirmed_t = time.time()
         # set the vial down in front of the dot, at the arm's upright reach (place_in_cm in plate_row.py)
         tx, ty = odom_to_arm(self.nav.pose(), self._row_place_point(world), self._base_ahead())
@@ -1646,9 +1666,9 @@ class Mission:
         return dot[0] - back * n[0] / nn, dot[1] - back * n[1] / nn
 
     def _row_ready(self):
-        """Place only on a spot confirmed by a free dot seen in the last 1.5 s: an estimate could be off the dots,
-        or even off the plate."""
-        return time.time() - self.row_confirmed_t < 1.5
+        """Place only on a spot confirmed by a free dot seen in the last 1.5 s (an estimate could be off the dots, or even
+        off the plate), and only where the plate was seen bare on the way in."""
+        return time.time() - self.row_confirmed_t < 1.5 and self._row_seen_bare(self.row_target)
 
     def _row_place_xy(self):
         """Arm-frame place point: toward the spot's place point, at exactly the upright reach (the drive leaves it
@@ -1715,6 +1735,11 @@ class Mission:
         """What to tell the operator when the spot they asked for cannot be used."""
         return f"front-row spot {self.row_node} cannot be used ({why}); " + (
             f"the nearest free one is {free[0]}" if free else "no other one is free")
+
+    def _other_spots(self):
+        """The spots that could be used instead of row_node, nearest to it first."""
+        return [n for n in self.desk.free(self._desk_vials(), self.desk.spots[self.row_node][0], nearest=True)
+                if n != self.row_node]
 
     def _route_blocked(self, why):
         """A leg was refused. Back off a little and plan again; after a few times stop for the operator."""
@@ -1835,10 +1860,7 @@ class Mission:
         if self.taken_seen:                              # taken: remember it, choose another
             self.taken_seen = 0
             if self.spot_asked:
-                vials = self._desk_vials()
-                x = self.desk.spots[self.row_node][0]
-                return False, self._spot_question("a vial stands on it", [
-                    n for n in self.desk.free(vials, x, nearest=True) if n != self.row_node])
+                return False, self._spot_question("a vial or something else is on it", self._other_spots())
             self.desk.filled.add(self.row_node)
             self.route = None
             self.row_target = None
@@ -1943,6 +1965,7 @@ class Mission:
             self.desk.filled.add(self.row_node)
         self.row_node = self.route = self.lane_x = None
         self.lane_tries = self.retreats = 0
+        self.row_bare, self.row_looks = None, 0
 
     # ---- A* navigation
     def _map_obstacle(self):
@@ -2348,8 +2371,11 @@ class Mission:
                     if self.dwell < 8:
                         self.dwell += 1
                         return
-                    return self._click_end("cannot see a free front-row spot where the object should go - holding it",
-                                           ok=False)
+                    self.dwell = 0
+                    why = self._spot_question("it cannot be seen free: something may hide its mark or lie there",
+                                              self._other_spots())
+                    return self._click_end(f"{why} - holding the object; choose another spot, or clear the way"
+                                           + (", then resume" if self.auto_run else ""), ok=False)
                 self._set("DROP", f"placing on front-row spot {self.row_node}")
             return
         if self.row_target is None:

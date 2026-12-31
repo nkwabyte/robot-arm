@@ -31,6 +31,13 @@ DEFAULTS = {
     "occupied_cm": 4.0,             # a vial standing within this of a spot occupies it
     "min_stand_cm": 1.5,            # a "vial" on the plate that looks lower than this is print: the detector took the
                                     # number 709 and its dot (0.6 cm) for one. A vial lying on its side is 2.8 cm high
+    # the plate must look bare where a vial is to be set down: from the side a vial lying there gives the detector only
+    # scraps of cap or label (missed in 20 of 45 pictures, Webots, 2026-12-31). Tuned on Webots; check on the real plate
+    "bare_side_cm": 4.0,            # how far the patch looked at reaches to each side of where the vial goes ...
+    "bare_deep_cm": 3.0,            # ... and before and behind it (the printed row line is 4.3 cm behind)
+    "bare_spread": 20,              # brightness range (2nd-98th percentile, thin lines and print removed) of a bare
+                                    # plate is at most this (measured: up to 13; a vial lying there: 30 to 130)
+    "bare_min_px": 24,              # the patch must be at least this high in the picture to judge it
     "hsv_lo": [35, 50, 60],         # green dots (printed map and Webots render)
     "hsv_hi": [75, 255, 255],
     "min_area_px": 6,
@@ -77,6 +84,36 @@ class PlateRow:
         k = (hc - float(self.c["plate_z_cm"] if z is None else z)) / hc
         return x * k, cy + (y - cy) * k
 
+    def to_pixel(self, x, y):
+        """Arm-frame point on the plate top -> pixel (the inverse of to_plate), or None."""
+        if self.p2w is None or getattr(self.p2w, "H", None) is None:
+            return None
+        hc, cy = float(self.c["cam_height_cm"]), float(self.c["cam_ahead_cm"])
+        k = (hc - float(self.c["plate_z_cm"])) / hc
+        q = np.linalg.inv(np.asarray(self.p2w.H, float)) @ np.array([x / k, cy + (y - cy) / k, 1.0])
+        return (float(q[0] / q[2]), float(q[1] / q[2])) if abs(q[2]) > 1e-9 else None
+
+    def bare(self, frame, place, n):
+        """Is the plate bare at `place` (n: unit normal into the plate)? True / False, or None when that part of the
+        plate is not wholly in the picture or too far to judge. Needs no detector: whatever lies there shows."""
+        if frame is None:
+            return None
+        r, d, t = float(self.c["bare_side_cm"]), float(self.c["bare_deep_cm"]), (n[1], -n[0])
+        w, h = int(round(16 * r)), int(round(16 * d))                                 # 8 px per cm
+        quad = [self.to_pixel(place[0] + a * t[0] + b * n[0], place[1] + a * t[1] + b * n[1])
+                for a, b in ((-r, d), (r, d), (r, -d), (-r, -d))]
+        H, W = frame.shape[:2]
+        if any(q is None or not (0 <= q[0] < W and 0 <= q[1] < H) for q in quad):
+            return None
+        if min(quad[2][1], quad[3][1]) - max(quad[0][1], quad[1][1]) < float(self.c["bare_min_px"]):
+            return None
+        M = cv2.getPerspectiveTransform(np.float32(quad), np.float32([(0, 0), (w, 0), (w, h), (0, h)]))
+        g = cv2.warpPerspective(frame, M, (w, h)).max(axis=2)
+        g = cv2.morphologyEx(g, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))           # grid lines and digits go
+        g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        lo, hi = np.percentile(g, (2, 98))
+        return bool(hi - lo <= float(self.c["bare_spread"]))
+
     def _is_print(self, b, y):
         """Is a sighting whose foot is `y` cm ahead on the plate too low to be a vial, even one lying down? Only for what
         the detector itself called a vial: any other object still occupies its spot."""
@@ -112,8 +149,9 @@ class PlateRow:
 
     def first_row(self, frame, bottles=()):
         """The visible first-row spots, nearest first: [{"xy": (x, y) dot, "place": (x, y) where its vial is set
-        down, "px": (u, v), "free": bool}], arm frame. A spot is taken when a detected vial stands (its box
-        bottom-centre, on the plate) within occupied_cm of the dot or of its place point."""
+        down, "px": (u, v), "free": bool, "bare": True/False/None}], arm frame. A spot is taken when a detected vial
+        stands (its box bottom-centre, on the plate) within occupied_cm of the dot or of its place point, or when the
+        plate does not look bare at its place point (see bare)."""
         pts = []
         for u, v, _ in self.dots(frame):
             p = self.to_plate(u, v)
@@ -147,8 +185,9 @@ class PlateRow:
             occ = float(self.c["occupied_cm"])
             free = all(min(math.hypot(x - sx, y - (sy + self.r)), math.hypot(plc[0] - sx, plc[1] - (sy + self.r))) > occ
                        for sx, sy in stand)
+            bare = self.bare(frame, plc, n)
             out.append({"xy": (round(x, 1), round(y, 1)), "place": (round(plc[0], 1), round(plc[1], 1)), "px": px,
-                        "free": free})
+                        "free": free and bare is not False, "bare": bare})
         out.sort(key=lambda s: math.hypot(*s["xy"]))
         return out
 

@@ -1,6 +1,7 @@
 """Way round the vials, front-row destinations and position fixes (D46)."""
 import math
 import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -949,3 +950,89 @@ def test_the_printed_spot_number_is_not_a_vial_but_real_ones_on_the_plate_are():
         assert not free(box=box, kind="ood")                        # another object, however flat, keeps its spot
     assert not free(box=[320, 110, 430, 370])                       # a standing vial
     assert not free(box=[330, 240, 420, 375])                       # one lying on its side (2.8 cm high)
+
+
+def _plate_view(*things, ahead=17.0):
+    """A drawn picture of the plate: dark, a grid line through the spot, its dot, and `things` ((x0, y0, x1, y1) cm from
+    where the vial goes, grey level) lying there. -> (PlateRow, frame, place)"""
+    import cv2
+    import numpy as np
+    from main.hardware import webots as wb
+    from main.vision.plate_row import PlateRow
+    cfg = wb.apply_config(load_config())
+    row = PlateRow(cfg, wb.front_camera_p2w(cfg))
+    frame = np.full((480, 640, 3), 52, np.uint8)
+    at = lambda x, y: tuple(int(round(v)) for v in row.to_pixel(x, y))  # noqa: E731
+    cv2.line(frame, at(0, ahead - 6), at(0, ahead + 20), (150, 150, 150), 3)
+    for (x0, y0, x1, y1), grey in things:
+        q = [at(x, ahead + y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        cv2.fillPoly(frame, [np.int32(q)], (grey,) * 3)
+    cv2.circle(frame, at(0, ahead + row.place_offset_cm()), 9, (60, 130, 70), -1)
+    return row, frame, (0.0, ahead)
+
+
+def test_plate_pixels_map_back_and_forth():
+    row, _, _ = _plate_view()
+    assert row.to_plate(*row.to_pixel(3.0, 21.0)) == pytest.approx((3.0, 21.0), abs=1e-6)
+
+
+def test_a_vial_lying_where_the_next_one_goes_takes_the_spot_without_any_detection():
+    row, frame, place = _plate_view()
+    assert row.bare(frame, place, (0.0, 1.0)) is True and row.first_row(frame)[0]["free"]
+    for lying in ([((-3.6, -1.4, -2.2, 1.4), 22), ((1.0, -1.4, 2.4, 1.4), 150)],      # cap and label, glass unseen
+                  [((2.4, -1.4, 3.8, 1.4), 22)]):                                      # only its cap reaches in
+        row, frame, place = _plate_view(*lying)
+        assert row.bare(frame, place, (0.0, 1.0)) is False
+        spot = row.first_row(frame)[0]
+        assert not spot["free"] and spot["bare"] is False
+
+
+def test_too_close_to_see_where_the_vial_goes_is_not_called_bare():
+    row, frame, place = _plate_view(ahead=12.5)
+    assert row.bare(frame, place, (0.0, 1.0)) is None
+    assert row.first_row(frame)[0]["free"]               # the dot alone is no reason to refuse: see _row_ready
+
+
+def _at_the_plate(looks):
+    """A carrying mission standing where the arm reaches the spot; `looks`: what the camera says there, in turn."""
+    m, _ = _carrying(700, True, GRID)
+    m.row_target = m.desk.spots[700]
+    pulses = []
+    m._pulse, m.drive_cfg = lambda d, ms, **k: pulses.append(d), {"forward_cm_per_s": 20.0}
+
+    def drive(obs, world, rechoose):
+        bare = looks.pop(0)
+        m.row_confirmed_t = time.time()
+        if bare:
+            m.row_bare = world
+        return world, True, None
+    m._row_drive = drive
+    return m, pulses
+
+
+def test_it_backs_up_to_look_before_setting_a_vial_down_unseen():
+    m, pulses = _at_the_plate([None, True])
+    _, arrived, why = m._row_go({}, m.row_target)
+    assert not arrived and why is None and pulses == ["back"] and not m._row_ready()
+    _, arrived, _ = m._row_go({}, m.row_target)
+    assert arrived and m._row_ready() and pulses == ["back"]
+    m.row_bare = (m.row_target[0] + 10.0, m.row_target[1])
+    assert not m._row_ready()                            # the neighbouring spot was bare, not this one
+
+
+def test_a_spot_never_seen_bare_is_never_used():
+    m, pulses = _at_the_plate([None] * 5)
+    for _ in range(5):
+        _, arrived, _ = m._row_go({}, m.row_target)
+    assert arrived and pulses == ["back", "back"] and not m._row_ready()
+
+
+def test_a_spot_that_cannot_be_seen_free_is_asked_about():
+    m, _ = _carrying(700, True, GRID)
+    m.route, m.row_target, m.lane_x = [], m.desk.spots[700], 70.0
+    m._row_go = lambda obs, world: (world, True, None)
+    m.row_confirmed_t = 0.0                              # its dot is hidden by whatever lies there
+    for _ in range(10):
+        if m.state != "PAUSED":
+            m._c_transport({})
+    assert m.state == "PAUSED" and m.ctrl.holding == 2 and "700" in m.detail and "701" in m.detail
