@@ -9,6 +9,10 @@ others, set it down on the plate's front row, drive back). Failed, paused and ti
   numbered   perturbed as above, and the operator asks for one vial by its number and for one spot: trials 1-16 are the
              four front vials (1-4) x the four spots the robot can get to. Success needs that vial on that spot.
              Written to output/results/paper/sim_numbered/
+  corridor   prototype layout: the vial rows closer together, staggered and farther from the plate, a grip 4 mm higher, and routes through the corridor this opens
+             (corridor_route.py), perturbed as above. Trial n asks for vial 1-4 in turn and the 15 spots in turn.
+             Trials 1-15 were used while developing the route; 16-60 are the test (sim_corridor_v3).
+             Written to output/results/paper/sim_corridor/
 
 The app reads the robot's true start pose once at the start (App.sync_start_pose), as it always does in Webots.
 Run:  .venv/bin/python tools/paper/mission_trials.py --condition nominal --trials 10 --slot 0
@@ -64,6 +68,10 @@ def child(args):
     from main.hardware import webots as wb
     wb.ARDUINO_PORT, wb.SERVO_PORT, wb.CAMERA_PORT = ports(args.slot)
     wb.WebotsPCA.__init__.__defaults__ = ("127.0.0.1", wb.SERVO_PORT, 2.0)
+    if args.condition == "corridor":
+        from tools.paper import corridor_route as cr
+        import main.app as app
+        app.DeskRoute = cr.CorridorRoute
     from main.app import Robot
     from main.core.settings import load_config
 
@@ -71,20 +79,71 @@ def child(args):
     rng = random.Random((2000 if args.condition == "numbered" else 1000) + args.trial)
     if args.condition != "nominal":
         for n, v in b.vials().items():
-            assert b.q(f"VIAL PUT {n} {v['x_cm'] + rng.uniform(-1.5, 1.5):.2f} {v['y_cm'] + rng.uniform(-1.5, 1.5):.2f}") == "ok"
+            assert b.q(f"VIAL PUT {n} {(cr.new_x(v['x_cm'], v['y_cm']) if args.condition == 'corridor' else v['x_cm']) + rng.uniform(-1.5, 1.5):.2f} {(cr.new_y(v['y_cm']) if args.condition == 'corridor' else v['y_cm']) + rng.uniform(-1.5, 1.5):.2f}") == "ok"
         assert b.q(f"ROBOT PUT {rng.uniform(-2, 2):.2f} {45 + rng.uniform(-2, 2):.2f} {rng.uniform(-3, 3):.2f}") == "ok"
         time.sleep(1.5)
     b.q("SAFETY RESET")
     start, before = b.q("POSE?"), b.vials()
-    robot = Robot(load_config(None, {}), webots="127.0.0.1")
+    cfg = load_config(None, {})
+    if args.condition == "corridor":
+        cfg["arm"]["ik"]["grasp_z_cm"] += cr.GRASP_UP_CM
+    robot = Robot(cfg, webots="127.0.0.1")
+    if args.condition == "corridor":
+        assert type(robot.desk) is cr.CorridorRoute
+        cr.CorridorRoute.pose = staticmethod(robot.nav.pose)
+        reads, add = [], robot.mission.labels.add        # every label reading, for the failure analysis
+
+        def log_add(xy, votes, eye):
+            reads.append({"vial_cm": [round(v, 1) for v in xy], "robot_cm": [round(v, 1) for v in eye], "votes": list(votes)})
+            if os.environ.get("FEF_LABEL_DIR"):
+                import cv2
+                cv2.imwrite(f"{os.environ['FEF_LABEL_DIR']}/t{args.trial:02d}_{len(reads):02d}.png", robot.feed.frame)
+            add(xy, votes, eye)
+        robot.mission.labels.add = log_add
+        import main.autonomy.mission as mission_mod
+        mission_mod.LOOK_CM = cr.LOOK_CM
+        ko, checks = robot.ctrl.keepout, []              # every drive the vial check allowed, shortened or refused
+        check, fix = ko.check, ko.relocalize_plate
+
+        def log_check(direction, ms, speed, pose, approach=False):
+            r = check(direction, ms, speed, pose, approach)
+            vs = [(ko.unc_cm(v, pose), v["ua"], v["ur"], v.get("pe", -1)) for v in list(ko.vials) if v["hits"] >= 2]
+            checks.append([round(time.time() - t0, 1), direction, int(ms), int(r[1]), [round(q, 1) for q in pose],
+                           [round(q, 1) for q in max(vs, default=(0, 0, 0, 0))], r[2]])
+            return r
+
+        def log_fix(*a, **k):
+            r = fix(*a, **k)
+            if r is not None:
+                checks.append([round(time.time() - t0, 1), "PLATE FIX", 0, 0, [round(q, 1) for q in r], [], ""])
+            return r
+        ko.check, ko.relocalize_plate = log_check, log_fix
+        if os.environ.get("FEF_EDGE_DIR"):               # pictures of what is taken for a vial at the desk's sides
+            import cv2
+            observe, shots = ko.observe, []
+
+            def log_observe(obs, pose, p2w):
+                for o in list(obs.get("bottles", [])) + list(obs.get("ood", [])):
+                    at = ko.locate(o.get("box"), pose, p2w, raw=True)
+                    if at is not None and abs(at[0]) > 72.0 and len(shots) < 400:
+                        kept = not ko.off_desk(*at) and not ko.is_rod(*at, ko._width_ratio(o["box"], pose, at))
+                        f = f"t{args.trial:02d}_{len(shots):03d}.png"
+                        shots.append({"file": f, "at": [round(q, 1) for q in at], "pose": [round(q, 1) for q in pose], "box": [round(float(q)) for q in o["box"]],
+                                      "width": round(ko._width_ratio(o["box"], pose, at), 2), "conf": o.get("conf"), "kept": kept})
+                        if kept:
+                            cv2.imwrite(f"{os.environ['FEF_EDGE_DIR']}/{f}", robot.feed.frame)
+                        Path(f"{os.environ['FEF_EDGE_DIR']}/t{args.trial:02d}.json").write_text(json.dumps(shots))
+                return observe(obs, pose, p2w)
+            ko.observe = log_observe
     rec = {"condition": args.condition, "trial": args.trial, "start_pose": start, "vials_before": before}
     try:
         t0 = time.time()
         while robot.feed.latest() is None and time.time() - t0 < 30:
             time.sleep(0.2)
         act = {"type": "mission", "op": "start"}
-        if args.condition == "numbered":
-            want = (1 + (args.trial - 1) // 4, SPOTS[(args.trial - 1) % 4])
+        if args.condition in ("numbered", "corridor"):
+            want = (1 + (args.trial - 1) // 4, SPOTS[(args.trial - 1) % 4]) if args.condition == "numbered" else (
+                1 + (args.trial - 1) % 4, 700 + (args.trial - 1) % 15)
             rec["asked"] = {"vial": want[0], "node": want[1]}
             rec["place_reply"] = robot.targeting.select_node(want[1])
             act["targets"] = [want[0]]
@@ -123,13 +182,19 @@ def child(args):
                    end_pose=pose, return_err_cm=round(math.dist((pose["x_cm"], pose["y_cm"]), (start["x_cm"], start["y_cm"])), 2),
                    return_err_deg=round(dh, 2), vials_after=after, path=path,
                    success=bool(end == "COMPLETE" and len(placed) == 1 and placed[0]["tilt_deg"] < 5 and not ev and not moved))
+        if args.condition == "corridor":
+            rec["last_refusal"] = getattr(robot.ctrl.keepout, "last_refusal", None)
+            rec["duration_s"] = round(t, 1)
+            rec["map_at_end"], rec["nav_at_end"] = robot.ctrl.keepout.snapshot(robot.nav.pose()), list(robot.nav.pose())
+            rec["label_reads"], rec["checks"] = reads, checks
+            rec["home"] = "not all the way" not in str(robot.mission.finished_reason) and end == "COMPLETE"
         if "asked" in rec:
             rec["right_vial"] = bool(placed) and all(q["vial"] == rec["asked"]["vial"] for q in placed)
             rec["right_spot"] = bool(placed) and all(q["node"] == rec["asked"]["node"] for q in placed)
             rec["success"] = rec["success"] and rec["right_vial"] and rec["right_spot"]
     except Exception as exc:
         rec.update(end_state="HARNESS_ERROR", reason=repr(exc), success=False)
-    d = OUT.with_name("sim_numbered") if args.condition == "numbered" else OUT / args.condition
+    d = OUT.with_name("sim_" + args.condition + os.environ.get("FEF_OUT_TAG", "")) if args.condition in ("numbered", "corridor") else OUT.with_name("sim" + os.environ.get("FEF_OUT_TAG", "")) / args.condition
     d.mkdir(parents=True, exist_ok=True)
     (d / f"trial_{args.trial:02d}.json").write_text(json.dumps(rec, indent=1))
     print(json.dumps({k: rec.get(k) for k in ("condition", "trial", "asked", "place_reply", "success", "end_state", "reason", "duration_s", "placed", "return_err_cm", "max_tilt_deg", "safety_events")}), flush=True)
@@ -163,7 +228,7 @@ def run_world(args, trial):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--condition", choices=("nominal", "perturbed", "numbered"), default="nominal")
+    ap.add_argument("--condition", choices=("nominal", "perturbed", "numbered", "corridor"), default="nominal")
     ap.add_argument("--trials", type=int, default=10)
     ap.add_argument("--first", type=int, default=1)
     ap.add_argument("--slot", type=int, default=0)

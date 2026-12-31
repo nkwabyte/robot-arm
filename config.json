@@ -151,6 +151,8 @@
     "gripper_open": 35,
     "gripper_closed": 100,
     "step_deg": 2.0,
+    "carry_step_deg": 1.0,
+    "close_step_deg": 0.5,
     "step_delay_s": 0.015,
     "ik": {
       "base_height_cm": 19.74,

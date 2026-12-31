@@ -29,6 +29,8 @@ DEFAULTS = {
                                     # (~12.5 cm ahead of the base at plate height) and the bumper (4.5 cm ahead of
                                     # the base) must stay ~1.5 cm off the plate edge (D44, 2026-12-21)
     "occupied_cm": 4.0,             # a vial standing within this of a spot occupies it
+    "min_stand_cm": 1.5,            # a "vial" on the plate that looks lower than this is print: the detector took the
+                                    # number 709 and its dot (0.6 cm) for one. A vial lying on its side is 2.8 cm high
     "hsv_lo": [35, 50, 60],         # green dots (printed map and Webots render)
     "hsv_hi": [75, 255, 255],
     "min_area_px": 6,
@@ -56,6 +58,8 @@ class PlateRow:
         self.c = plate_row_config(cfg)
         self.p2w = p2w
         self.r = float((cfg.get("mission") or {}).get("vial_radius_cm", 1.4))
+        cam = cfg.get("camera") or {}
+        self.f_px = float(cam.get("width", 640)) / 2.0 / math.tan(math.radians(float(cam.get("hfov_deg", 60.0))) / 2.0)
 
     # ------------------------------------------------------------------ geometry
     def to_plate(self, u, v, z=None):
@@ -72,6 +76,14 @@ class PlateRow:
             return None
         k = (hc - float(self.c["plate_z_cm"] if z is None else z)) / hc
         return x * k, cy + (y - cy) * k
+
+    def _is_print(self, b, y):
+        """Is a sighting whose foot is `y` cm ahead on the plate too low to be a vial, even one lying down? Only for what
+        the detector itself called a vial: any other object still occupies its spot."""
+        if b.get("kind") == "ood" and b.get("ood_source") != "embedder":
+            return False
+        height = (b["box"][3] - b["box"][1]) * (y - float(self.c["cam_ahead_cm"])) / self.f_px
+        return height < float(self.c["min_stand_cm"])
 
     # ------------------------------------------------------------------ detection
     def dots(self, frame):
@@ -116,7 +128,7 @@ class PlateRow:
             box = b.get("box")
             if box:
                 q = self.to_plate((box[0] + box[2]) / 2.0, box[3])
-                if q is not None:
+                if q is not None and not self._is_print(b, q[1]):
                     stand.append(q)
         if len(row) >= 2:                                # the row's own line gives the plate's normal
             a, b = min(row, key=lambda t: t[0][0])[0], max(row, key=lambda t: t[0][0])[0]

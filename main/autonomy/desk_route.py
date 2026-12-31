@@ -172,6 +172,17 @@ class DeskRoute:
             look = [("face", side * float(self.c["look_deg"]))]
         return legs + [("go", (x, min(y, py)))] + look + [("face", 0.0)]
 
+    def survey_xs(self, near_x):
+        """Where to stand in front of the vials to see all of the front row from close by, nearest first."""
+        room = float(self.c["half_width_cm"]) - self.half_w - float(self.c["edge_margin_cm"])
+        x0 = float(self.c["start_x_cm"])
+        return sorted((x - x0 for x in (-45.0, -15.0, 15.0, 45.0) if abs(x) <= room), key=lambda x: abs(x - near_x))
+
+    def retreat(self, pose, vials):
+        """Legs out of a place where a turn was refused, to where the vials can be seen again. None here: these routes
+        only turn in front of the vials (tools/paper/corridor_route.py turns behind them too)."""
+        return []
+
     def route_home(self, pose, vials, x=0.0):
         """Legs back to the free strip in front of the vials, at `x` (0 = the start position), facing the plate."""
         y = self.front_y(vials)
@@ -197,9 +208,11 @@ class DeskRoute:
             legs.append(("step", sy))
         return legs + ([("face", sh)] if off(sh, 0.0) > 5.0 else [])
 
-    def next_vial(self, vials, near_x, tried=()):
+    def next_vial(self, vials, near_x, tried=(), behind=10.0):
         """The vial to fetch next: one the robot can drive to straight from the front with room on both sides, the
-        front rows first, then the nearest to `near_x`. `tried` = positions already gone to. -> (x, y) or None."""
+        front rows first, then the nearest to `near_x`. `tried` = positions already gone to; `behind` = a vial to the
+        side this much farther back is not in the way (less is enough to only look at a label). The bumper stops 7 cm short
+        of the vial it fetches; with 12 a vial really 13 cm behind, mapped 11.3, shut one in (trial 135). -> (x, y) or None."""
         desk, ok = self.on_desk(vials), []
         room = float(self.c["half_width_cm"]) - self.half_w - 3.0
         for v in desk:
@@ -208,7 +221,8 @@ class DeskRoute:
             # Straight behind it (7 cm or more) is not beside it: the next row's vial, its foot hidden by this one's cap,
             # is mapped 9 cm behind instead of 25, and two reachable bottles were passed over for it (Webots, D47).
             # The robot stops short of `v` anyway, and the keep-out still checks every drive against all of them.
-            if all(o is v or o[1] > v[1] + 12.0 or (o[1] >= v[1] + 7.0 and abs(o[0] - v[0]) <= 4.0)
+            # Nearer than 5 cm it is the same vial entered twice (merge_cm of the keep-out): it shut itself in (trial 47).
+            if all(math.hypot(o[0] - v[0], o[1] - v[1]) < 5.0 or o[1] > v[1] + behind or (o[1] >= v[1] + 7.0 and abs(o[0] - v[0]) <= 4.0)
                    or abs(o[0] - v[0]) >= self.half_w + self.clear + 3.0 for o in desk):
                 ok.append(v)
         return min(ok, key=lambda v: (round(v[1] / 12.0), abs(v[0] - near_x)), default=None)

@@ -114,6 +114,32 @@ def test_gripper_open_close_follow_config():
     assert arm.angles["gripper"] == cfg["arm"]["gripper_closed"]
 
 
+def test_gentle_with_closed_jaws():
+    """Closing is slow; with the jaws closed the arm takes small steps and eases in and out. Open jaws: as before."""
+    from main.hardware.arm import ArmController
+    from main.hardware.pca9685 import NullPCA9685
+    from main.core.settings import load_config
+    cfg = load_config()
+    arm = ArmController(cfg, NullPCA9685())
+    arm.step_delay, sent = 0, []
+    write = arm._write
+    arm._write = lambda j, a: (sent.append((j, a)), write(j, a))
+
+    def steps(joint, move):
+        sent.clear()
+        first = arm.angles[joint]
+        move()
+        q = [first] + [a for j, a in sent if j == joint]
+        return [abs(b - a) for a, b in zip(q, q[1:])]
+    arm.open_gripper()
+    assert max(steps("base", lambda: arm.move_to({"base": 130}))) > 1.5
+    assert max(steps("gripper", arm.close_gripper)) <= cfg["arm"]["close_step_deg"] + 1e-6
+    d = steps("base", lambda: arm.move_to({"base": 70}))
+    assert arm.angles["base"] == 70 and max(d) <= 1.5 * cfg["arm"]["carry_step_deg"] + 0.01
+    assert d[0] < 0.2 * max(d) and d[-1] < 0.2 * max(d)
+    assert max(steps("gripper", arm.open_gripper)) > 1.0            # letting go is not slowed
+
+
 def _label_scene(cap_in_view, n=7):
     """A single bottle seen up close: if cap_in_view is False the cap is above the top of the picture."""
     from main.core.settings import load_config

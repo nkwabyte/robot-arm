@@ -65,6 +65,7 @@ DEFAULTS = {
     "merge_cm": 5.0,                  # sightings closer than this are the same vial
     "confirm_hits": 2,                # sightings before a new vial blocks (single false detections are ignored)
     "unconfirmed_s": 3.0,
+    "rod_judge_px": 18.0,             # a sighting at a rod's place is judged once a vial there would look this wide (~85 cm)
     "miss_frames": 20,                # consecutive in-view frames without it before a vial is dropped
     "forget_s": 600.0,
 }
@@ -154,9 +155,16 @@ class VialKeepOut:
             at = self.locate(b.get("box"), pose, p2w, raw=True)
             if at is None or (self.off_desk is not None and self.off_desk(*at)):
                 continue
+            x1, y1, x2, y2 = (float(q) for q in b["box"])
+            if self.off_desk is not None and self.off_desk(*at, -6.0) and x2 - x1 > y2 - y1 and y2 < self.frame_wh[1] - 3:
+                # at the desk's side and wider than tall: floor tiles past the edge. A standing vial is 2.5 x taller than
+                # wide. Mapped 2-5 cm inside the edge, they stopped the robot short of spot 700 (Webots, trials 46, 91, 121)
+                continue
             if self.is_rod is not None:
                 if self.is_rod(*at, self._width_ratio(b["box"], pose, at)):
                     continue
+                if self.is_rod(*at, 0.0) and self._vial_px(pose, at) < self.c["rod_judge_px"]:
+                    continue                             # too far off to tell a rod from a vial by its width: decide nearer by
                 if self.is_rod(*at, 0.0):                # at a rod's place, but too wide to be sure: kept, as detected
                     seen.append(at)
                     continue
@@ -253,8 +261,12 @@ class VialKeepOut:
 
     def _width_ratio(self, box, pose, xy):
         """Apparent width of a sighting / that of a vial standing there."""
+        return (float(box[2]) - float(box[0])) / self._vial_px(pose, xy)
+
+    def _vial_px(self, pose, xy):
+        """How wide (px) a vial standing at `xy` looks from here."""
         yc = self._to_chassis(pose, *xy)[1] - self.c["base_axis_ahead_cm"] - self.cam_y
-        return (float(box[2]) - float(box[0])) * max(yc, 1.0) / (self.f_px * 2.0 * self.r)
+        return self.f_px * 2.0 * self.r / max(yc, 1.0)
 
     def _pose_err(self, dist):
         """How far off the robot's own position may put something sighted `dist` cm away now (2 sigma, cm)."""

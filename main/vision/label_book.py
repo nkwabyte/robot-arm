@@ -111,6 +111,12 @@ class LabelBook:
             n = decide([v for w in p[2] for v in w[2]])
             return n if n is not None and sum(n in w[2] for w in p[2]) >= 2 else None
 
+    def unfinished(self, wanted):
+        """Places worth going back to: a wanted number was read there, or something was read but not confirmed yet."""
+        with self.lock:
+            at = [(p[0], p[1]) for p in self.places if any(v is not None for w in p[2] for v in w[2])]
+        return [q for q in at if self.number(q) is None or self.number(q) in wanted]
+
     def forget(self, xy):
         with self.lock:
             p = self._at(xy)

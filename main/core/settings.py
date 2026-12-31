@@ -73,7 +73,7 @@ DEFAULTS = {
             "place_reach": [90, 62, 72, 100],
         },
         "gripper_open": 35, "gripper_closed": 100,     # this robot's gripper closes at the HIGHER angle
-        "step_deg": 2.0, "step_delay_s": 0.015,   # slow, smooth motion
+        "step_deg": 2.0, "carry_step_deg": 1.0, "close_step_deg": 0.5, "step_delay_s": 0.015,   # slow, smooth motion
     },
     "rgb": {
         "backend": "gpio",            # "gpio" | "none"

@@ -75,7 +75,7 @@ def main(a):
         ctrl.holding = None
         arm.pose("home")
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / f"grasp_{a.mode}_{a.part}.json").write_text(json.dumps(out, indent=1))
+    (OUT.with_name("sim" + os.environ.get("FEF_OUT_TAG", "")) / f"grasp_{a.mode}_{a.part}.json").write_text(json.dumps(out, indent=1))
 
 
 if __name__ == "__main__":

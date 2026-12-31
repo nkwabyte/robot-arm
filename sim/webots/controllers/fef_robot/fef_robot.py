@@ -430,6 +430,20 @@ def _event(kind, vial, detail):
     log(f"VIAL SAFETY {kind}: vial {vial} {detail}")
 
 
+_contact_log = open(os.environ["FEF_CONTACT_LOG"], "a") if os.environ.get("FEF_CONTACT_LOG") else None
+
+
+def _log_contacts(k, node):
+    """Debug (FEF_CONTACT_LOG=file): the contacts of a vial that is off its surface, in the jaws' and its own frame (mm)."""
+    mm = lambda v: [round(1000 * q, 2) for q in v]           # noqa: E731
+    cps = node.getContactPoints(False)
+    _contact_log.write(json.dumps({"t": t_ms, "vial": k, "robot": mm(me.getPosition()), "jaws_at": [round(sn.getValue() * 1000, 2) for sn in jaw_sensors],
+                                   "vial_in_jawL": mm(_local(node.getPosition(), jaw_nodes[0])), "vel": [round(v, 3) for v in node.getVelocity()],
+                                   "contacts": [{"z": round(1000 * _local(c.getPoint(), node)[2], 2), "L": mm(_local(c.getPoint(), jaw_nodes[0])),
+                                                 "R": mm(_local(c.getPoint(), jaw_nodes[1])), "jaw": _on_jaw(c.getPoint())} for c in cps]}) + "\n")
+    _contact_log.flush()
+
+
 def check_vial_safety():
     for k, node in vial_nodes.items():
         st = _vstate.setdefault(k, {"rest": None, "flags": set()})
@@ -437,6 +451,8 @@ def check_vial_safety():
             st["skip"] -= 1
             continue
         p, R = node.getPosition(), node.getOrientation()
+        if _contact_log is not None and min(abs(p[2] - z) for z in SURFACES_Z) > 0.004:
+            _log_contacts(k, node)
         tilt = math.degrees(math.acos(max(-1.0, min(1.0, R[8]))))
         vel = node.getVelocity()
         speed = math.sqrt(sum(v * v for v in vel[:3]))

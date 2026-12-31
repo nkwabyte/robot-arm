@@ -1,5 +1,7 @@
 """Way round the vials, front-row destinations and position fixes (D46)."""
 import math
+import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -419,7 +421,7 @@ def test_past_the_desk_side_a_sighting_keeps_its_place_as_detected():
     cfg = wb.apply_config(load_config())
     p2w, ko, d = wb.front_camera_p2w(cfg), VialKeepOut(cfg), DeskRoute(cfg)
     ko.is_rod, ko.off_desk = d.is_rod, d.off_desk
-    box = [557, 211, 639, 274]                           # a floor tile beside the desk (Webots, 2026-12-22)
+    box = [585, 190, 625, 274]                           # shaped like a vial (tiles: see the next test)
     x, y = ko.locate(box, (0.0, 0.0, 0.0), p2w, raw=True)
     side = float(d.c["half_width_cm"]) - float(d.c["start_x_cm"])
     for beyond, blocks in ((2.0, True), (6.0, False)):   # within the tolerance it still blocks
@@ -429,6 +431,103 @@ def test_past_the_desk_side_a_sighting_keeps_its_place_as_detected():
         assert bool(ko.confirmed()) is blocks
         if blocks:
             assert abs(ko.confirmed()[0][0] - side - beyond) < 0.1
+
+
+def _edge_map():
+    from main.hardware import webots as wb
+    cfg = wb.apply_config(load_config())
+    p2w, ko, d = wb.front_camera_p2w(cfg), VialKeepOut(cfg), DeskRoute(cfg)
+    ko.is_rod, ko.off_desk = d.is_rod, d.off_desk
+
+    def seen(box, x, y=None):
+        """The map after three frames with `box`, standing so that it is located at x (and y)."""
+        bx, by = ko.locate(box, (0.0, 0.0, 0.0), p2w, raw=True)
+        ko.clear()
+        for _ in range(3):
+            ko.observe({"bottles": [{"box": box}]}, (x - bx, 40.0 if y is None else y - by, 0.0), p2w)
+        return ko.confirmed()
+    return d, ko, seen
+
+
+def test_a_vial_is_not_shut_in_by_itself_or_by_the_row_behind():
+    d = DeskRoute(load_config())
+    assert d.next_vial([(11.7, 48.9), (13.0, 51.9)], 15.0) is not None                # trial 47: one vial, on the map twice
+    assert d.next_vial([(13.2, 54.4), (5.7, 65.7)], 5.0) == (13.2, 54.4)              # trial 135
+    assert d.next_vial([(13.2, 54.4), (5.7, 61.0)], 5.0) == (5.7, 61.0) or d.next_vial(
+        [(13.2, 54.4), (5.7, 61.0)], 5.0) is None                                      # really beside it: still in the way
+
+
+def test_floor_tiles_at_the_desk_side_do_not_block_but_a_vial_there_does():
+    """Trials 46, 91 and 121 stopped short of spot 700 for tiles mapped 0-4 cm inside the desk's edge."""
+    d, _, seen = _edge_map()
+    side = float(d.c["half_width_cm"]) - float(d.c["start_x_cm"])
+    for tile in ([552, 180, 639, 237], [544, 210, 635, 269], [587, 244, 639, 289]):       # as detected in those trials
+        assert not seen(tile, side - 2.0) and not seen(tile, side + 2.0)
+        assert seen(tile, side - 20.0)                   # anywhere else on the desk even such a box is kept clear of
+    for vial in ([585, 190, 625, 274], [560, 200, 595, 250]):                             # whole; half hidden
+        assert seen(vial, side - 2.0)
+
+
+def test_something_at_a_rod_is_judged_only_from_near_enough():
+    """Trial 47: from 1.1 m the box round a rod took in the plate's edge, looked as wide as a vial, and stayed on the map."""
+    d, ko, seen = _edge_map()
+    rx, ry = max(d.c["rod_x_cm"]) - float(d.c["start_x_cm"]), d.row_y - d.row_in + float(d.c["rod_behind_edge_cm"])
+    assert not seen([625, 81, 640, 107], rx, ry)         # as detected in trial 55, 1.2 m away
+    assert seen([625, 81, 640, 107], rx - 30.0, ry)      # not at a rod: kept
+    assert seen([300, 160, 340, 235], rx, ry)            # near, as wide as a vial: kept
+    assert not seen([312, 160, 324, 235], rx, ry)        # near and thin: the rod
+
+
+def test_a_label_is_read_from_every_stopping_place():
+    """Trials 19 and 95 stopped 44.3-44.9 cm from vial 3: too near to read by one limit, not near enough to back off by
+    the other. It used up its tries standing still and left the vial."""
+    from main.autonomy import mission as mm
+    m, *_ = _number_mission({GRID[2]: 3}, [3])
+    v, near = GRID[2], mm.LOOK_CM[0]
+    for gap in [near - 6.0 + 0.1 * i for i in range(180)]:
+        pose = (v[0], v[1] - gap, 0.0)
+        if m._in_front(pose, v, near - 2.0, near + 3.0):
+            continue
+        m._go_look(pose, [v], v, near)
+        kind, goal = m.route[0]
+        assert (pose[1] - goal > 2.0) if kind == "back" else (goal - pose[1] > 1.2 if kind == "step" else kind == "go"), gap
+
+
+def test_going_back_to_a_half_read_label_allows_new_looks():
+    from main.autonomy import mission as mm
+    m, *_ = _number_mission({GRID[0]: 1, GRID[2]: 3}, [3])
+    m.labels.add(GRID[2], [3] * 6, (12.5, 28.0))
+    m._looks(GRID[2], add=len(mm.LOOK_CM))
+    m._looks(GRID[2], "drive", 9)
+    m._look_along([3], (0.0, 0.0, 0.0), [GRID[0], GRID[2]])
+    assert m._looks(GRID[2]) == 0 and m._looks(GRID[2], "drive") == 0
+
+
+def test_a_turn_refused_behind_the_vials_is_retried_from_the_side_lane():
+    """Trials 37, 41, 54, 82 and 112: backing off 5 cm at a time only made the unseen vials less certain."""
+    from tools.paper import corridor_route as cr
+    d = cr.CorridorRoute(load_config())
+    vials = [(cr.new_x(x, y + 45.0), cr.new_y(y + 45.0) - 45.0) for x, y in [(x, y - 45.0) for y in (120.0, 145.0, 170.0)
+                                                                          for x in (-37.5, -12.5, 12.5, 37.5)]]
+    for h, side in ((288.0, 64.0), (69.5, -64.0)):
+        legs = d.retreat((side * 0.3, d.corridor_y, h), vials)
+        assert legs[1] == ("rev", side) and legs[0][1] in (90.0, 270.0) and legs[-1] == ("face", 0.0)
+        assert d.retreat((side, d.corridor_y, h), vials) == []                   # already there
+    assert d.retreat((20.0, d.corridor_y, 3.0), vials) == []                     # not sideways
+    assert d.retreat((20.0, -20.0, 90.0), vials) == []                           # in front of the vials
+    assert DeskRoute(load_config()).retreat((20.0, d.corridor_y, 270.0), vials) == []
+    m, _ = _auto_mission(GRID, pose=(20.0, d.corridor_y, 270.0), holding=2)
+    m.after_return, m.route, m.route_fail = None, [("face", 0.0)], 0
+    m.desk.retreat = lambda pose, vs: [("rev", 64.0)]
+    paused = []
+    m.pause = paused.append
+    for want in (1, 2):
+        m._route_blocked("turning to face the plate was refused")
+        assert m.retreats == want and m.route == [("rev", 64.0)] and m.route_fail == 0
+    m._pulse, m.drive_cfg = (lambda *a: None), {"forward_cm_per_s": 14.0}
+    for _ in range(4):                                   # then as before: it stops for the operator
+        m._route_blocked("turning to face the plate was refused")
+    assert paused and m.retreats == 2
 
 
 def test_reversing_keeps_away_from_things_on_both_sides():
@@ -581,13 +680,56 @@ def test_a_ghost_straight_behind_a_bottle_does_not_hide_it():
 
 
 def test_numbered_start_says_when_a_found_bottle_is_shut_in():
-    m, _, _, _ = _number_mission({GRID[0]: 1, (-27.0, 76.0): 2}, [1])
+    m, _, _, run = _number_mission({GRID[0]: 1, (-27.0, 76.0): 2}, [1])
     for y in (28.0, 32.0):
         m.labels.add(GRID[0], [1] * 6, (-37.5, y))
-    for _ in range(30):
-        if m.state == "SEARCH" and not m.route:
-            m._auto_search({})
+    run()
+    assert len(m.surveyed) == 1                          # it went back once to see it from close by, and no farther
     assert m.state == "FAILED" and "stand in the way" in m.detail
+
+
+def _seen_from(m, vials, seen):
+    """The map as it looks from where the robot stands: seen(x of the robot) -> vials."""
+    m.ctrl.keepout.confirmed = lambda hits=0: seen(m.nav.pose()[0], list(vials))
+
+
+def test_numbered_start_looks_along_the_row_before_giving_up():
+    """Trials 32, 44 and 59: from vial 1 the far end of the row was not on the map, and the mission ended there."""
+    m, _, picked, run = _number_mission({GRID[0]: 1, GRID[1]: 2, GRID[3]: 4}, [4])
+    _seen_from(m, [GRID[0], GRID[1], GRID[3]], lambda x, vs: [v for v in vs if abs(v[0] - x) < 40.0])
+    run()
+    assert m.state == "COMPLETE" and picked == [(4, 4)] and m.surveyed
+
+
+def test_numbered_start_goes_back_to_a_label_read_only_once():
+    """Trial 23: vial 3 was read once, dropped off the map for a moment, and was never looked at again."""
+    m, _, picked, run = _number_mission({GRID[0]: 1, GRID[2]: 3}, [3])
+    m.labels.add(GRID[2], [3] * 6, (12.5, 28.0))
+    gone = lambda x, vs: [v for v in vs if v != GRID[2] or (m.surveyed and abs(x - 12.5) < 6.0)]  # noqa: E731
+    _seen_from(m, [GRID[0], GRID[2]], gone)
+    run()
+    assert picked == [(3, 3)] and abs(m.surveyed[0] - 12.5) < 0.1
+
+
+def test_numbered_start_looks_along_the_row_before_driving_in_to_the_next_one():
+    """Trial 65: vial 1 was not on the map, so the robot drove in to read the 5 behind it and was boxed in."""
+    five = (-30.0, 91.0)
+    m, _, picked, run = _number_mission({GRID[0]: 1, five: 5, GRID[1]: 2, GRID[2]: 3}, [1])
+    _seen_from(m, [GRID[0], five, GRID[1], GRID[2]], lambda x, vs: [v for v in vs if v != GRID[0] or m.surveyed])
+    run()
+    assert picked == [(1, 1)] and m.surveyed and m.labels.number(five) is None
+
+
+def test_numbered_start_ends_after_the_whole_row_was_searched():
+    m, _, picked, run = _number_mission({GRID[0]: 1, GRID[1]: 2}, [9])
+    run(2000)
+    assert m.state == "FAILED" and not picked and 1 <= len(m.surveyed) <= 4
+
+
+def test_a_label_may_be_looked_at_with_the_next_row_mapped_too_near():
+    d = DeskRoute(load_config())
+    front, back = (13.5, 54.0), (6.9, 63.2)                              # as in trial 32: really 14 cm behind
+    assert d.next_vial([front, back], -38.0) != front and d.next_vial([front, back], -38.0, behind=8.0) == front
 
 
 def test_every_simulated_vial_number_may_be_read():
@@ -726,3 +868,84 @@ def test_webots_world_reset_empties_the_plate_spots():
     done.clear()
     Robot.sync_start_pose(app)
     assert not done                                      # nothing changed: left alone
+
+
+def _carrying(node, asked, vials):
+    m, log = _auto_mission(vials, pose=(0.0, 0.0, 0.0), holding=2)
+    m.targeting.place = {"node": node} if asked else None
+    m.row_node, m.spot_asked, m.target, m.click_mode = node, asked, 2, True
+    m.turn_refused = False
+    m._route_step = lambda what: None                    # the choice of the spot is tested here, not the driving
+    return m, log
+
+
+def test_a_blocked_spot_the_operator_asked_for_is_asked_about_not_replaced():
+    d = DeskRoute(load_config())
+    m, _ = _carrying(707, True, GRID)                    # vials stand in front of 707
+    m._c_transport({})
+    assert m.state == "PAUSED" and m.row_node == 707 and m.ctrl.holding == 2
+    near = d.free(GRID, d.spots[707][0], nearest=True)[0]
+    assert "707" in m.detail and str(near) in m.detail and "resume" in m.detail
+
+
+def test_a_spot_the_robot_chose_itself_may_still_change():
+    m, _ = _carrying(707, False, GRID)
+    m._c_transport({})
+    assert m.state != "PAUSED" and m.row_node in (700, 701, 713, 714) and not m.spot_asked
+
+
+def test_an_asked_spot_with_a_vial_on_it_is_asked_about():
+    m, _ = _carrying(700, True, GRID)
+    m.route, m.row_target, m.lane_x = [], m.desk.spots[700], 70.0
+    m._row_go = lambda *a, **k: (m.row_target, False, "a vial is standing on it")
+    for _ in range(4):
+        m._c_transport({})
+        m.route = m.route or []
+    assert m.state == "PAUSED" and m.row_node == 700 and "701" in m.detail
+    assert 700 not in m.desk.filled                      # cleared by the operator, it can be used after resuming
+
+
+def _resume(m):
+    m.ctrl.guard, m.ctrl.arm = SimpleNamespace(estop=False), SimpleNamespace(resume=lambda: None)
+    m._paused, m._resume_state = threading.Event(), "TRANSPORT"
+    assert m.resume()["ok"]
+
+
+def test_resuming_tries_the_asked_spot_again_and_asks_again():
+    vials = list(GRID)
+    m, _ = _carrying(707, True, vials)
+    m.ctrl.keepout.confirmed = lambda hits=0: list(vials)
+    m._c_transport({})
+    _resume(m)
+    m._c_transport({})
+    assert m.state == "PAUSED" and m.row_node == 707     # still blocked: never a silent change
+    vials.clear()
+    m._row_go = lambda obs, target: (target, False, None)
+    _resume(m)
+    m._c_transport({})
+    assert m.state == "TRANSPORT" and m.row_node == 707 and m.row_target == m.desk.spots[707]
+
+
+def test_resuming_uses_the_spot_selected_during_the_pause():
+    m, _ = _carrying(707, True, GRID)
+    m._c_transport({})
+    m.targeting.place = {"node": 701}
+    _resume(m)
+    m._c_transport({})
+    assert m.row_node == 701 and m.spot_asked and m.state == "TRANSPORT"
+
+
+def test_the_printed_spot_number_is_not_a_vial_but_real_ones_on_the_plate_are():
+    """Boxes from Webots pictures of spot 709 (2026-12-31): its number and dot were taken for a vial."""
+    from main.hardware import webots as wb
+    from main.vision.plate_row import PlateRow
+    cfg = wb.apply_config(load_config())
+    row = PlateRow(cfg, wb.front_camera_p2w(cfg))
+    row.dots = lambda frame: [(376.0, 343.0, 900)]
+    free = lambda **b: row.first_row(None, [b])[0]["free"]  # noqa: E731
+    for box in ([301, 351, 355, 378], [273, 349, 356, 379], [266, 349, 346, 376]):
+        assert free(box=box)
+        assert free(box=box, kind="ood", ood_source="embedder")     # the same print, turned down by the embedder
+        assert not free(box=box, kind="ood")                        # another object, however flat, keeps its spot
+    assert not free(box=[320, 110, 430, 370])                       # a standing vial
+    assert not free(box=[330, 240, 420, 375])                       # one lying on its side (2.8 cm high)

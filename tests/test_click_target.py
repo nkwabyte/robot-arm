@@ -92,7 +92,7 @@ def test_place_snaps_to_the_plates_front_row():
     x, y = t.to_arm(t.place["world"])
     near = t.plate.to_plate(420, 330)
     assert abs(x - near[0]) < 0.6 and abs(y - near[1]) < 0.6 and x > 0   # the right-hand dot of the near row
-    v = dict(bottle(4, 420), box=[408, 300, 432, 331])             # a vial standing on that spot
+    v = dict(bottle(4, 420), box=[395, 190, 445, 331])             # a vial standing on that spot
     assert not t.select("place", 410, 300, obs([v]), f)["ok"]
 
 
@@ -168,11 +168,11 @@ def test_front_row_vials_are_set_down_in_front_of_their_dot():
 def test_one_click_flow_picks_a_vial_and_places_on_the_plate():
     """Dashboard: no SELECT buttons - a click on a vial is the object, a click on the plate is the place."""
     t = make()
-    f = _plate_frame((220, 230), (420, 230))
+    f = _plate_frame((220, 185), (420, 185))
     o = obs([bottle(7, 300, 2)])                                   # box 290-310 x 240-280
     r = t.select("auto", 300, 260, o, f)
     assert r["ok"] and t.pick["kind"] == "bottle" and t.pick["number"] == 2 and t.place is None
-    r = t.select("auto", 410, 222, o, f)                           # just beside a front-row dot: on the plate
+    r = t.select("auto", 410, 177, o, f)                           # just beside a front-row dot: on the plate
     assert r["ok"] and t.place["kind"] == "row_spot" and t.pick["number"] == 2
     r = t.select("auto", 100, 460, o, f)                           # bare desk in front of the plate
     assert not r["ok"] and t.place is not None and t.pick["number"] == 2
