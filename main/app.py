@@ -350,9 +350,16 @@ class Robot:
         # the dots first (they fix the position to < 1 cm), else the vials and the plate's edge
         if self.desk is not None and self.feed.frame is not None and self.targeting.p2w is not None \
                 and self.nav.pose()[1] > self.desk.row_y - 70.0:
-            dots = [(s["xy"][0], s["xy"][1] + ahead) for s in plate.first_row(self.feed.frame)]
+            seen = plate.first_row(self.feed.frame)
+            dots = [(s["xy"][0], s["xy"][1] + ahead) for s in seen]
+            known = [self.desk.spots[n] for n in plate.identify(self.feed.frame, seen, self.nav.pose()[2])]
             p = ko.relocalize_plate(dots, self.nav.pose(), list(self.desk.spots.values()),
-                                    [self.desk.spots[n] for n in self.desk.filled], self.ctrl.holding is not None)
+                                    [self.desk.spots[n] for n in self.desk.filled], self.ctrl.holding is not None, known)
+            if p is not None and known and abs(p[0] - self.nav.pose()[0]) > 5.0:
+                off = plate.place_offset_cm()
+                ko.off_by(p[0] - self.nav.pose()[0], p[1] - self.nav.pose()[1],
+                          [(self.desk.spots[n][0], self.desk.spots[n][1] - off) for n in self.desk.filled])
+                self.mission.off_course(p[0] - self.nav.pose()[0])
         if p is None:
             p = ko.relocalize(obs, self.nav.pose(), self.targeting.p2w, edge)
         if p is not None:

@@ -12,11 +12,14 @@ In Webots this put the dots within 0.3 cm of their true positions from 17 to 50 
 The first row is the row of dots nearest the robot. Positions are in the arm frame (cm: origin on the floor below
 the base axis, +x right, +y ahead), like PixelToWorld.
 """
+import json
 import math
+from pathlib import Path
 
 import cv2
 import numpy as np
 
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = {
     "cam_height_cm": 13.2,          # front camera lens above the desk (mount ASSUMED, as in robot_geometry.json)
     "cam_ahead_cm": 3.7,            # front camera ahead of the base axis
@@ -38,6 +41,15 @@ DEFAULTS = {
     "bare_spread": 20,              # brightness range (2nd-98th percentile, thin lines and print removed) of a bare
                                     # plate is at most this (measured: up to 13; a vial lying there: 30 to 130)
     "bare_min_px": 24,              # the patch must be at least this high in the picture to judge it
+    # the number printed at each spot tells which spot it is: the dots look alike, and with its position 9 cm off the
+    # robot took the neighbour for the spot asked for (Webots, 2026-12-31). Tuned on Webots; check on the real plate
+    "read_numbers": True,
+    "number_min_score": 0.85,       # likeness (correlation) to the printed number, at least ...
+    "number_min_margin": 0.02,      # ... and this much more than to the next best one, over all numbers in view
+    # one number alone is trusted up to number_near_cm ahead of the arm's base (50 from the robot's centre), two or more
+    # read together up to number_far_cm; farther off none (in simulation single ones were misread from 57 cm on)
+    "number_near_cm": 44.0,
+    "number_far_cm": 58.0,
     "hsv_lo": [35, 50, 60],         # green dots (printed map and Webots render)
     "hsv_hi": [75, 255, 255],
     "min_area_px": 6,
@@ -113,6 +125,81 @@ class PlateRow:
         g = cv2.morphologyEx(g, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
         lo, hi = np.percentile(g, (2, 98))
         return bool(hi - lo <= float(self.c["bare_spread"]))
+
+    # ------------------------------------------------------------------ printed spot numbers
+    # where a number stands from its dot, cm: x to the right, y toward the robot; search room round it; px per cm
+    NUM_BOX, NUM_PAD, NUM_PX = (-2.9, -0.4, 0.35, 1.75), 5, 16
+
+    def _number_patterns(self):
+        """{node: picture of its number}, cut from the artwork the plate's print is made from. {} without it."""
+        if getattr(self, "_patterns", None) is None:
+            self._patterns = {}
+            art = cv2.imread(str(ROOT / "data/assets/workbench-format-engraved.png"), cv2.IMREAD_UNCHANGED)
+            path = ROOT / "data/workbench_map.json"
+            if self.c["read_numbers"] and art is not None and art.ndim == 3 and art.shape[2] == 4 and path.exists():
+                m = json.loads(path.read_text(encoding="utf-8"))
+                su, sv = art.shape[1] / m["image_size"]["width"], art.shape[0] / m["image_size"]["height"]
+                du, dv = m["grid"]["dx_px"] * su / self.c["pitch_cm"], m["grid"]["dy_px"] * sv / self.c["pitch_cm"]
+                (x0, x1, y0, y1), k = self.NUM_BOX, self.NUM_PX
+                w, h = int(k * (x1 - x0)), int(k * (y1 - y0))
+                for n in m["nodes"]:
+                    if 700 <= n["id"] <= 714:
+                        u, v = n["u"] * su, n["v"] * sv
+                        q = [(u + a * du, v + b * dv) for a, b in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+                        M = cv2.getPerspectiveTransform(np.float32(q), np.float32([(0, 0), (w, 0), (w, h), (0, h)]))
+                        self._patterns[int(n["id"])] = cv2.warpPerspective(art[..., 3], M, (w, h)).astype(np.float32)
+        return self._patterns
+
+    def reads_numbers(self):
+        return bool(self._number_patterns())
+
+    def _number_scores(self, frame, dot, n):
+        """Likeness of the print beside `dot` to each number (in order of node), or None if it is not wholly in view."""
+        pats, k = self._number_patterns(), self.NUM_PX
+        (x0, x1, y0, y1), p, t = self.NUM_BOX, self.NUM_PAD / k, (n[1], -n[0])
+        w, h = int(k * (x1 - x0)) + 2 * self.NUM_PAD, int(k * (y1 - y0)) + 2 * self.NUM_PAD
+        q = [self.to_pixel(dot[0] + a * t[0] - b * n[0], dot[1] + a * t[1] - b * n[1])
+             for a, b in ((x0 - p, y0 - p), (x1 + p, y0 - p), (x1 + p, y1 + p), (x0 - p, y1 + p))]
+        H, W = frame.shape[:2]
+        if any(c is None or not (0 <= c[0] < W and 0 <= c[1] < H) for c in q):
+            return None
+        rows = (q[3][1] - q[0][1]) / (y1 - y0 + 2 * p)               # picture rows per cm: the patterns get as blurred
+        if rows <= 0:
+            return None
+        M = cv2.getPerspectiveTransform(np.float32(q), np.float32([(0, 0), (w, 0), (w, h), (0, h)]))
+        g = cv2.GaussianBlur(cv2.warpPerspective(frame, M, (w, h)).max(axis=2).astype(np.float32), (0, 0), 0.8)
+        if float(g.std()) < 2.0:
+            return None                                              # nothing printed there
+        sy = max(0.5, 0.45 * k / rows)
+        return np.array([cv2.matchTemplate(g, cv2.GaussianBlur(pats[i], (0, 0), sigmaX=1.2, sigmaY=sy),
+                                           cv2.TM_CCOEFF_NORMED).max() for i in sorted(pats)])
+
+    def identify(self, frame, spots, heading=0.0):
+        """Which spots are these? The node of each of `spots` (first_row) from the numbers printed beside them, read
+        together: they stand in order, 10 cm apart. [] when no number can be read clearly. A single dot does not show how
+        the row runs; the robot's `heading` (0 = square to the plate) then does."""
+        if frame is None or not spots or not self.reads_numbers():
+            return []
+        ids, (x0, y0), (px, py) = sorted(self._number_patterns()), spots[0]["xy"], spots[0]["place"]
+        h = math.radians(heading)
+        n = _unit((x0 - px, y0 - py)) if len(spots) > 1 else (-math.sin(h), math.cos(h))
+        along = [((s["xy"][0] - x0) * n[1] - (s["xy"][1] - y0) * n[0]) / float(self.c["pitch_cm"]) for s in spots]
+        steps = [int(round(a)) for a in along]           # (a dot cut in two by a printed line counts as the same one)
+        if any(abs(a - j) > 0.2 for a, j in zip(along, steps)):
+            return []
+        read = [(j, sc) for j, sc in ((j, self._number_scores(frame, s["xy"], n)) for j, s in zip(steps, spots)
+                                      if s["xy"][1] <= float(self.c["number_far_cm"]))
+                if sc is not None and sc.max() >= float(self.c["number_min_score"])]
+        near = any(s["xy"][1] <= float(self.c["number_near_cm"]) for j, s in zip(steps, spots) if j in {q for q, _ in read})
+        if len({j for j, _ in read}) < (1 if near else 2):
+            return []                                                # all covered, cut off, too faint or too far off
+        # numbers go down to the right
+        total = [float(np.mean([sc[b - j] for j, sc in read])) if all(0 <= b - j < len(ids) for j in steps) else -1.0
+                 for b in range(len(ids))]
+        b = int(np.argmax(total))
+        if total[b] < float(self.c["number_min_score"]) or total[b] - sorted(total)[-2] < float(self.c["number_min_margin"]):
+            return []
+        return [ids[b - j] for j in steps]
 
     def _is_print(self, b, y):
         """Is a sighting whose foot is `y` cm ahead on the plate too low to be a vial, even one lying down? Only for what

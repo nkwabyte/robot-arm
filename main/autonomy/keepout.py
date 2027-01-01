@@ -31,6 +31,8 @@ import numpy as np
 
 from ..core.settings import turn_deg, turn_ms
 
+KNOWN_MAX_CM = 15.0                 # largest sideways correction from read spot numbers (the spots are 10 cm apart)
+
 DEFAULTS = {
     "enabled": True,
     "clearance_cm": 3.0,              # robot footprint <-> vial surface, any direction (the pick target too)
@@ -398,7 +400,7 @@ class VialKeepOut:
         return ((float(q[0]), float(q[1]), h % 360.0), max(1.0, float(C[0, 0] + C[1, 1]) / 2.0),
                 max(0.25 if edge is not None else 1.0, math.degrees(math.sqrt(C[2, 2])) ** 2), use)
 
-    def relocalize_plate(self, dots, pose, row, hidden=(), holding=False):
+    def relocalize_plate(self, dots, pose, row, hidden=(), holding=False, known=()):
         """Correct the pose from the plate's front-row dots in view: `dots` = chassis-frame (x, y), `row` = their known
         odometry points (desk_route.py), `hidden` = those with a vial on them, `holding`: a vial in the carry
         pose hides what is ahead to the right. -> new pose or None.
@@ -406,10 +408,16 @@ class VialKeepOut:
         The dots are 10 cm apart and look alike, so the fix could be one dot off. Each shift is tried: under the right
         one every dot that should be in view is there and none is beyond the end of the row (the lanes are at the
         plate's ends, so an end dot is in view). If more than one shift fits, the nearest is taken, and only while the
-        possible sideways drift is under half a pitch. Two frames in a row must agree."""
-        if len(dots) < 2 or not row or self.moved_t <= self.plate_t:
+        possible sideways drift is under half a pitch. Two frames in a row must agree.
+        `known`: the odometry point of each dot, once the numbers printed beside them were read. Then there is nothing to
+        guess; one dot is enough to move it, not to turn it. A correction of more than KNOWN_MAX_CM sideways is not
+        believed: the robot is never that lost, and misread numbers (700 for 706) were 40 to 80 cm off."""
+        if len(dots) < (1 if known else 2) or not row or self.moved_t <= self.plate_t:
             return None
         row = sorted(row)
+        if known:
+            f = self._fit_known(dots, pose, known)
+            return self._agreed([f] if f is not None and abs(f[0] - pose[0]) <= KNOWN_MAX_CM else [])
         fits = []
         near = min(d[1] for d in dots) <= 50.0           # farther off, single dots are missed: an end proves nothing
         for k in ((-1, 0, 1) if near else (0,)):
@@ -420,6 +428,10 @@ class VialKeepOut:
             fits = [min(fits, key=lambda f: abs(f[0] - pose[0]))]
             if self.dx_cm > 4.5 or abs(fits[0][0] - pose[0]) > 4.5:
                 fits = []
+        return self._agreed(fits)
+
+    def _agreed(self, fits):
+        """The pose in `fits`, once two frames in a row agree on it."""
         last, self.dot_fix = self.dot_fix, (self.moved_t, fits[0]) if fits else None
         if not fits or last is None or last[0] != self.moved_t or math.hypot(last[1][0] - fits[0][0],
                                                                              last[1][1] - fits[0][1]) > 1.5:
@@ -435,6 +447,22 @@ class VialKeepOut:
                 v["ur"] = min(v.get("ur", 0.0), self.c["sight_unc_cm"] + math.hypot(v.get("pe", 40.0), 3.0))
         return fits[0]
 
+    def off_by(self, dx, dy, placed=()):
+        """The pose was (dx, dy) wrong and has been put right. A support rod of the plate, known by its place, was then
+        seen that far from it and mapped as a vial; it shut the way home (Webots, 2026-12-31). Drop such entries, but
+        never one at `placed`: a vial set down by the robot."""
+        if self.is_rod is None:
+            return
+        with self.lock:
+            self.vials = [v for v in self.vials if not self.is_rod(v["x"] + dx, v["y"] + dy, 0.0)
+                          or any(math.hypot(v["x"] - q[0], v["y"] - q[1]) < 4.0 for q in placed)]
+
+    def _fit_known(self, dots, pose, known):
+        if len(dots) == 1:
+            o = self._to_odom(pose, *dots[0])
+            return pose[0] + known[0][0] - o[0], pose[1] + known[0][1] - o[1], pose[2] % 360.0
+        return self._fit_pairs(list(zip(known, dots)), pose)
+
     def _fit_dots(self, dots, pose, row, k, hidden, holding):
         pairs = []
         for d in dots:
@@ -445,6 +473,26 @@ class VialKeepOut:
             pairs.append((row[i], d))
         if len({n for n, _ in pairs}) != len(pairs):
             return None
+        fit = self._fit_pairs(pairs, pose)
+        if fit is None:
+            return None
+        x, y, fit = fit
+        got = {n for n, _ in pairs}
+        far = max(d[1] for d in dots) + 3.0
+        cam = self.c["base_axis_ahead_cm"] + self.cam_y
+        for n in row:
+            if n in got or any(abs(n[0] - q[0]) < 1.0 for q in hidden):
+                continue
+            xc, yc = self._to_chassis((x, y, fit), *n)
+            if holding and xc > 2.0:
+                continue
+            if 26.0 < yc < far and abs(math.degrees(math.atan2(xc, yc - cam))) < 24.0:
+                return None                              # this dot would be in view, but it is not there
+        return x, y, fit
+
+    @staticmethod
+    def _fit_pairs(pairs, pose):
+        """The pose that puts the dots seen on their known points, or None if they do not fit."""
         m, s = np.array([n for n, _ in pairs], float), np.array([d for _, d in pairs], float)
         mc, sc = m.mean(0), s.mean(0)
         dm, dd = m - mc, s - sc
@@ -457,17 +505,6 @@ class VialKeepOut:
             return None
         x = float(mc[0] - (sc[0] * math.cos(f) + sc[1] * math.sin(f)))
         y = float(mc[1] - (-sc[0] * math.sin(f) + sc[1] * math.cos(f)))
-        got = {n for n, _ in pairs}
-        far = max(d[1] for d in dots) + 3.0
-        cam = self.c["base_axis_ahead_cm"] + self.cam_y
-        for n in row:
-            if n in got or any(abs(n[0] - q[0]) < 1.0 for q in hidden):
-                continue
-            xc, yc = self._to_chassis((x, y, fit), *n)
-            if holding and xc > 2.0:
-                continue
-            if 26.0 < yc < far and abs(math.degrees(math.atan2(xc, yc - cam))) < 24.0:
-                return None                              # this dot would be in view, but it is not there
         return x, y, fit % 360.0
 
     def locate(self, box, pose, p2w, raw=False):

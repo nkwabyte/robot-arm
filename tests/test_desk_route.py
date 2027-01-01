@@ -996,13 +996,13 @@ def test_too_close_to_see_where_the_vial_goes_is_not_called_bare():
 def _at_the_plate(looks):
     """A carrying mission standing where the arm reaches the spot; `looks`: what the camera says there, in turn."""
     m, _ = _carrying(700, True, GRID)
-    m.row_target = m.desk.spots[700]
+    m.row_target, m._plate = m.desk.spots[700], lambda: SimpleNamespace(reads_numbers=lambda: True)
     pulses = []
     m._pulse, m.drive_cfg = lambda d, ms, **k: pulses.append(d), {"forward_cm_per_s": 20.0}
 
     def drive(obs, world, rechoose):
         bare = looks.pop(0)
-        m.row_confirmed_t = time.time()
+        m.row_confirmed_t, m.row_read = time.time(), world
         if bare:
             m.row_bare = world
         return world, True, None
@@ -1032,7 +1032,143 @@ def test_a_spot_that_cannot_be_seen_free_is_asked_about():
     m.route, m.row_target, m.lane_x = [], m.desk.spots[700], 70.0
     m._row_go = lambda obs, world: (world, True, None)
     m.row_confirmed_t = 0.0                              # its dot is hidden by whatever lies there
+    m._plate = lambda: SimpleNamespace(reads_numbers=lambda: True)
     for _ in range(10):
         if m.state != "PAUSED":
             m._c_transport({})
     assert m.state == "PAUSED" and m.ctrl.holding == 2 and "700" in m.detail and "701" in m.detail
+
+
+# ---- which spot is it? The numbers printed beside the dots
+def _numbered_view(x, y, heading=0.0, hide=()):
+    """The plate's print as the front camera of a robot at odometry (x, y) sees it, drawn from the artwork. `hide`: nodes
+    whose number is covered. -> (PlateRow, frame, desk)"""
+    import json
+
+    import cv2
+    import numpy as np
+    from main.autonomy.keepout import VialKeepOut
+    from main.hardware import webots as wb
+    from main.vision.plate_row import ROOT, PlateRow, odom_to_arm
+    cfg = wb.apply_config(load_config())
+    row, desk = PlateRow(cfg, wb.front_camera_p2w(cfg)), DeskRoute(cfg)
+    ahead = VialKeepOut(cfg).c["base_axis_ahead_cm"]
+    art = cv2.imread(str(ROOT / "data/assets/workbench-format-engraved.png"), cv2.IMREAD_UNCHANGED)
+    m = json.loads((ROOT / "data/workbench_map.json").read_text())
+    su, sv = art.shape[1] / m["image_size"]["width"], art.shape[0] / m["image_size"]["height"]
+    pic = np.where(art[..., 3:] > 128, art[..., :3], 52).astype(np.uint8)
+    at = {n["id"]: (n["u"] * su, n["v"] * sv) for n in m["nodes"]}
+    for n in hide:
+        u, v = (int(q) for q in at[n])
+        cv2.rectangle(pic, (u - 60, v + 6), (u - 8, v + 34), (20, 20, 20), -1)
+    src = [at[n] for n in (714, 700)] + [(at[n][0], at[n][1] - 2 * m["grid"]["dy_px"] * sv) for n in (700, 714)]
+    odo = [desk.spots[n] for n in (714, 700)] + [(desk.spots[n][0], desk.spots[n][1] + 20.0) for n in (700, 714)]
+    plate = [odom_to_arm((x, y, heading), q, ahead) for q in odo]
+    hc, cy = row.c["cam_height_cm"], row.c["cam_ahead_cm"]
+    k = (hc - row.c["plate_z_cm"]) / hc
+    A = cv2.getPerspectiveTransform(np.float32(src), np.float32(plate)).astype(float)
+    lift = np.array([[1 / k, 0, 0], [0, 1 / k, cy - cy / k], [0, 0, 1.0]])
+    M = np.linalg.inv(np.asarray(row.p2w.H, float)) @ lift @ A
+    return row, cv2.warpPerspective(pic, M, (640, 480), flags=cv2.INTER_AREA, borderValue=(52, 52, 52)), desk
+
+
+@pytest.mark.parametrize("node", range(700, 715))
+def test_every_spot_is_told_by_its_printed_number(node):
+    for dx, y, h in ((0.0, 128.0, 0.0), (3.0, 134.0, 3.0), (-2.0, 141.0, -3.0)):
+        x = DeskRoute(load_config()).spots[node][0]
+        row, frame, desk = _numbered_view(x + dx, y, h)
+        spots = row.first_row(frame)
+        got = row.identify(frame, spots, h)
+        assert got and len(got) == len(spots) and node in got
+        for s, n in zip(spots, got):
+            from main.vision.plate_row import arm_to_odom
+            assert arm_to_odom((x + dx, y, h), s["xy"], 6.2)[0] == pytest.approx(desk.spots[n][0], abs=2.0)
+
+
+def test_a_covered_number_is_told_from_its_neighbours_and_nothing_is_guessed():
+    row, frame, _ = _numbered_view(0.0, 128.0, hide=(707,))
+    assert 707 in row.identify(frame, row.first_row(frame))
+    row, frame, _ = _numbered_view(0.0, 128.0, hide=range(700, 715))
+    spots = row.first_row(frame)
+    assert spots and row.identify(frame, spots) == []
+
+
+def test_far_off_one_number_alone_is_not_trusted():
+    """Backing away from the plate, 60 cm from the spots, three missions read the wrong numbers (Webots, 2027-01-01)."""
+    import numpy as np
+    at = lambda x, y: {"xy": (x, y), "place": (x, y - 4.3)}  # noqa: E731
+    row, frame, _ = _numbered_view(0.0, 128.0)
+    row._number_scores = lambda f, xy, n: np.eye(15)[7 - round(xy[0] / 10.0)]
+    assert row.identify(frame, [at(0.0, 40.0)]) == [707]                         # close by, one is enough
+    assert row.identify(frame, [at(0.0, 53.8)]) == []
+    assert row.identify(frame, [at(0.0, 53.8), at(10.0, 53.8)]) == [707, 706]
+    assert row.identify(frame, [at(0.0, 60.0), at(10.0, 60.0)]) == []
+
+
+def test_numbers_that_would_move_the_robot_half_a_metre_are_not_believed():
+    ko = VialKeepOut(load_config())
+    ko.moved((0, 0, 0), "forward", 40.0)
+    dots = _dots(ko, (0.0, 128.0, 0.0), (0.0, 10.0))
+    for _ in range(3):
+        assert ko.relocalize_plate(dots, (0.0, 128.0, 0.0), ROW, known=[(60.0, 166.5), (70.0, 166.5)]) is None
+
+
+def test_read_numbers_put_a_pose_right_that_is_a_whole_spot_off():
+    ko = VialKeepOut(load_config())
+    ko.moved((0, 0, 0), "forward", 40.0)
+    true, odo = (10.0, 128.0, 2.0), (1.0, 126.0, 0.0)            # mission 22, 2026-12-31: 9 cm off
+    dots = _dots(ko, true, (0.0, 10.0, 20.0))
+    known = [(0.0, 166.5), (10.0, 166.5), (20.0, 166.5)]
+    assert ko.relocalize_plate(dots, odo, ROW, known=known) is None              # one frame is not enough
+    assert ko.relocalize_plate(dots, odo, ROW, known=known) == pytest.approx(true, abs=0.1)
+    ko = VialKeepOut(load_config())
+    ko.moved((0, 0, 0), "forward", 40.0)
+    one = [_dots(ko, (10.0, 128.0, 0.0), (10.0,))[0]]            # a single one moves it
+    ko.relocalize_plate(one, odo, ROW, known=known[1:2])
+    assert ko.relocalize_plate(one, odo, ROW, known=known[1:2]) == pytest.approx((10.0, 128.0, 0.0), abs=0.1)
+
+
+def test_a_rod_mapped_as_a_vial_while_off_course_is_dropped():
+    desk, ko = DeskRoute(load_config()), VialKeepOut(load_config())
+    ko.is_rod = desk.is_rod
+    ko.vials = [{"x": x, "y": y} for x, y in ((66.7, 159.9), (37.5, 52.0), (70.0, 162.2))]
+    ko.off_by(9.3, 0.2, placed=[(70.0, 162.2)])                  # the rod at 76.55; a vial on the desk; one just placed
+    assert [v["x"] for v in ko.vials] == [37.5, 70.0]
+
+
+def _arriving(believed, true_x, node=706):
+    """A carrying mission in front of the plate that believes it stands at `believed`, but stands at `true_x`."""
+    m, _ = _carrying(node, True, [])
+    row, frame, desk = _numbered_view(true_x, 134.0)
+    m.targeting.p2w, m._plate_row = row.p2w, row
+    m.feed = SimpleNamespace(frame=frame)
+    m.full_cfg, m.nav = load_config(), SimpleNamespace(pose=lambda: (believed, 134.0, 0.0))
+    m.route, m.row_target, m.lane_x = [], m.desk.spots[node], m.desk.spots[node][0]
+    m._row_edge = lambda: None
+    m._drive_with_limit = lambda *a, **k: {"ok": True, "reason": "time"}
+    m._row_plate_zone, m._upright_reach = lambda spots: None, lambda: 12.5
+    m._turn_to, m.state, m._approach_ms = lambda deg: True, "TRANSPORT", lambda cm: 100.0
+    return m
+
+
+def test_the_neighbouring_spot_is_not_taken_for_the_one_asked_for():
+    x = DeskRoute(load_config()).spots[706][0]
+    m = _arriving(x, x)
+    m._row_drive({}, m.row_target)
+    assert m._row_number_read(m.row_target) and m.row_confirmed_t > 0
+    m = _arriving(x, x - 10.0)                                   # it stands in front of 707
+    m.row_confirmed_t = 0.0
+    for i in range(8):
+        world, arrived, why = m._row_drive({}, m.row_target)
+        assert not arrived and m.row_confirmed_t == 0.0 and not m._row_number_read(world)
+    assert "707" in why
+
+
+def test_the_way_is_planned_again_once_the_numbers_show_it_is_off_course():
+    x = DeskRoute(load_config()).spots[706][0]
+    m = _arriving(x, x - 10.0)
+    m.row_bare = m.row_target
+    m.nav.pose = lambda: (x - 10.0, 134.0, 0.0)                  # as app.py does, from the numbers
+    m.off_course(-10.0)
+    m._desk_transport({}, "bottle 2")
+    assert m.route and m.row_node == 706 and m.row_bare is None and not m.row_replan
