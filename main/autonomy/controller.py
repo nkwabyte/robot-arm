@@ -289,14 +289,20 @@ class RobotController:
             self.memory.event("safety", {"rule": "table_edge", "direction": direction}, "error")
             self.emit("edge")
         done = 1.0 if reason in ("time", "MOVE_DONE", "done") else (0.5 if reason in ("obstacle", "edge") else 0.0)
+        # cut short by a stop, or the link went quiet: the robot moved all the same, so count what it drove
+        cut = reason in ("stopped", "estop", "comm_timeout", "timeout") and ms > 0
+        if cut:
+            done = max(0.0, min(1.0, float(getattr(self.link, "last_run_ms", 0) or 0) / ms))
+            if done:
+                self.say(f"The {direction} drive ended early or unheard ({reason}): counted {100 * done:.0f} % of it", "warn")
         if reason == "obstacle" and before is not None and before < 150:
             # stopped early by the obstacle limit: the ultrasonic tells how far we actually went
             after = self.link.status().get("dist_cm")
             full = self.cfg["drive"]["forward_cm_per_s"] * ms / 1000.0 * sp / self.cfg["drive"]["speed"]
             if after is not None and full > 0:
                 done = max(0.0, min(1.0, (before - after) / full))
-        if direction in ("left", "right") and done == 1.0:
-            self.heading_deg += (1 if direction == "right" else -1) * turn_deg(self.cfg["drive"], ms)
+        if direction in ("left", "right") and (done == 1.0 or cut):
+            self.heading_deg += (1 if direction == "right" else -1) * turn_deg(self.cfg["drive"], ms) * done
         if self.nav is not None and done:
             dc = self.cfg["drive"]
             pose0 = self.nav.pose()
@@ -306,8 +312,8 @@ class RobotController:
             else:
                 amount = dc["forward_cm_per_s"] * ms / 1000.0 * done * sp / dc["speed"]
                 self.nav.moved(direction, cm=amount)
-            if self.keepout is not None:
-                self.keepout.moved(pose0, direction, amount)
+            if self.keepout is not None:        # a cut move is an estimate: allow for the full one
+                self.keepout.moved(pose0, direction, amount / done if cut else amount)
         elif self.keepout is not None and self.nav is not None and reason not in ("refused",):
             # stopped early for a reason we cannot measure (estop, timeout): assume up to the full commanded move
             dc = self.cfg["drive"]

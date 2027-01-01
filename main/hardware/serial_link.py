@@ -30,8 +30,18 @@ import threading
 import time
 
 
+DRV_ACK_S = 3.0          # wait this long for the answer to DRV: the wheels may be turning although it is late
+SILENT_S = 5.0           # nothing heard from the board for this long after a move should have ended: link lost
+FROZEN_S = 30.0          # the board answers but its clock stands still (simulator paused): give up after this
+OVERRUN_MS = 1000        # the board's own clock says the move should have ended this long ago: something is wrong
+
+
 class LinkError(RuntimeError):
     pass
+
+
+class NoAck(LinkError):
+    """The line was sent but not answered."""
 
 
 class ArduinoLink:
@@ -58,6 +68,11 @@ class ArduinoLink:
         self._status_t = 0.0
         self._events = []
         self._acks = {}
+        self._seq = 0                  # number of the last message received: tells what came before what
+        self._seen = None              # statuses received during the current move
+        self._heard = time.monotonic()
+        self.last_run_ms = 0           # how long the last move ran, as far as known (0 = refused)
+        self.late_moves = []           # moves whose end came late or had to be worked out from the status
         self._cond = threading.Condition()
         self._running = True
         self._poll_s = poll_s
@@ -123,8 +138,13 @@ class ArduinoLink:
                 continue
             boot_seen = False
             with self._cond:
+                self._seq += 1
+                msg["seq"] = self._seq
+                self._heard = time.monotonic()
                 if msg.get("type") == "status":
                     self._status, self._status_t = msg, time.time()
+                    if self._seen is not None:
+                        self._seen.append(msg)
                     if msg.get("fw"):
                         self.fw = msg["fw"]
                 elif "ack" in msg:
@@ -165,7 +185,7 @@ class ArduinoLink:
             while key not in self._acks:
                 left = end - time.time()
                 if left <= 0:
-                    raise LinkError(f"No acknowledgement for '{line}'")
+                    raise NoAck(f"No acknowledgement for '{line}'")
                 self._cond.wait(left)
             return self._acks.pop(key)
 
@@ -178,24 +198,117 @@ class ArduinoLink:
 
     def drive(self, left, right, ms, wait=True):
         """Run both sides for `ms`. Returns the reason the move ended:
-        time | obstacle | edge | contact | stopped | estop | comm_timeout | timeout (or a refusal reason)."""
-        t0 = time.time()
-        reply = self.send(f"DRV {int(left)} {int(right)} {int(ms)}")
-        if not reply.get("ok"):
-            return reply.get("err", "refused").lower()
-        if not wait:
-            return "started"
-        end = t0 + ms / 1000.0 + 1.0
+        time | obstacle | edge | contact | stopped | estop | comm_timeout | timeout (or a refusal reason).
+
+        The board times the move with its own clock, so the board says when it is over, not this computer's clock:
+        as long as its status says "moving" we wait, however late the answer. If the end message got lost, the
+        status tells that the wheels stand still, and its clock how long they ran. `last_run_ms` holds that time.
+        "timeout" is left for a board that went silent or does not stop."""
+        left, right, ms = int(left), int(right), int(ms)
+        self.last_run_ms = 0
+        t0 = time.monotonic()
         with self._cond:
-            while time.time() < end:
+            sent_seq, before = self._seq, dict(self._status)
+            self._seen = []
+        try:
+            try:
+                reply = self.send(f"DRV {left} {right} {ms}", timeout=DRV_ACK_S)
+            except NoAck:
+                reply = None                            # it may be driving all the same: the status will tell
+            if reply is not None and not reply.get("ok"):
+                return reply.get("err", "refused").lower()
+            if not wait:
+                self.last_run_ms = ms
+                return "started"
+            started = reply["seq"] if reply is not None else None
+            reason, self.last_run_ms, how = self._wait_end(left, right, ms, started, sent_seq, before, t0)
+        finally:
+            with self._cond:
+                self._seen = None
+        late = time.monotonic() - t0 - ms / 1000.0
+        if how != "event" or late > 1.0:
+            self.late_moves.append({"ms": ms, "late_s": round(late, 2), "reason": reason, "how": how,
+                                    "run_ms": self.last_run_ms})
+            del self.late_moves[:-200]
+        return reason
+
+    def _wait_end(self, left, right, ms, started, sent_seq, before, t0):
+        """-> (reason, ms the wheels ran, how we know: event | status | none)"""
+        up0 = before.get("up_ms")
+        with self._cond:
+            while True:
+                after = started if started is not None else sent_seq
+                # only messages the board sent after it accepted this move: an old "done" is not this one's
                 for ev in self._events:
-                    if ev.get("event") in ("MOVE_DONE", "OBSTACLE", "EDGE", "CONTACT") and ev["t"] >= t0:
+                    if ev.get("event") in ("MOVE_DONE", "OBSTACLE", "EDGE", "CONTACT") and ev["seq"] > after:
+                        if started is None and not any(s.get("moving") and s["seq"] < ev["seq"] for s in self._seen):
+                            continue
                         self._events.remove(ev)
-                        if ev["event"] == "MOVE_DONE":
-                            return ev.get("reason", "move_done")
-                        return ev["event"].lower()
+                        reason = ev.get("reason", "move_done") if ev["event"] == "MOVE_DONE" else ev["event"].lower()
+                        if reason in ("time", "move_done"):
+                            return reason, ms, "event"
+                        return reason, self._ran(ms, up0, after, t0), "event"
+                seen = [s for s in self._seen if s["seq"] > after]
+                went = started is not None or any(s.get("moving") for s in seen)
+                idle = []                                  # statuses since the wheels stopped
+                for s in seen:
+                    idle = [] if s.get("moving") else idle + [s]
+                if went and len(idle) >= 2:                # standing still, and the end message never came
+                    ran = self._ran(ms, up0, after, t0)
+                    why = self._why_idle(idle[0], left, right)
+                    up = idle[0].get("up_ms")
+                    if why is None:
+                        full = up is None or up0 is None or up - up0 >= ms
+                        why = "time" if full else "stopped"
+                    return why, ms if why == "time" else ran, "status"
+                now = time.monotonic()
+                overdue = now - t0 - ms / 1000.0
+                up = seen[-1].get("up_ms") if seen else None
+                first = next((s["up_ms"] for s in seen if s.get("moving") and s.get("up_ms") is not None), None)
+                lost = (overdue > 1.0 and now - self._heard > SILENT_S) or overdue > FROZEN_S
+                lost = lost or (not went and overdue > DRV_ACK_S)
+                if up is None:
+                    lost = lost or overdue > SILENT_S
+                elif first is not None:
+                    lost = lost or up - first > ms + OVERRUN_MS
+                if lost:
+                    break
                 self._cond.wait(0.05)
-        return "timeout"
+            # an accepted move runs its time on the board even if we cannot hear it
+            ran = ms if went and now - self._heard > SILENT_S else self._ran(ms, up0, after, t0) if went else 0
+        self.stop()
+        return "timeout", ran, "none"
+
+    def _ran(self, ms, up0, after, t0):
+        """How long the wheels have run since the move was accepted, by the board's clock if it told us."""
+        seen = [s for s in self._seen if s["seq"] > after and s.get("up_ms") is not None]
+        on = [s["up_ms"] for s in seen if s.get("moving")]
+        off = next((s["up_ms"] for s in seen if not s.get("moving") and (not on or s["up_ms"] >= on[0])), None)
+        if on:
+            start = on[0] if up0 is None or up0 > on[0] else (up0 + on[0]) / 2.0
+            end = on[-1] if off is None or off < on[-1] else (on[-1] + off) / 2.0
+            ran = end - start
+        elif up0 is not None and off is not None and off >= up0:
+            ran = (off - up0) / 2.0
+        else:
+            ran = (time.monotonic() - t0) * 1000.0
+        return int(max(0, min(ms, ran)))
+
+    def _why_idle(self, s, left, right):
+        """Why the board stopped the wheels, from its sensors; None = no sensor asks for a stop."""
+        if s.get("estop"):
+            return "estop"
+        fwd = (left > 0 and right >= 0) or (right > 0 and left >= 0)
+        back = (left < 0 and right <= 0) or (right < 0 and left <= 0)
+        prox, on = s.get("prox"), s.get("prox_en")
+        if prox is not None and on is not None:
+            if ~prox & on & (0b00011 if fwd else 0b01100 if back else 0b01111):
+                return "edge"
+            if fwd and prox & on & 0b10000:
+                return "contact"
+        if fwd and s.get("dist_cm") is not None and s.get("limit_cm") is not None and s["dist_cm"] < s["limit_cm"]:
+            return "obstacle"
+        return None
 
     def stop(self):
         try:

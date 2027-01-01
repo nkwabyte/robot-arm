@@ -1,0 +1,528 @@
+[
+ {
+  "code": "before the fix",
+  "condition": "corridor",
+  "trial": 29,
+  "slowed": true,
+  "success": false,
+  "end_state": "PAUSED",
+  "reason": "cannot get round the vials",
+  "return_err_cm": 46.34,
+  "late_moves": null,
+  "file": "output/results/paper/sim_corridor_dev_late_old/trial_29.json"
+ },
+ {
+  "code": "before the fix",
+  "condition": "corridor",
+  "trial": 31,
+  "slowed": true,
+  "success": false,
+  "end_state": "PAUSED",
+  "reason": "navigation error",
+  "return_err_cm": 49.5,
+  "late_moves": null,
+  "file": "output/results/paper/sim_corridor_dev_late_old/trial_31.json"
+ },
+ {
+  "code": "before the fix",
+  "condition": "corridor",
+  "trial": 33,
+  "slowed": true,
+  "success": false,
+  "end_state": "PAUSED",
+  "reason": "navigation error",
+  "return_err_cm": 20.71,
+  "late_moves": null,
+  "file": "output/results/paper/sim_corridor_dev_late_old/trial_33.json"
+ },
+ {
+  "code": "after the fix",
+  "condition": "corridor",
+  "trial": 29,
+  "slowed": false,
+  "success": true,
+  "end_state": "COMPLETE",
+  "reason": "bottle 1 is on the plate's front row; back where it started",
+  "return_err_cm": 0.87,
+  "late_moves": [],
+  "file": "output/results/paper/sim_corridor_dev_late_new/trial_29.json"
+ },
+ {
+  "code": "after the fix",
+  "condition": "corridor",
+  "trial": 31,
+  "slowed": true,
+  "success": true,
+  "end_state": "COMPLETE",
+  "reason": "bottle 3 is on the plate's front row; back where it started",
+  "return_err_cm": 1.19,
+  "late_moves": [
+   {
+    "ms": 1428,
+    "late_s": 1.14,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 1428,
+    "late_s": 4.32,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 453,
+    "late_s": 1.54,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 453
+   },
+   {
+    "ms": 1122,
+    "late_s": 3.44,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1122
+   },
+   {
+    "ms": 1500,
+    "late_s": 2.01,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1500,
+    "late_s": 1.95,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1500,
+    "late_s": 4.32,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1237,
+    "late_s": 3.39,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1237
+   },
+   {
+    "ms": 1051,
+    "late_s": 1.03,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1051
+   }
+  ],
+  "file": "output/results/paper/sim_corridor_dev_late_new/trial_31.json"
+ },
+ {
+  "code": "after the fix",
+  "condition": "corridor",
+  "trial": 33,
+  "slowed": true,
+  "success": true,
+  "end_state": "COMPLETE",
+  "reason": "bottle 1 is on the plate's front row; back where it started",
+  "return_err_cm": 1.57,
+  "late_moves": [
+   {
+    "ms": 1478,
+    "late_s": 1.69,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1478
+   },
+   {
+    "ms": 351,
+    "late_s": 1.23,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 351
+   },
+   {
+    "ms": 1428,
+    "late_s": 4.66,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 370,
+    "late_s": 1.24,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 370
+   },
+   {
+    "ms": 1054,
+    "late_s": 3.1,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1054
+   },
+   {
+    "ms": 1127,
+    "late_s": 3.47,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1127
+   },
+   {
+    "ms": 1500,
+    "late_s": 4.69,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1500,
+    "late_s": 3.7,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1122,
+    "late_s": 3.77,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1122
+   },
+   {
+    "ms": 1042,
+    "late_s": 3.17,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1042
+   },
+   {
+    "ms": 1127,
+    "late_s": 3.54,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1127
+   },
+   {
+    "ms": 1428,
+    "late_s": 5.14,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 1030,
+    "late_s": 3.61,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1030
+   },
+   {
+    "ms": 1500,
+    "late_s": 3.85,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   }
+  ],
+  "file": "output/results/paper/sim_corridor_dev_late_new/trial_33.json"
+ },
+ {
+  "code": "after the fix",
+  "condition": "corridor",
+  "trial": 29,
+  "slowed": true,
+  "success": true,
+  "end_state": "COMPLETE",
+  "reason": "bottle 1 is on the plate's front row; back where it started",
+  "return_err_cm": 1.59,
+  "late_moves": [
+   {
+    "ms": 817,
+    "late_s": 2.68,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 817
+   },
+   {
+    "ms": 1037,
+    "late_s": 3.49,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1037
+   },
+   {
+    "ms": 1231,
+    "late_s": 4.1,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1231
+   },
+   {
+    "ms": 358,
+    "late_s": 1.28,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 358
+   },
+   {
+    "ms": 1428,
+    "late_s": 3.96,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 900,
+    "late_s": 3.27,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 701,
+    "late_s": 2.29,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 701
+   },
+   {
+    "ms": 900,
+    "late_s": 3.19,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 900,
+    "late_s": 3.56,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 900,
+    "late_s": 3.25,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 900,
+    "late_s": 3.23,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 1428,
+    "late_s": 1.98,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 1428,
+    "late_s": 4.46,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 1428,
+    "late_s": 4.8,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 680,
+    "late_s": 1.62,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 680
+   }
+  ],
+  "file": "output/results/paper/sim_corridor_dev_late_new2/trial_29.json"
+ },
+ {
+  "code": "after the fix",
+  "condition": "corridor",
+  "trial": 40,
+  "slowed": true,
+  "success": true,
+  "end_state": "COMPLETE",
+  "reason": "bottle 4 is on the plate's front row; back where it started",
+  "return_err_cm": 1.74,
+  "late_moves": [
+   {
+    "ms": 931,
+    "late_s": 2.72,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 931
+   },
+   {
+    "ms": 285,
+    "late_s": 1.28,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 285
+   },
+   {
+    "ms": 1500,
+    "late_s": 5.58,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 285,
+    "late_s": 1.31,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 285
+   },
+   {
+    "ms": 1500,
+    "late_s": 4.25,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 800,
+    "late_s": 2.88,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 800
+   },
+   {
+    "ms": 423,
+    "late_s": 1.63,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 423
+   },
+   {
+    "ms": 1041,
+    "late_s": 3.91,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1041
+   },
+   {
+    "ms": 1500,
+    "late_s": 4.52,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1500,
+    "late_s": 5.16,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   },
+   {
+    "ms": 1500,
+    "late_s": 5.17,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   }
+  ],
+  "file": "output/results/paper/sim_corridor_dev_late_new2/trial_40.json"
+ },
+ {
+  "code": "after the fix",
+  "condition": "numbered",
+  "trial": 7,
+  "slowed": true,
+  "success": true,
+  "end_state": "COMPLETE",
+  "reason": "bottle 2 is on the plate's front row; back where it started",
+  "return_err_cm": 2.68,
+  "late_moves": [
+   {
+    "ms": 1027,
+    "late_s": 2.41,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1027
+   },
+   {
+    "ms": 752,
+    "late_s": 1.37,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 752
+   },
+   {
+    "ms": 900,
+    "late_s": 3.31,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 900,
+    "late_s": 3.64,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 900,
+    "late_s": 3.64,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 900,
+    "late_s": 1.77,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 900
+   },
+   {
+    "ms": 1428,
+    "late_s": 3.45,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1428
+   },
+   {
+    "ms": 1074,
+    "late_s": 4.29,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1074
+   },
+   {
+    "ms": 1050,
+    "late_s": 4.31,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1050
+   },
+   {
+    "ms": 1500,
+    "late_s": 2.17,
+    "reason": "time",
+    "how": "event",
+    "run_ms": 1500
+   }
+  ],
+  "file": "output/results/paper/sim_numbered_dev_late_new2/trial_07.json"
+ }
+]

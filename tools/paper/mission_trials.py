@@ -182,6 +182,8 @@ def child(args):
                    end_pose=pose, return_err_cm=round(math.dist((pose["x_cm"], pose["y_cm"]), (start["x_cm"], start["y_cm"])), 2),
                    return_err_deg=round(dh, 2), vials_after=after, path=path,
                    success=bool(end == "COMPLETE" and len(placed) == 1 and placed[0]["tilt_deg"] < 5 and not ev and not moved))
+        rec["late_moves"] = list(getattr(robot.ctrl.link, "late_moves", []))      # drives whose end came late
+        rec["load"] = [round(v, 1) for v in os.getloadavg()]
         if args.condition == "corridor":
             rec["last_refusal"] = getattr(robot.ctrl.keepout, "last_refusal", None)
             rec["duration_s"] = round(t, 1)
